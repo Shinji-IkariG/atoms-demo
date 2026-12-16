@@ -229,17 +229,29 @@ async function initialize(e) {
   const hide = () => { overlay.style.display = 'none' }
   function target(node) {
     if (!(node instanceof Element) || node === document.documentElement) return document.body
-    return node
+    return node.closest('button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"]')
+      || node.closest('label,svg') || node
   }
+  // Custom element names and attributes may contain application data.
+  const tags = new Set('body main header footer nav aside section article div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td form fieldset legend label button input select option textarea a img svg canvas video audio figure figcaption details summary dialog strong em b i small time code pre output progress hr br'.split(' '))
+  const tagOf = el => tags.has(el.localName) ? el.localName : '*'
   function path(node) {
-    const steps = []
-    for (let el=node; el && el!==document.documentElement && steps.length<7; el=el.parentElement) {
-      const tag = el.localName
-      let n = 1
-      for (let prev=el.previousElementSibling;prev;prev=prev.previousElementSibling) if (prev.localName === tag) n++
-      steps.unshift(tag + (el === document.body ? '' : ':nth-of-type(' + n + ')'))
+    let selector = ''
+    for (let el=node; el && el!==document.documentElement; el=el.parentElement) {
+      const tag = tagOf(el)
+      let step = tag
+      if (tag === '*') {
+        step = ':nth-child(' + (Array.prototype.indexOf.call(el.parentElement.children, el)+1) + ')'
+      } else if (!el.matches(':only-of-type')) {
+        let n = 1
+        for (let prev=el.previousElementSibling;prev;prev=prev.previousElementSibling) if (prev.localName === tag) n++
+        step += ':nth-of-type(' + n + ')'
+      }
+      const next = selector ? step + ' > ' + selector : step
+      if (next.length > 260) break
+      selector = next
     }
-    return steps.join(' > ').slice(-260)
+    return selector
   }
   // Capture browser primitives before the application can replace them.
   const currentEvent = Object.getOwnPropertyDescriptor(window, 'event')?.get?.bind(window)
@@ -361,7 +373,7 @@ async function initialize(e) {
       selecting = false
       hide()
       const el = target(e.target)
-      send({type:'selected', selector:path(el), tag:el.localName.slice(0,32)})
+      send({type:'selected', selector:path(el), tag:tagOf(el) === '*' ? 'element' : tagOf(el)})
     } else if (e.target instanceof Element) {
       const link = e.target.closest('a')
       if (link && !link.getAttribute('href')?.startsWith('#')) e.preventDefault()
