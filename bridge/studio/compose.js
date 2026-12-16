@@ -144,6 +144,147 @@ function compose(s) {
     })
   }
   const body = control(data, 'text', '直接撰写或粘贴正文，预览会同步更新', 13)
+  // These controls are another way to edit the same text, never a second saved model.
+  const shots = el('section', { class: 'stack', 'aria-label': '逐镜编辑' })
+  const undos = []
+  const shotLine = /^\s*镜头\s*([1-9]\d{0,7})\s*[｜|]\s*([1-9]\d{0,2})\s*秒\s*[｜|]\s*画面\s*[:：]([^｜|\r\n]*)[｜|]\s*口播\s*[:：]([^｜|\r\n]*)\r?$/
+  function drawShots(selected = 0) {
+    shots.hidden = !['script', 'video'].includes(format.id)
+    if (shots.hidden) return shots.replaceChildren()
+    const text = data.text
+    let mixed = false
+    const lines = text.split('\n')
+    const rows = []
+    const numbered = new Set()
+    let next = 1
+    for (const [i, line] of lines.entries()) {
+      const number = line.match(/^\s*镜头\s*(\d{1,8})\b/)
+      if (number) {
+        const id = Number(number[1])
+        numbered.add(id)
+        if (id < 99999999) next = Math.max(next, id + 1)
+      }
+      const match = line.match(shotLine)
+      if (match && Number(match[2]) <= 600) {
+        rows.push({ i, n: Number(match[1]), seconds: match[2], picture: match[3], speech: match[4] })
+      } else if (line.trim()) mixed = true
+    }
+    if (numbered.has(next)) {
+      next = 1
+      while (numbered.has(next)) next++
+    }
+    const picker = el('select', { 'aria-label': '选择镜头' }, rows.map((r, i) => {
+      const chars = Array.from(r.picture.trim() || r.speech.trim())
+      const cue = chars.slice(0, 16).join('') + (chars.length > 16 ? '…' : '')
+      return el('option', { value: i }, '镜头 ' + r.n + ' · ' + r.seconds + ' 秒 · ' + cue)
+    }))
+    picker.selectedIndex = Math.min(rows.length - 1, selected)
+    const current = () => rows[picker.selectedIndex]
+    const add = btn('新增镜头', () => edit(), 'primary')
+    const valid = () => s.live() && add.isConnected && text === data.text
+    function change(value, index, remember = true) {
+      if (!valid() || value === text) return
+      if (remember) {
+        undos.push({ text, index: picker.selectedIndex })
+        if (undos.length > 10) undos.shift()
+      }
+      data.text = body.value = value
+      changed(true)
+      drawShots(Math.max(0, index))
+    }
+    function edit(row) {
+      const n = row ? row.n : next
+      const box = el('dialog', { 'aria-labelledby': 'shot-heading' })
+      const picture = el('textarea', { rows: 2, value: row?.picture || '', placeholder: '画面中的人物、动作或景别' })
+      const speech = el('textarea', { rows: 2, value: row?.speech || '', placeholder: '旁白或台词，静音镜头可留空' })
+      const seconds = el('input', { inputmode: 'numeric', value: row?.seconds || '4' })
+      const fields = [picture, speech, seconds]
+      const old = fields.map(input => input.value)
+      const tip = '每镜 1 至 600 秒，写入后请保存稿件。'
+      const note = el('small', { role: 'alert' }, tip)
+      function problem(input, message) {
+        note.textContent = message
+        note.className = 'danger'
+        input.focus()
+      }
+      function close() {
+        box.close()
+        s.markDirty(busy || !!parent || drafts.has(key))
+      }
+      function cancel() {
+        if (fields.some((input, i) => input.value !== old[i])) s.confirm('放弃尚未写入正文的镜头修改？', close)
+        else close()
+      }
+      function apply() {
+        const duration = seconds.value.trim()
+        if (!/^[1-9]\d{0,2}$/.test(duration) || Number(duration) > 600) {
+          return problem(seconds, '时长须为 1 至 600 的整数秒。')
+        }
+        if (!picture.value.trim() && !speech.value.trim()) {
+          return problem(picture, '请至少填写画面或口播中的一项。')
+        }
+        for (const input of [picture, speech]) {
+          if (/[｜|\r\n\u2028\u2029]/.test(input.value)) {
+            return problem(input, '每镜一行，请移除换行与竖线。')
+          }
+        }
+        const line = '镜头 ' + n + '｜' + duration + '秒｜画面：' + picture.value + '｜口播：' + speech.value
+        close()
+        if (row) {
+          lines[row.i] = line + (lines[row.i].endsWith('\r') ? '\r' : '')
+          change(lines.join('\n'), picker.selectedIndex)
+        } else {
+          change(text + (text && !text.endsWith('\n') ? '\n' : '') + line, rows.length)
+        }
+      }
+      box.append(el('div', { class: 'list' },
+        el('h2', { id: 'shot-heading' }, (row ? '编辑' : '新增') + '镜头 ' + n),
+        el('label', {}, '画面', picture), el('label', {}, '口播', speech),
+        el('label', {}, '时长（秒）', seconds), note,
+        el('div', { class: 'row' }, btn('取消', cancel), btn('写入正文', apply, 'primary'))))
+      box.addEventListener('input', () => {
+        if (note.className) {
+          note.className = ''
+          note.textContent = tip
+        }
+        s.markDirty(true)
+      })
+      box.addEventListener('cancel', event => { event.preventDefault(); cancel() })
+      box.addEventListener('close', () => box.remove(), { once: true })
+      s.main.append(box)
+      box.showModal()
+    }
+    function remove() {
+      const row = current()
+      const index = picker.selectedIndex
+      const sequential = lines.length === rows.length && rows.every((r, i) => r.n === i + 1)
+      s.confirm('从正文删除镜头 ' + row.n + '？' + (sequential && index < rows.length - 1 ? '后续镜头将重新编号。' : ''), () => {
+        if (!valid()) return
+        lines.splice(row.i, 1)
+        if (sequential) for (let i = index; i < lines.length; i++) {
+          lines[i] = lines[i].replace(/^(\s*镜头\s*)\d+/, (_, prefix) => prefix + (i + 1))
+        }
+        change(lines.join('\n'), index)
+      })
+    }
+    const undo = undos.length > 0 && btn('撤销镜头改动', () => {
+      const last = undos.pop()
+      change(last.text, last.index, false)
+    })
+    shots.replaceChildren(
+      el('div', { class: 'toolbar' }, el('strong', {}, '逐镜编辑'), add),
+      rows.length > 0 && picker,
+      (rows.length > 0 || undo) && el('div', { class: 'row' },
+        rows.length > 0 && btn('编辑镜头', () => edit(current())),
+        rows.length > 0 && btn('删除镜头', remove, 'danger'), undo),
+      el('small', {}, mixed ? '手写段落保持原样，新镜头追加到末尾。'
+        : undo ? '直接改正文、采纳新稿或离开编辑会清空撤销记录。' : '一行一镜，也可直接编辑正文。'))
+  }
+  function resetShots() {
+    undos.length = 0
+    drawShots()
+  }
+  body.addEventListener('input', resetShots)
   const title = control(data, 'title', '为稿件取一个便于检索的标题')
   title.id = 'document-title'
   const need = control(data, 'need', '写明受众、目的、必提信息和表达禁区', 3)
@@ -173,6 +314,8 @@ function compose(s) {
     } else openCopy()
   }
   function drawFormat() {
+    resetShots()
+    body.rows = shots.hidden ? 13 : 7
     formats.replaceChildren(...cfg.formats.map(f => btn(f.label, () => {
       if (busy || format.id === f.id) return
       if (doc) return derive(f)
@@ -197,6 +340,7 @@ function compose(s) {
       accept(text) {
         if (!s.live() || format !== current) return false
         data.text = body.value = text
+        resetShots()
         changed(true)
         return true
       }
@@ -248,7 +392,7 @@ function compose(s) {
         el('details', {}, summary, material), assistant),
       el('section', { class: 'panel stack' },
         el('div', { class: 'row' }, el('strong', {}, '稿件编辑'), count),
-        field('正文', body),
+        shots, field('正文', body),
         el('div', { class: 'row' },
           btn(doc?.status === 'approved' ? '改存为草稿' : '保存草稿', () => save('draft'), 'secondary', {id:'save-draft'}),
           btn('审定入库', () => save('approved'), 'primary')),
