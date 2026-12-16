@@ -275,7 +275,10 @@ export function Editor({ initial, standalone }: Props) {
     {warnings}{canvas()}
   </main>
 
-  const mode = !manual && workspace.contentEnabled === false ? 'unavailable' : 'local'
+  const mode = !manual && workspace.contentEnabled === false ? 'unavailable'
+    : workspace.contentEnabled === true ? 'local' : 'unknown'
+  // Both review surfaces forward the same per-proposal veto. Retries keep the stored decision.
+  const constraint = plan.draft.manualOnly === true ? { manualOnly:true as const } : {}
   return <GenerationContext.Provider value={mode}>
   <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
@@ -301,7 +304,7 @@ export function Editor({ initial, standalone }: Props) {
             const source = { proposalId:last.id, selection:last.selection ?? undefined }
             if (kind === 'plan') remember('review-' + project.id, true)
             return state.send(kind === 'build'
-              ? { ...source, kind, instruction:last.instruction, plan:body }
+              ? { ...source, ...constraint, kind, instruction:last.instruction, plan:body }
               : { ...source, kind, instruction:body })
           }}/>
       }
@@ -370,7 +373,9 @@ export function Editor({ initial, standalone }: Props) {
               send={async (item, fromComposer, stagedId) => {
                 if (manual || textDraft || editingText || stylePreview) return false
                 const reviewing = pendingPlan && (item.plan || item.kind === 'plan') ? plan.proposal : undefined
-                const request = reviewing ? { ...item, proposalId:reviewing.id } : item
+                const request = reviewing
+                  ? { ...item, proposalId:reviewing.id, ...(item.kind === 'build' ? constraint : {}) }
+                  : item
                 if (reviewing && item.kind === 'plan') remember('review-' + project.id, false)
                 const sent = await state.send(request, project, fromComposer, stagedId)
                 if (sent) { clearSelection(); setInspecting(false) }

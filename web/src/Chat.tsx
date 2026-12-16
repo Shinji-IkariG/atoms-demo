@@ -55,7 +55,7 @@ function Elapsed({ start }: { start: number }) {
   const seconds = Math.max(0, Math.floor((now - start)/1000))
   return <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
 }
-export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId' | 'retryOf'>
+export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId' | 'retryOf' | 'manualOnly'>
 type Props = {
   reconnecting:boolean, plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, inspecting: boolean, clear: () => void,

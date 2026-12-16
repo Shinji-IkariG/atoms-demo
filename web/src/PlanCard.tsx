@@ -1,4 +1,5 @@
 import { ManualOnly } from './ManualOnly.tsx'
+import { manualOnlyNote } from '../../shared/manual-only.ts'
 import { GenerationContext } from './GenerationContext.ts'
 import { useContext, useRef, useState } from 'react'
 import { Hammer, ListChecks } from 'lucide-react'
@@ -32,7 +33,7 @@ function feedback(draft:Draft) {
 
 function approvalBody(draft:Draft, answered:string[]) {
   const note = feedback(draft).trim()
-  const constraint = draft.manualOnly === true && '本轮只用本地逻辑，不启用应用内 AI。与上述内容冲突时以本项为准。'
+  const constraint = draft.manualOnly === true && manualOnlyNote
   return [draft.plan.trim(), ...answered, note && feedbackLabel + note, constraint].filter(Boolean).join('\n')
 }
 

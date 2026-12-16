@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { manualOnlyNote } from './manual-only.ts'
 import { blueprint } from './intent.ts'
 import type { Blueprint } from './intent.ts'
 import { scenario } from './checks.ts'
@@ -29,7 +30,7 @@ const jobRequest = z.strictObject({
   baseId: z.uuid().nullable(), revision: revision.positive().optional(), selection: text.trim().max(300).optional(),
   plan: prompt.optional(), proposalId: z.uuid().optional(), retryOf: z.uuid().optional(),
 })
-const manualSuffix = '\n本轮只用本地逻辑，不启用应用内 AI。与上述内容冲突时以本项为准。'
+const manualSuffix = '\n' + manualOnlyNote
 const submission = jobRequest.extend({ manualOnly: z.literal(true).optional() })
 export const startJob = submission.extend({ plan: text.optional() })
   .refine(input => input.proposalId === undefined || input.retryOf === undefined)
