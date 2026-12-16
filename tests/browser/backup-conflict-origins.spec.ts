@@ -23,7 +23,16 @@ async function add(page:Page, title:string, status = 200) {
 }
 
 async function checkFile(page:Page, label:string, included:string, excluded:string) {
-  const [file] = await Promise.all([page.waitForEvent('download'), button(page,label).click()])
+  const target = button(page,label)
+  const file = await test.step(`下载：${label}（${included}）`, async () => {
+    await expect(target).toBeVisible()
+    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      touch ? target.tap() : target.click(),
+    ])
+    return download
+  })
   const data = JSON.parse(await readFile(await file.path(),'utf8'))
   expect(data.postPlan).toContainEqual(expect.objectContaining({ title:included }))
   expect(JSON.stringify(data)).not.toContain(excluded)
@@ -45,6 +54,9 @@ test('发稿冲突后暂存只保留本页新增，数据面板和恢复窗口�
     page.getByRole('link',{ name:'在新标签页打开当前应用' }).click(),
   ])
   const a = '独立页稿件A', b = '主页面稿件B'
+  await other.bringToFront()
+  await expect(app(other).locator('#title')).toBeVisible()
+  await previewPainted(other)
   await add(other,a)
   await page.bringToFront()
   await expect(app(page).locator('#records')).not.toContainText(a)
@@ -62,6 +74,8 @@ test('发稿冲突后暂存只保留本页新增，数据面板和恢复窗口�
   if (isMobile) await previous.tap()
   else await previous.click()
   await button(other,'恢复此版').click()
+  await expect(other.getByRole('dialog',{ name:'恢复版本' })).toBeVisible()
+  await previewPainted(other)
   await checkFile(other,'导出当前数据',a,b)
   await other.close()
 })
