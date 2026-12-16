@@ -54,3 +54,4 @@ body:has(.live-trial[open]) { overflow:hidden; }
   .trial-area > header .trial-brief { font-size:12px; }
   .trial-area > footer p { white-space:nowrap; font-size:11px; }
 }
+.trial-transfer-actions > button { flex:1 0 100%; justify-content:center; }
