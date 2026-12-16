@@ -122,6 +122,28 @@ test('explicit vetoes on a manual base reject AI output without creating a versi
   }
 })
 
+test('a direct veto on an AI version survives a retry and leaves the original available', async t => {
+  const { run, workspace } = await fixture(t)
+  const base = await run('ai')
+  const before = await workspace()
+  assert.equal(before.active?.contentAI,true)
+  const instruction = '关闭应用内 AI'
+  const rejected = await run('ai',{ instruction })
+  assert.equal(rejected.status,'failed')
+  assert.match(rejected.notes,/关闭应用内 AI/)
+  const retry = await run('ai',{ instruction, retryOf:rejected.id })
+  assert.equal(retry.status,'failed')
+  assert.equal((await workspace()).active?.id,base.id)
+  assert.deepEqual((await workspace()).versions,before.versions)
+  // Editing a label does not revoke the current version's capability.
+  const label = await run('ai',{ instruction:'把按钮文字改成“关闭应用内 AI”' })
+  assert.equal((await workspace()).active?.id,label.id)
+  const changed = await run('manual',{ instruction })
+  const after = await workspace()
+  assert.equal(after.active?.id,changed.id)
+  assert.equal(!!after.active?.contentAI,false)
+})
+
 test('first local build may use AI', async t => {
   const { run, workspace } = await fixture(t)
   await run('ai')

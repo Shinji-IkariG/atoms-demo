@@ -1,4 +1,4 @@
-import { checkRuntimeAI } from './approved-mode.ts'
+import { checkRuntimeAI, explicitlyDisablesAI } from './approved-mode.ts'
 import { upgradeProposal } from './upgrade-proposal.ts'
 import { EventEmitter } from 'node:events'
 import { JOB_TIMEOUT } from '../shared/limits.ts'
@@ -42,8 +42,12 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
         // An incompatible proposal is still editable. A runnable version must match this host.
         validateFiles(result.files, architecture)
         checkRuntimeAI(generator.mode, !!architecture?.ai)
-        if (manualBase && architecture?.ai && expectedAI === undefined) {
-          result = upgradeProposal(brief, result.blueprint!)
+        if (architecture?.ai && expectedAI === undefined) {
+          // An existing AI version is not permission to ignore a new, explicit opt-out.
+          if (brief.current && explicitlyDisablesAI(brief.instruction)) {
+            throw new ApiError(422, 'INVALID_CODE', '你已要求关闭应用内 AI，但生成结果仍使用了它。已保留上版，请重新生成。')
+          }
+          if (manualBase) result = upgradeProposal(brief, result.blueprint!)
         }
       }
       // A shutdown or lost lease during checking must not start a completion write.
