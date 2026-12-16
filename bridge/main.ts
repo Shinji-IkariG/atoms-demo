@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { agentBrief } from '../shared/contracts.ts'
 import { BRIDGE_PROTOCOL, JOB_TIMEOUT } from '../shared/limits.ts'
 import { promptFor, schemaFor } from './prompt.ts'
+import { normalizeDecision } from './decision.ts'
 import { runCodex } from './sdk.ts'
 
 process.umask(0o077)
@@ -63,7 +64,7 @@ const server = createServer(async (req, res) => {
     res.flushHeaders()
     const result = await runCodex(promptFor(input), schemaFor(input.kind), signal, () => send({ type: 'started' }), credential)
     recent = null
-    send({ type: 'result', result: JSON.parse(result) })
+    send({ type: 'result', result: normalizeDecision(input, result) })
   } catch (e) {
     if (ctrl.signal.aborted) return
     const detail = e instanceof Error ? e.message : ''
