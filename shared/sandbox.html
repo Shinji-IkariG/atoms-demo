@@ -10,7 +10,7 @@
 <script>
 'use strict'
 async function initialize(e) {
-  if (e.source !== window.parent || e.data?.type !== 'mount' || !e.ports[0]) return
+  if (!e.isTrusted || window === window.parent || e.source !== window.parent || e.data?.type !== 'mount' || !e.ports[0]) return
   window.removeEventListener('message', initialize)
   const {files, values, inspect} = e.data
   const port = e.ports[0]
@@ -241,10 +241,107 @@ async function initialize(e) {
     }
     return steps.join(' > ').slice(-260)
   }
-  port.onmessage = ({data}) => {
-    if (data?.type !== 'inspect') return
-    selecting = !!data.active
-    hide()
+  // Capture browser primitives before the application can replace them.
+  const currentEvent = Object.getOwnPropertyDescriptor(window, 'event')?.get?.bind(window)
+  const messageData = Function.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data').get)
+  const own = Object.hasOwn
+  const keys = Reflect.ownKeys
+  const trim = Function.call.bind(String.prototype.trim)
+  const wellFormed = Function.call.bind(String.prototype.isWellFormed)
+  const forbidden = RegExp.prototype.exec.bind(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u)
+  const cancelTimer = window.clearTimeout.bind(window)
+  const Failure = Error
+  const RequestPromise = Promise
+  // Mirrors shared/content.ts and shared/limits.ts in this standalone document.
+  function valid(value, limit) {
+    return typeof value === 'string' && value.length <= limit && wellFormed(value) &&
+      !!trim(value) && !forbidden(value)
+  }
+  const capable = !checking && !e.data.historical && e.data.contentAI === true
+  let enabled = capable
+  let sequence = 0
+  let pending = null
+  let gesture = null
+  const available = () => enabled && !selecting
+  const unavailable = '实时生成不可用，请手动编辑。'
+  function finish(error, text) {
+    if (!pending) return
+    const request = pending
+    pending = null
+    cancelTimer(request.timer)
+    if (error) request.reject(new Failure(error))
+    else request.resolve(text)
+  }
+  function access(value) {
+    enabled = capable && value
+    gesture = null
+    if (!available()) finish(unavailable)
+  }
+  function closeContent() {
+    access(false)
+    port.onmessage = null
+  }
+  addEventListener('pagehide', closeContent)
+  port.addEventListener('close', closeContent)
+  port.onmessageerror = closeContent
+
+  // Transient userActivation alone survives timers and scripted clicks. Require
+  // the actual dispatch, including native form submission following activation.
+  function activate(event) {
+    gesture = null
+    if (!event.isTrusted || !available() || pending) return
+    if (event.type === 'keydown' && (event.key !== 'Enter' || event.repeat || event.isComposing)) return
+    gesture = event
+    delay(() => { if (gesture === event) gesture = null }, 0)
+  }
+  addEventListener('click', activate, true)
+  addEventListener('keydown', activate, true)
+  addEventListener('submit', event => {
+    if (gesture && event.isTrusted) activate(event)
+  }, true)
+
+  Object.defineProperty(window, 'appAI', {value:Object.freeze({
+    get available() { return available() },
+    async generate(brief) {
+      if (!available()) throw new Failure(unavailable)
+      if (pending) throw new Failure('请等待本次生成结束。')
+      if (!gesture?.isTrusted || currentEvent?.() !== gesture) throw new Failure('请点击或按回车提交。')
+      gesture = null
+      let instruction, input
+      try {
+        if (brief && typeof brief === 'object' && keys(brief).length === 2 &&
+            own(brief, 'instruction') && own(brief, 'input')) {
+          instruction = brief.instruction
+          input = brief.input
+        }
+      } catch {}
+      if (!valid(instruction, 600) || !valid(input, 4000)) throw new Failure('请检查指令和原文的内容及长度。')
+      if (!available() || pending || sequence >= 999999999999) throw new Failure(unavailable)
+      const token = '' + (++sequence)
+      return new RequestPromise((resolve, reject) => {
+        const timer = delay(() => finish('生成超时，请手动编辑。'), 75000)
+        pending = {token, resolve, reject, timer}
+        try { send({type:'content-request', token, instruction, input}) }
+        catch { finish(unavailable) }
+      })
+    }
+  })})
+
+  port.onmessage = event => {
+    if (!event.isTrusted) return
+    const data = messageData(event)
+    if (!data || !own(data, 'type')) return
+    if (data.type === 'content-access') {
+      if (keys(data).length === 2 && own(data, 'enabled') && typeof data.enabled === 'boolean') access(data.enabled)
+    } else if (data.type === 'content-result') {
+      if (!pending || !available() || !own(data, 'token') || data.token !== pending.token || keys(data).length !== 3) return
+      if (own(data, 'text') && valid(data.text, 6000)) finish(null, data.text)
+      else if (own(data, 'error') && valid(data.error, 6000)) finish(data.error)
+    } else if (data.type === 'inspect' && own(data, 'active') && typeof data.active === 'boolean') {
+      selecting = data.active
+      access(enabled)
+      hide()
+    }
   }
   addEventListener('pointermove', e => {
     if (!selecting) return
