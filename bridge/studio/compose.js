@@ -20,6 +20,11 @@ function compose(s) {
         }))))))
     return
   }
+  const origin = params.calendarReturn
+  const calendarReturn = cfg.calendar && doc && origin?.brandId === brand.id && s.tasks.some(t =>
+    t.id === origin.highlight && t.docId === doc.id && t.at.slice(0, 10) === origin.date)
+    ? origin : undefined
+  if (calendarReturn) s.main.append(btn('返回日历', () => s.go('calendar', calendarReturn)))
   const specs = {
     article: [
       ['核心论点', '读完后希望读者理解什么'],
@@ -383,7 +388,7 @@ function compose(s) {
     if (s.commit({ ...s.db, docs }, status === 'draft' ? '草稿已保存' : '已审定入库')) {
       revision++
       s.markDirty(false)
-      s.go('library', { docId: record.id })
+      s.go('library', { docId: record.id, calendarReturn })
     }
   }
   drawFormat()

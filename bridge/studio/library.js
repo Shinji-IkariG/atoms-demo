@@ -97,7 +97,7 @@ function library(s) {
         evidence(doc),
         doc.brief.trim() && box('stack', el('strong', {}, '创作要求'), box('lib-text', doc.brief)),
         box('row',
-          active && btn('打开编辑', () => s.go('compose', { docId }), 'primary'),
+          active && btn('打开编辑', () => s.go('compose', { docId, calendarReturn: canReturn ? origin : undefined }), 'primary'),
           btn('复制正文', () => s.share(doc.text), 'secondary', { disabled: !doc.text.trim() }),
           active && cfg.calendar && doc.status === 'approved' &&
             btn('加入日历', () => s.go('calendar', { docId }))
