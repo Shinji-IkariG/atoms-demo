@@ -165,6 +165,26 @@ const beforeDays = [
   ['13a7bb0da15259dc10c81748a25dc35337f0c2e0ac484b7bc5f8a9265767b862','12a0a36d2a9be01da1a46afce3d1dbb9642ccf3ae5ea32b717781b0b72bfcaaf'],
 ] as const
 
+// Intact builds before local edits were distinguished from durable receipts.
+const beforeReceipts = [
+  ['8bce81b1a06596c459042788f5b7ae8c18ed7faac4a3b308b2044d519d962a81','a6fff8f335a0e195c3c60d56e12c8d79fbf1af0fcc785aa87f87b1d12efd9380'],
+  ['89bc378f39cf256a150a0c39f44472e0237420949d179bf8af343ea51dd57d38','74cbb5d3d78b87a4ac9039823640c03aa0c25d5e6edd130e43749ff3e3575c77'],
+  ['d0b8499315913d74c5b49fd286cfe46a66b5bee9146bcba7a2cdb33599cfcab5','123a4dfdd704c6d103c8ba3eca59b8c4596e97e60bbf457ea632549bc25836dc'],
+  ['a6aade4be6d848305d77ae338f381a2af5fadbb26d40533e77954fb301b89098','6939bd24660beb3ca1cfde8355aebd327f3e436a8e79a6531f6588980f57fbbe'],
+  ['6acfbfa8a9d0d1960081b85ba265c6142a480c7b909c7a28da459fdf6791d4e3','250014f99d5a39df5d520d248e031c9dbab6318e86fcf709ca1b6f808bf7171c'],
+  ['3d63cfb551f5d2da0e0f66ed60d1989c8e08b891c702b9cf3b8178b562f60376','b8a6387ed1fc9240501e3426b4e5c91804e8b878345bda7fafc46325042e081d'],
+  ['3cb9bf55d999e1a53fee616b7c3cc10d4e5a3703359ea11f8a3fb9224fac216c','6a303f5562126c4e6303326e8a6b31de2cccc98b1271f4329b7f7f1ec404ee69'],
+  ['dc7aa0a5971c111c182010b502e137f9d1480a09955d3ee3e816dd4f547ad656','6edce7eda0eda1cfaef7d4e38b3ea1fd1971a4da9ea7dfae1d2e94f75265b03e'],
+  ['7abaa264975d433429448dc23a278ad2c1b70e32ed4ca709bd16ac6a91218414','837c61a84ff104d5f9760b8e048f3b4ef979bc3e6c3f455e539f37778e4bac39'],
+  ['56b1d5228f44530ff286f475fcc8eb96bb17f37ed9fbae4e98cfa5f996610c50','5b7de27f0a969d0a045551353a9b953b2dac7bf7cc584fa6763442cf12fc88e9'],
+  ['ab9a79d9ea2179113729bf8fd8ee9d820f076169eaea8a0046ffcac6d1f07c93','a69604c3e3b048a3a38839e27f9d9d9b4cce3d9a9f79bea9f581b5178e7bafeb'],
+  ['1e41313776c16d17e6e0cef77603ea96feead2f9d143a5a0d349fc7b6f0d7826','e084f93f462e8ac83f9779ddef62550dfa5d64790d009e87e9c62150f9b01ff1'],
+  ['04e5275745803432b8a9bf4debed67b692043c1a2ffcb3fcf241ffe2e1a6f25b','bc611586be2d3020390eb7b12df53a3a137861ea2a5cee7786055bca0377c53c'],
+  ['bafdcd169f6be2856b07ed2c99dec728e7508fef871319f95f2b51feb252ee27','b7420dd8d0034c196fc7b6e334dd55211f68c1acec55be969321a08cc846d0e6'],
+  ['0748500796383a5d9d4b61e59043b1793b089dd510cb8d146b5125b67efe343d','c1d4fce0df76324aff9f5ad331548760417f3df19aaab8d079b9716590b94c25'],
+  ['784d1a1e4af160d2c3fba6d4d6d4c0db8197c3e2405206eb912bb63b14a1f0dd','9a6b5463948a4cbfa8bfb2175f4d1d9e698e57a840dfd4b1636f791876f2a53f'],
+] as const
+
 const digest = (value:string) => createHash('sha256').update(value).digest('hex')
 export function knownBody(choice:Selection,body:string,css:string) {
   const {ai,calendar,insights,accent}=choice.studio
@@ -173,6 +193,8 @@ export function knownBody(choice:Selection,body:string,css:string) {
   if (css.split(token).length!==2) return false
   const script=digest(body)
   const style=digest(css.replace(token,'\n:root {--accent:!}\n'))
+  const receipt=beforeReceipts[index]
+  if (receipt && script===receipt[0] && style===receipt[1]) return true
   const days=beforeDays[index]
   if (days && script===days[0] && style===days[1]) return true
   const links=beforeLinks[index]

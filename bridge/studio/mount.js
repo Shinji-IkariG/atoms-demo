@@ -74,7 +74,7 @@ function studioMount(cfg, routes, preview, assistant) {
         return false
       }
       db = next
-      notify(success || '已保存')
+      notify(success || '本页已更新，保存结果请看页面提示')
       return true
     } catch {
       notify('这次更改未能保存。原资料保留，请稍后重试。','error')

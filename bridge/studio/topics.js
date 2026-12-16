@@ -59,7 +59,7 @@ function topics(s) {
       const item={...current,id:current?.id||s.uid(),brandId:brand.id,question:question.value.trim(),
         intent:intent.value.trim(),answer:answer.value.trim(),evidence:evidence.value.trim(),updated:Date.now()}
       const topics=current?s.db.topics.map(x=>x.brandId===brand.id&&x.id===current.id ? item : x):[item,...s.db.topics]
-      if(s.commit({...s.db,topics},'选题已保存')) {s.markDirty(false);s.go('topics')}
+      if(s.commit({...s.db,topics},'本页已更新选题，保存结果请看页面提示')) {s.markDirty(false);s.go('topics')}
     }
     const source=()=>[question.value.trim(),intent.value.trim(),evidence.value.trim()].filter(Boolean).join('\n\n')
     s.main.append(el('div',{class:'split'},el('section',{class:'panel stack'},
