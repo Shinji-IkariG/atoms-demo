@@ -1,3 +1,4 @@
+import { CONTENT_TIMEOUT } from '../shared/limits.ts'
 import { spawnSync } from 'node:child_process'
 import { accessSync, mkdirSync, constants, lstatSync, type Stats } from 'node:fs'
 import { createServer } from 'node:net'
@@ -58,13 +59,16 @@ function probePort(port: number) {
 }
 
 export function running(id: string, inspect = docker) {
-  const query = "SELECT count(*) FROM public.jobs WHERE status='running'"
-  const sql = (...args: string[]) => inspect('exec', id, 'psql', '-XAtw', '-U', 'atoms', '-d', 'atoms', ...args)
-  // db:up can precede the first schema migration.
-  const absent = sql('-c', "SELECT to_regclass('public.jobs') IS NULL")
-  if (absent === 't') return '0'
-  if (absent !== 'f') throw Error('无法确认任务表状态。')
-  return sql('-c', query)
+  const sql = (query: string) => inspect('exec', id, 'psql', '-XAtw', '-U', 'atoms', '-d', 'atoms',
+    '-v', 'ON_ERROR_STOP=1', '-c', query)
+  // Before initial migration neither table exists. Protocol 5 only requires jobs.
+  const tables = sql("SELECT to_regclass('public.jobs') IS NOT NULL, to_regclass('public.content_requests') IS NOT NULL")
+  if (tables === 'f|f') return '0'
+  if (tables !== 't|f' && tables !== 't|t') throw Error('无法确认任务表状态。')
+  const jobs = "SELECT count(*) FROM public.jobs WHERE status='running'"
+  if (tables === 't|f') return sql(jobs)
+  return sql(`SELECT (${jobs}) + (SELECT count(*) FROM public.content_requests
+    WHERE status='running' AND created_at > floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint - ${CONTENT_TIMEOUT})`)
 }
 
 export function checkPassword(file: Pick<Stats, 'isFile' | 'uid' | 'mode' | 'size' | 'nlink'>, uid: number) {

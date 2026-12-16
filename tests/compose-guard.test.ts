@@ -41,11 +41,11 @@ for (const mode of ['db', 'local', 'workspace'] as const) {
 }
 
 test('模拟 Docker 只查询任务表状态和运行数量，空库允许首次迁移', () => {
-  assert.equal(running('db', () => 't'), '0')
+  assert.equal(running('db', () => 'f|f'), '0')
   assert.throws(() => running('db', () => ''), /任务表/)
   assert.equal(running('db', (...args) => {
     assert.deepEqual(args.slice(0, 3), ['exec', 'db', 'psql'])
-    if (args.at(-1)?.includes('to_regclass')) return 'f'
+    if (args.at(-1)?.includes('to_regclass')) return 't|f'
     assert.equal(args.at(-1), "SELECT count(*) FROM public.jobs WHERE status='running'")
     return '2'
   }), '2')
@@ -96,4 +96,17 @@ test('模拟全机容器，包括异项目已停止容器，核对数据卷和�
   assert.throws(() => scan(mount, ['volume', 'ops_db_data', '/backup']), /共享/)
   for (const wrong of [['bind', '', target], ['volume', 'wrong', target], ['volume', 'ops_db_data', '/wrong']])
     assert.throws(() => scan(wrong), /挂载/)
+})
+
+test('计数异常或表探测失败时禁止继续', async () => {
+  for (const tables of ['f|t', 'unknown', 't|t\nt|f'])
+    assert.throws(() => running('db', () => tables), /任务表/)
+  for (const tables of ['t|f', 't|t']) {
+    assert.throws(() => running('db', (...args) => {
+      if (args.at(-1)?.includes('to_regclass')) return tables
+      throw Error('query failed')
+    }), /query failed/)
+    await assert.rejects(guard('local', 55518, 5218, true, true, [db],
+      id => running(id, (...args) => args.at(-1)?.includes('to_regclass') ? tables : ''), unexpected), /任务/)
+  }
 })
