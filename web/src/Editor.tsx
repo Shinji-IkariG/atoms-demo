@@ -14,6 +14,8 @@ import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
 import { usePlan } from './PlanCard.tsx'
+import type { TextDraft } from './QuickDesign.tsx'
+import './quick-design.css'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
@@ -55,6 +57,7 @@ export function Editor({ initial, standalone }: Props) {
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
   function switchToPreview(target: 'preview' | 'checks' = 'preview', completed = false) {
+    setDesign(false)
     setTab(target)
     // A background completion should never close the keyboard on a pending message.
     if (!completed || !document.activeElement?.closest('.reply')) setMobilePreview(true)
@@ -62,6 +65,22 @@ export function Editor({ initial, standalone }: Props) {
   }
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
+  const [design, setDesign] = useState(false)
+  const textKey = 'design-' + project.id + '-' + version?.id
+  const [stored, setStored] = useState(() => ({ key:textKey, draft:recall<TextDraft | null>(textKey, null) }))
+  if (stored.key !== textKey) setStored({ key:textKey, draft:recall<TextDraft | null>(textKey, null) })
+  const textDraft = stored.key === textKey && typeof stored.draft?.text === 'string' ? stored.draft : null
+  function updateText(value: TextDraft | null) {
+    setStored({ key:textKey, draft:value })
+    if (!remember(textKey, value)) state.setError('无法更新本标签页的文字草稿，请在离开前复制文字。')
+  }
+  function openDesign() {
+    setFollowing(false)
+    setInspecting(false)
+    setMobilePreview(true)
+    setDesign(true)
+    setTab('code')
+  }
   const busy = pending || saving || !!state.unsaved
   const versionJob = version && workspace.jobs.find(job => job.id === version.id)
   const brief = versionJob?.blueprint
@@ -226,10 +245,12 @@ export function Editor({ initial, standalone }: Props) {
               <h2><MessageSquare size={16}/>对话</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
-            <Chat plan={plan} workspace={workspace} onIdea={current && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
-              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed}
+            {textDraft && !past && <button className="tool design-entry" onClick={openDesign}>文字尚未暂存，返回修改</button>}
+            <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer, stagedId) => {
+                if (textDraft) return false
                 const sent = await state.send(item, project, fromComposer, stagedId)
                 if (sent) { clearSelection(); setInspecting(false) }
                 return sent
@@ -249,7 +270,7 @@ export function Editor({ initial, standalone }: Props) {
           <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">
             {tabs.filter(item => item.id !== 'intent' || brief).map(({ id: key, name, icon:Icon }) =>
               <button key={key} aria-pressed={tab === key} disabled={key !== 'preview' && !version}
-                onClick={() => { setFollowing(false); setTab(key); setInspecting(false) }}>
+                onClick={() => { setFollowing(false); if (key !== tab) setDesign(false); setTab(key); setInspecting(false) }}>
                 <Icon size={15}/>{name}{key === 'code' && changed && <i/>}
                 {key === 'checks' && (checks.pending || reportLabel(version?.verification ?? null) === '检查有提醒') && <i className={checks.pending ? 'busy' : 'attention'}/>}
               </button>)}
@@ -267,12 +288,17 @@ export function Editor({ initial, standalone }: Props) {
             {expanded ? <Minimize size={16}/> : <Expand size={16}/>}
           </button>
         </div>
+        {tab === 'preview' && version && !past && !running &&
+          <button className="tool design-entry" disabled={busy} onClick={openDesign}>
+            <FilePenLine size={15}/>修改文本与主题
+          </button>}
         {tab === 'preview' && version && !expanded && !inspecting && !queue.waiting &&
           <CheckNotice key={version.id} version={version} checks={checks} open={() => showReport(version)}/>}
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
           <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
           {tab === 'code' && version && <Suspense fallback={<span className="status">正在加载代码编辑器…</span>}>
-            <Code key={version.id} title={title} version={version} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
+            <Code key={version.id} design={design} setDesign={setDesign} textDraft={textDraft} updateText={updateText}
+              title={title} version={version} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
           {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={suggest}/>}
