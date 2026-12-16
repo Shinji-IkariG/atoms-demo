@@ -1,3 +1,4 @@
+import { isProposal } from '../../shared/intent.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'
@@ -81,7 +82,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         const next = await api.workspace(id)
         if (!alive) return
         receive(next)
-        if (job.status === 'complete' && job.kind === 'build') {
+        if (job.status === 'complete' && job.kind === 'build' && !isProposal(job) && next.active?.id === jobId) {
           setPast(null)
           setEdits(null)
           toPreview.current('preview', true)

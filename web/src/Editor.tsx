@@ -3,10 +3,12 @@ import type { CSSProperties } from 'react'
 import {
   ArrowLeft, ArrowUpRight, ChevronDown, CircleAlert, CodeXml, Database, Download,
   Expand, FilePenLine, History, ListChecks, LoaderCircle, MessageSquare, Minimize, Monitor, MousePointer2,
-  PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, X,
+  PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, Target, X,
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, projectURL, recall, remember } from './client.ts'
+import { isProposal } from '../../shared/intent.ts'
+import { IntentView } from './IntentView.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
@@ -23,11 +25,12 @@ const tabs = [
   { id:'code', name:'代码', icon:CodeXml },
   { id:'data', name:'数据', icon:Database },
   { id:'checks', name:'检查', icon:ListChecks },
+  { id:'intent', name:'目标', icon:Target },
 ] as const
 type Props = { initial: Workspace, standalone: boolean }
 
 export function Editor({ initial, standalone }: Props) {
-  const [mobilePreview, setMobilePreview] = useState(standalone || (!!initial.active && initial.jobs.at(-1)?.status === 'complete' && initial.jobs.at(-1)?.kind !== 'plan'))
+  const [mobilePreview, setMobilePreview] = useState(standalone || (!!initial.active && initial.jobs.at(-1)?.status === 'complete' && !isProposal(initial.jobs.at(-1))))
   const [expanded, setExpanded] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [phone, setPhone] = useState(false)
@@ -56,6 +59,8 @@ export function Editor({ initial, standalone }: Props) {
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
   const busy = pending || saving || !!state.unsaved
+  const brief = version && workspace.jobs.find(job => job.id === version.id)?.blueprint
+  const proposal = isProposal(workspace.jobs.at(-1))
   const draft = !workspace.jobs.length
   const current = !past && !running && !busy && !changed
   const chatHidden = expanded || hidden || standalone
@@ -125,9 +130,9 @@ export function Editor({ initial, standalone }: Props) {
       : <div className="blank-stage">
         <img src="/workbench.svg" width="170" height="78" alt=""/>
         <h2>{running ? stageLabel(running) : draft ? '准备好构建了吗？' :
-          workspace.jobs.at(-1)?.kind === 'plan' && workspace.jobs.at(-1)?.status === 'complete' ? '确认计划后即可构建' : '等待构建应用'}</h2>
+          proposal ? '确认计划后即可构建' : '等待构建应用'}</h2>
         <p>{running ? running.kind === 'plan' ? '稍后可以在对话中编辑和确认计划。' : '生成完成后，应用会在这里打开。' :
-          '构建后可以直接操作应用、查看代码并继续修改。'}</p>
+          proposal ? '请在对话中核对方案并确认构建。' : '构建后可以直接操作应用、查看代码并继续修改。'}</p>
         {running && <div className="working-bar"><i/></div>}
       </div>
   }
@@ -199,8 +204,8 @@ export function Editor({ initial, standalone }: Props) {
           <button className="icon hide-chat" title={hidden ? '展开对话' : '收起对话'} onClick={() => setHidden(!hidden)}>
             {hidden ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}
           </button>
-          <nav className="stage-tabs" aria-label="应用工作区">
-            {tabs.map(({ id: key, name, icon:Icon }) =>
+          <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">
+            {tabs.filter(item => item.id !== 'intent' || brief).map(({ id: key, name, icon:Icon }) =>
               <button key={key} aria-pressed={tab === key} disabled={key !== 'preview' && !version}
                 onClick={() => { setTab(key); setInspecting(false) }}>
                 <Icon size={15}/>{name}{key === 'code' && changed && <i/>}
@@ -228,6 +233,8 @@ export function Editor({ initial, standalone }: Props) {
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
           {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={current} suggest={suggest}/>}
+          {tab === 'intent' && version && brief &&
+            <IntentView key={version.id} projectId={id} version={version} brief={brief}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>
