@@ -233,6 +233,17 @@ async function initialize(e) {
     const has = dirty.has.bind(dirty)
     const add = dirty.add.bind(dirty)
     const remove = dirty.delete.bind(dirty)
+    // A search or standalone input can keep the version dirty after a form saves.
+    const drafts = new WeakSet()
+    const markDraft = drafts.add.bind(drafts)
+    const hasDraft = drafts.has.bind(drafts)
+    const clearDraft = drafts.delete.bind(drafts)
+    const query = [
+      'search', '[role="search"]', '[role="searchbox"]', 'input[type="search"]',
+      '[name="q"]', '[name="query" i]', '[id="query" i]', '.search', '.filter', '.filters',
+      '[id^="search" i]', '[name^="search" i]', '[id*="filter" i]', '[name*="filter" i]',
+    ].join(',')
+    let draftCount = 0
     let count = 0
     let activation
     addEventListener('input', event => {
@@ -242,6 +253,11 @@ async function initialize(e) {
       submission = activation = null
       const target = eventTarget(event)
       const owner = target.form instanceof HTMLFormElement ? target.form : target
+      if (owner !== target && !hasDraft(owner) && !closest(owner, query) &&
+          !closest(target, query) && closest(target, 'input,textarea,select') === target) {
+        markDraft(owner)
+        if (++draftCount === 1) send({ type:'form-draft', pending:true })
+      }
       if (has(owner)) return
       add(owner)
       if (++count === 1) send({ type:'form-edited' })
@@ -273,6 +289,7 @@ async function initialize(e) {
         if (submission !== attempt) return
         submission = null
         if (!attempt.started || attempt.started !== attempt.accepted || reported) return
+        if (clearDraft(token.form) && --draftCount === 0) send({ type:'form-draft', pending:false })
         remove(token.form)
         if (--count === 0) send({ type:'form-submitted' })
       }, 0)
