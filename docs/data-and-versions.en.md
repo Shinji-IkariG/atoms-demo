@@ -7,12 +7,12 @@
 ## Example 1 · Keep a pottery inspection
 
 1. Under **体验应用** on the home page, open **陶杯验收簿** (pottery inspection). In the sample draft, change 306 to 305 for 溪月-18. Check each entry, tick **我已逐杯核对杯号和容量** (I checked each ID and capacity) and click **确认保存 3 只杯子** (save three cups). The count should rise from 4 to 7.
-2. Closing the trial will still discard these temporary records. Choose **保存为项目** (save as project) → **创建并打开** (create and open). The copy includes the sample data and submitted records. In manual mode, use **已存记录** to jump to the search field. Search for 溪月 and check that 溪月-18 shows 305. Reopen this project from the project list next time. Choosing the pottery app under **空白副本** (blank copies) creates an empty copy without these seven records.
+2. Closing the trial will still discard these temporary records. Choose **保存为项目** (save as project) → **创建并打开** (create and open). The copy includes the sample data and submitted records. In manual mode, use **已存记录** to jump to the search field. Search for 溪月 and check that 溪月-18 shows 305. Reopen this project from the project list next time. Choosing **空白副本（6）** → **陶杯验收簿** on the [home page](images/manual-home.png) creates a separate project without these seven records.
 3. If the connection drops or no reply arrives, the project may already exist. Keep the page open. Once online, under **保存结果未确认** (save unconfirmed), select **查看保存结果** (check save result). Saving may still be in progress. Check again later. If still missing, use **重试创建** (retry creation) to reuse the original submission. Already closed the trial? Refresh the home page and check the project list first.
 
 ## Example 2 · Keep articles added in two tabs
 
-1. On the home page, choose **空白副本** → **发稿清单** (editorial calendar). Open the same project in two tabs. In tab A, enter “Spring” and a date, click **＋ 添加稿件** (add article) and wait for the save to finish. In tab B, still showing the earlier list, add “Summer” the same way.
+1. On the home page, choose **空白副本（6）** → **发稿清单** (editorial calendar). Open the same project in two tabs. In tab A, enter “Spring” and a date, click **＋ 添加稿件** (add article) and wait for the save to finish. In tab B, still showing the earlier list, add “Summer” the same way.
 2. If tab B shows **有未保存的应用数据** (unsaved app data), first use **下载暂存** (download pending data) or **下载最新数据** (download latest data) to keep a copy of “Summer”. Refreshing erases changes held only in memory. For a dropped connection or missing reply, reconnect, click **重试** (retry) and check the list before entering anything again.
 3. If another tab has saved changes and you see a conflict, stop editing in A. Verify the download from B and copy any unfinished form text elsewhere. In B, choose **放弃并重载** (discard and reload). This discards B’s pending changes. Check for “Spring”, then use the file to re-enter “Summer” only if missing. After saving, reopen the project and verify each article appears once.
 

@@ -81,10 +81,10 @@ test("release accepts schema, source and documentation about sessions", t => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("only the three reviewed documentation media paths are in the archive allowlist", t => {
+test("only the five reviewed documentation media paths are in the archive allowlist", t => {
   const { cwd, git, commit, archive } = fixture(t);
   mkdirSync(resolve(cwd, "docs/images"), { recursive: true });
-  for (const name of ["home.png", "workspace.png", "walkthrough.gif"]) {
+  for (const name of ["home.png", "workspace.png", "walkthrough.gif", "manual-home.png", "approved-workspace.png"]) {
     writeFileSync(resolve(cwd, "docs/images", name), "media fixture");
   }
   git("add", "docs/images");

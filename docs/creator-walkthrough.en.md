@@ -8,9 +8,11 @@ The [prebuilt image](self-host.en.md#image-install) and [manual mode](self-host.
 
 ## Choose a starting point
 
+[See the home screen with AI off](images/manual-home.png). Under **体验应用**, three cards open temporary trials. **空白副本（6）** opens the app picker.
+
 - **Try sample data.** Under 体验应用, open 品牌 GEO 工作台, 社区维修站 or 陶杯验收簿. This temporary trial has AI disabled. Save records in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). The copy includes sample records and saved changes. Unsubmitted input stays behind.
-- **Reuse a prompt.** **Requirements and plan** (需求与方案) shows the prompt, workflow and acceptance criteria. 填入首页 or 追加到首页草稿 ends the trial and transfers only the prompt to the home page. **Save draft** (存为草稿) keeps it without generating an app.
-- **Start empty.** Choose **Blank copies** (空白副本). Selecting an app immediately creates an editable project with no sample or original records.
+- **Reuse a prompt.** **Requirements and plan** (需求与方案) shows the prompt, workflow and acceptance criteria. Choose 填入首页 or 追加到首页草稿 to take just the prompt back to the home page. If you made changes, the app asks before discarding them. To keep your records, save a project first. **Save draft** (存为草稿) keeps it without generating an app.
+- **Start empty.** Choose **空白副本（6）** (Blank copies), then pick an app under **从空白副本开始**. A new project contains no sample or original records. If prompted to retry a previous request, check the existing copy first.
 
 | App | Try it by hand |
 | --- | --- |
@@ -25,7 +27,7 @@ The [prebuilt image](self-host.en.md#image-install) and [manual mode](self-host.
 
 ## Edit a title and restore a version
 
-The recording and screenshot show an earlier interface. Use the steps below for current controls.
+The recording and screenshot show an earlier interface. Follow the steps below for current controls. The recording starts with a search in an offline file, then switches to a separate workspace copy for manual edits. They do not share records.
 
 ![A title search in the offline calendar. In the workspace, the title is edited, a third entry is added and the original title is restored. All three entries remain.](images/walkthrough.gif)
 
@@ -35,19 +37,23 @@ Download the [standalone calendar](../examples/editorial-calendar.html) from Git
 
 ### Change a workspace copy
 
-From home, choose **Blank copies** (空白副本) → **Editorial calendar** (发稿清单). Offline records stay separate. On phones, **Workspace** (工作区) contains preview and code. Selecting an element opens its controls under 记录 or 对话.
+From home, choose **空白副本（6）** → **发稿清单** (editorial calendar). Offline records stay separate. On phones, **Workspace** (工作区) contains preview and code. Selecting an element opens its controls under 记录 or 对话.
 
 1. Add **B 版封面** then **A 版封面**, both dated April 8, 2027. This example keeps insertion order for equal dates, so B appears first.
 2. Click **Select element** (点选元素) in preview, then the title. Choose **Edit this text** (修改这段文字) and enter **春季刊 · 发稿清单**. Choose **Stage text** (暂存文字到代码) → **Save version** (保存版本) in Code. Check the new title in preview.
 3. Add **春季特刊** for April 2, 2027. It should appear first. Search for 封面 to see two results. Clear the search, wait for the save, verify all three entries under **Data** (数据) and refresh.
-4. Open **Checks** (检查) → **Run again** (重新检查). Review the steps tested on an empty copy. Checks never call AI or change your records. Verify sorting, search and the three entries yourself after reopening.
+4. Open **Checks** (检查) → **Run again** (重新检查). Review the steps that ran in an isolated preview. Checks never call AI or change your records. Verify sorting, search and the three entries yourself after reopening.
 5. Open **Version history** (版本历史) → 版本 1. Historical previews discard edits. Click **Restore this version** (恢复此版), **Export current data** (导出当前数据) and **Confirm** (确认恢复). Expect the original title with all three records. Restoring switches code only. Older code may not recognize newer fields.
 
-![Earlier interface showing three entries in version 2. The change request in the lower left has not been sent.](images/workspace.png)
+![Earlier interface. The manually edited title is 春季刊 · 发稿清单. Cover B still appears before cover A. The sorting request at bottom left has not been sent.](images/workspace.png)
+
+Only the title changed in version 2. Entries for the same date still follow insertion order. In the [AI exercise](#build), you can add alphabetical order to the plan.
 
 <a id="data-and-checks"></a>
 
 ### Keep the code and records
+
+[Practice saving a project, resolving edits from two tabs and checking version compatibility](data-and-versions.en.md)
 
 - **Open app** (打开应用, or 打开 on phones) opens the online project in a new tab. Use 返回编辑 to return. All versions share its saved data.
 - **Export JSON** (数据 → 导出 JSON) downloads the latest records saved on the server. Retry failed saves or download pending records separately when prompted. JSON contains no app code.
@@ -73,6 +79,6 @@ From home, choose **Blank copies** (空白副本) → **Editorial calendar** (�
 
 ## Verify the result and make a change
 
-1. Add B then A on the same date. A should now come first. Review **Checks**. If **Goals** (目标) is available, expand 这版的依据 to compare the prompt and approved plan. **Manual checks** (人工验收) keep your marks in this tab only.
+1. In the new app, add B then A on the same date. If the approved plan calls for alphabetical order, check that A appears first. Review **Checks**. If **Goals** (目标) is available, expand 这版的依据 to compare the prompt and approved plan. **Manual checks** (人工验收) keep your marks in this tab only.
 2. Try **Text and theme** (修改文本与主题) in preview or **Visual editing** (可视修改) in Code. To style an element, select it and use 微调样式 → 暂存到代码 → 保存版本. Only static text mapped to source supports direct editing. For dynamic content, describe the change in chat. Edited versions may lack the original goals.
 3. In local Codex mode, some apps can draft text, cite a manual or extract cup details. Review each request and its source text before confirming. AI calls may consume your allowance. Automated checks skip them.

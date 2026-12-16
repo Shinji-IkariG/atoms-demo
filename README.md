@@ -1,25 +1,25 @@
 <h1 align="center"><img src="web/public/mark.svg" width="36" alt=""> Atoms Demo</h1>
 
-<p align="center"><strong>Turn your ideas into software.</strong></p>
-
-<p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><strong>Turn your ideas into software.</strong> · English · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
   <a href="#try-image">Try without AI</a> ·
   <a href="#quick-start">Set up AI</a> ·
-  <a href="https://hub.docker.com/r/ikarishinji/atoms-demo">Docker Hub</a> ·
-  <a href="docs/ideas.en.md">Examples</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="docs/self-host.en.md">Deploy</a>
+  <a href="docs/creator-walkthrough.en.md">Tutorial</a> ·
+  <a href="#architecture">Architecture</a>
 </p>
 
-Atoms Demo is an open-source workspace for building web apps. Describe an idea, review the plan, try the result in your browser and point to what you want to change. You can edit the code, compare versions and download a standalone app. The interface is in Chinese.
+Atoms Demo is an open-source web app builder with a Chinese interface. Describe a workflow, review the plan and approve the build. Try the app, point to what you want changed and open Checks to see which actions were tested in the new version.
+
+*The app below was built from an approved plan using a personal Codex login. The Docker demo includes no model credentials.*
+
+![The workspace shows the conversation alongside a preview of the app built from the approved plan.](docs/images/approved-workspace.png)
 
 <a id="try-image"></a>
 
 ## Try a working app without AI
 
-The [Docker Hub image](https://hub.docker.com/r/ikarishinji/atoms-demo) runs the editor and examples without Node.js or model credentials on your machine. To generate apps from prompts, [connect your own AI provider](#quick-start).
+The [Docker Hub image](https://hub.docker.com/r/ikarishinji/atoms-demo) lets you try examples, edit code and save versions without Node.js or model credentials. To generate an app from a prompt, [connect your own AI provider](#quick-start).
 
 On macOS or Linux, use Git, Bash and a local Docker installation with Compose v2 supporting `up --wait`. Run as a non-root user with Docker access.
 
@@ -31,17 +31,15 @@ cd atoms-demo &&
 
 Open the address printed by the [launcher](scripts/try-image.sh), usually [127.0.0.1:15173](http://127.0.0.1:15173/). [Compose](compose.image.yaml) runs `ikarishinji/atoms-demo` and PostgreSQL 17. Only the web port is published, on loopback.
 
-1. **Try sample data.** Open the brand workspace (品牌 GEO 工作台), send a repair back for rework (社区维修站) or check a batch of ceramic cups (陶杯验收簿). This temporary trial creates no project.
-2. **Keep a copy.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). Your independent copy includes the sample data and saved edits. For an empty copy, choose **Blank copies** (空白副本, or 全部示例 in the first image release) on the home page and pick one of six apps.
+![Home with AI disabled. Save a prompt as a draft, try three apps with sample data or choose one of six blank copies.](docs/images/manual-home.png)
+
+1. **Try an app.** Under 体验应用, send a repair back for rework (社区维修站), check a batch of ceramic cups (陶杯验收簿) or review two weeks of brand mentions (品牌 GEO 工作台). You can try all three before creating a project.
+2. **Keep your work or start empty.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). The copy includes sample data and saved changes. To start without records, choose **空白副本（6）** (Blank copies) on the home page and pick an app.
 3. **Make a change.** Edit a heading or the code, choose **Save version** (保存版本), then check the preview. **Version history** (版本历史) lets you compare and restore versions. [Follow the editing and restore walkthrough](docs/creator-walkthrough.en.md#manual-edit).
 
-To reuse only the idea, open **Requirements and plan** (需求与方案) during a trial. Copying the prompt to the home page ends the trial without keeping its data. You can save the prompt as a draft.
+To reuse only the prompt, open **Requirements and plan** (需求与方案). Copying the prompt to the home page ends the trial and leaves its data behind. Edit the text and choose **Save draft** (存为草稿).
 
 Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.sh` in the same directory with your original settings. Keep `.local/pg-password` with its database volume. The volume is tied to the original directory. For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. [Image guide](docs/dockerhub.md) · [Port changes and restarts](docs/self-host.en.md#image-install) · [Manual mode from source](docs/self-host.en.md#without-ai)
-
-![Home with a local Codex connection, showing the prompt, planning and build controls, three example apps and a style gallery.](docs/images/home.png)
-
-*Home with a local Codex connection. The Docker Hub demo offers manual editing and drafts with AI turned off.*
 
 ## Start with one sentence
 
@@ -57,12 +55,14 @@ Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.
 
 ## Build it together
 
-1. **Shape the idea.** Choose **Preview plan** (先看方案) to review the features and how to test them. Answer questions, edit the plan, or ask AI to revise it. If you already know what you want, choose **Build directly** (直接构建). AI may still ask about choices that affect how the app works.
-2. **Try it.** Choose **Approve and build** (批准并构建) when the plan looks right. Use the live preview and check both desktop and phone layouts. Open **Checks** (检查) to see what was tested, then verify the actions you care about.
-3. **Point to a change.** Use **Select element** (点选元素) to show AI what you mean. You can also edit text and styles yourself or work directly in HTML, CSS, and JavaScript.
-4. **Keep both versions.** Open **Version history** (版本历史) to compare changes, restore code, or make a copy to try a different direction.
+1. **Review the plan.** Choose **Preview plan** (先看方案) to review the features and how to test them. Answer questions, edit the plan or enter feedback and choose **Revise** (按反馈重拟). You can also choose **Build directly** (直接构建). AI may still ask about choices that affect the app.
+2. **Try the first version.** When the plan looks right, choose **Approve and build** (批准并构建). Switch between desktop and phone previews and try the action that matters most.
+3. **Request a change.** Choose **Select element** (点选元素) in the preview toolbar, select the part you want to change and describe the result. You can also edit text, styles, HTML, CSS or JavaScript yourself.
+4. **Check the new version.** Open **Checks** (检查) to see which steps ran. Test any remaining business rules yourself. In **Version history** (版本历史), compare changes, restore earlier code or make a copy to try another approach.
 
 With a local Codex login, you can also build AI into the app itself. A reading journal could turn a selected passage into a quiz question. You review the instructions and text before each request.
+
+[An earlier Codex home screen](docs/images/home.png) shows the planning and build controls. See [Try without AI](#try-image) for the current example picker.
 
 ## Quick start
 
