@@ -29,3 +29,5 @@
 .plan-review { margin:12px 0; font-size:13px; }
 .plan-review summary { color:var(--purple); cursor:pointer; }
 .plan-review p { padding:10px; background:white; border-radius:8px; }
+.plan-include { display:flex; align-items:center; gap:8px; min-height:40px; font-size:13px; cursor:pointer; }
+.plan-include input { width:18px; height:18px; accent-color:var(--purple); }
