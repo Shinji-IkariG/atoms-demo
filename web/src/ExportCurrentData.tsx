@@ -30,3 +30,21 @@ export function ExportCurrentData({ id, label }: { id:string, label:string }) {
     {status === 'failed' && <small role="alert">最新数据导出失败，请重新点击导出。</small>}
   </div>
 }
+
+export function ExportDraft({ title, data, label }: { title:string, data:unknown, label:string }) {
+  const [failed, setFailed] = useState(false)
+
+  function download() {
+    try {
+      exportData(title + '-未保存', data)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  return <>
+    <button className="link" onClick={download}>{label}</button>
+    {failed && <span>下载失败，本地数据仍在，请再次点击“{label}”。</span>}
+  </>
+}

@@ -25,8 +25,8 @@ import { MAX_SOURCE } from '../../shared/limits.ts'
 import { ElementStyle } from './ElementStyle.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
-import { exportData, exportPage } from './export.ts'
-import { ExportCurrentData } from './ExportCurrentData.tsx'
+import { exportPage } from './export.ts'
+import { ExportCurrentData, ExportDraft } from './ExportCurrentData.tsx'
 import { CheckNotice, CheckPanel, reportLabel } from './CheckPanel.tsx'
 import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
@@ -225,7 +225,7 @@ export function Editor({ initial, standalone }: Props) {
         : queue.failure}
         {queue.memoryOnly ? '最新数据仅在内存中，刷新或离开会丢失，请先下载。' : '仅在本标签页暂存，关闭前请下载。'}</span>
       {!queue.conflict && <button className="link" onClick={queue.retry} disabled={pending}>重试</button>}
-      <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>{queue.memoryOnly ? '下载最新数据' : '下载暂存'}</button>
+      <ExportDraft title={title} data={state.unsaved} label={queue.memoryOnly ? '下载最新数据' : '下载暂存'}/>
       <button className="link" onClick={state.refresh} disabled={pending}>放弃并重载</button>
       {queue.conflict && <button className="link" onClick={queue.retry} disabled={pending}>仍要重试</button>}
     </div>}
