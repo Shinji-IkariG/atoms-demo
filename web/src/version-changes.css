@@ -12,3 +12,4 @@
 .cross-version { border-top:1px solid #dedaf5; margin-top:12px; padding-top:10px; }
 .version-changes .cross-version .tool { position:static; min-height:44px; background:white; color:var(--purple); font-size:13px; }
 .cross-version [role="status"]:not(:empty) { margin-top:8px; }
+.cross-actions { display:flex; flex-wrap:wrap; gap:6px; }
