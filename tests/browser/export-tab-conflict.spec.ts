@@ -61,7 +61,10 @@ for (const mode of ['加锁顺序写入','无锁顺序写入','加锁并发写�
       })
       await other.goto(url)
       await expect(other.locator('output')).toContainText('无法读取')
+      await expect(other.locator('output')).not.toContainText('下载')
+      await expect(other.getByRole('button', { name:'下载 JSON 备份' })).toBeHidden()
       await save(other, '新记录')
+      await expect(other.locator('output')).toContainText('下载本页记录再刷新')
       await expect(other.getByRole('button', { name:'下载 JSON 备份' })).toBeVisible()
       expect(await stored()).toBe(original)
     } else {
@@ -81,6 +84,8 @@ for (const mode of ['加锁顺序写入','无锁顺序写入','加锁并发写�
       } else {
         await save(page, '甲')
         await expect(receipt).toContainText('已保存')
+        await expect(other.locator('output')).toContainText('刷新核对')
+        await expect(other.locator('output')).not.toContainText('下载')
         await save(other, '乙')
       }
       await expect(receipt).toContainText('已保存')

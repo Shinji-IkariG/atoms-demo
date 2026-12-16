@@ -45,7 +45,7 @@ export function exportPage(title: string, version: Version) {
       if(!parsed || typeof parsed!=="object" || Array.isArray(parsed))throw new Error();
       values=parsed;
     }catch{
-      blocked="无法读取原有本地数据，已停止保存。请先下载本页记录再刷新。";
+      blocked="无法读取原有本地数据，已停止保存。";
     }`,
     'frame.addEventListener("load",()=>{ const {port1,port2}=new MessageChannel();',
     'const protectedStorage="已阻止应用在加载时改写原有数据。请核对内容，再手动保存。";',
@@ -77,7 +77,12 @@ export function exportPage(title: string, version: Version) {
       note.textContent=receipt.textContent="";
       out.textContent=message;
     }
-    if(blocked)showError(blocked);
+    function showBlocked(){
+      if(fault)return;
+      const next=pending!==null?"请先下载本页记录再刷新。":"请保留未提交的输入，再刷新核对。";
+      showError(blocked+next);
+    }
+    if(blocked)showBlocked();
     const retry=document.getElementById("retry");
     let latest=0, queue=Promise.resolve();
     let edited=false, pendingProtected=false;
@@ -85,12 +90,12 @@ export function exportPage(title: string, version: Version) {
       if(blocked)return;
       try{
         if(localStorage.getItem(bundle.key)===baseline)return;
-        blocked="本地数据已变更，已停止保存。请先下载本页记录再刷新。";
+        blocked="本地数据已变更，已停止保存。";
       }catch{
-        blocked="无法读取原有本地数据，已停止保存。请先下载本页记录再刷新。";
+        blocked="无法读取原有本地数据，已停止保存。";
       }
       retry.disabled=true;
-      if(!fault)showError(blocked);
+      showBlocked();
     }
     window.addEventListener("storage",event=>{
       if(event.key!==null && event.key!==bundle.key)return;
@@ -133,7 +138,7 @@ export function exportPage(title: string, version: Version) {
       if(attempt!==latest)return;
       if(blocked){
         recovery.hidden=false;
-        if(!fault)showError(blocked);
+        showBlocked();
         return;
       }
       pending=null;
