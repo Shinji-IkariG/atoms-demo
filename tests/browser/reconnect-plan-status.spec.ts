@@ -32,8 +32,11 @@ test('签收后响应和补查均断线，任务完成后双击重试，双页�
     await expect.poll(async () => (await workspace()).jobs.find(j => j.id === first.id)?.status).toBe('complete')
     await expect(control).toBeEnabled()
     const replay = page.waitForResponse(r => r.url().endsWith('/jobs') && r.request().method() === 'POST')
+    // Let the first tab save the automatic check before both tabs load the new version.
+    const check = first.kind === "build" ? page.waitForResponse(`**/versions/${first.id}/verification`) : null
     await control.dblclick()
     expect((await replay).ok()).toBe(true)
+    if (check) expect((await check).ok()).toBe(true)
     await expect(alert).toHaveCount(0)
     expect(attempts.slice(index)).toEqual([first, first])
     return first
