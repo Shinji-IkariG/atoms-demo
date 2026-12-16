@@ -1,0 +1,155 @@
+import { parse, type AnyNode } from 'acorn'
+import { parseFragment, type DefaultTreeAdapterMap } from 'parse5'
+import { validateFiles } from '../server/validate.ts'
+import type { Scenario } from '../shared/checks.ts'
+import type { SourceFiles } from '../shared/contracts.ts'
+import type { Architecture } from '../shared/intent.ts'
+import { applyRepair } from './source-repair.ts'
+
+type Scope = Record<string, string | undefined>
+
+// Resolve only static strings and known API paths. Never evaluate expressions.
+function resolve(node: AnyNode, scope: Scope, depth = 0): string | undefined {
+  if (depth > 6) return
+  if (node.type === 'Identifier') return scope[node.name]
+  if (node.type === 'Literal' && typeof node.value === 'string') return ':' + node.value
+  if (node.type === 'TemplateLiteral' && !node.expressions.length) return ':' + node.quasis[0]!.value.cooked
+  if (node.type === 'ChainExpression') return resolve(node.expression, scope, depth + 1)
+  if (node.type !== 'MemberExpression') return
+  const base = resolve(node.object, scope, depth + 1)
+  const computed = node.computed ? resolve(node.property, scope, depth + 1) : undefined
+  const key = !node.computed && node.property.type === 'Identifier' ? node.property.name :
+    computed?.startsWith(':') ? computed.slice(1) : undefined
+  if (base === 'window' && (key === 'appAI' || key === 'appStore')) return key
+  if (base === 'appAI' && key === 'available') return 'available'
+  if (base === 'appStore' && (key === 'get' || key === 'set')) return key
+}
+
+function evidence(js: string) {
+  const found = new Set<string>()
+  const globals: Scope = Object.assign(Object.create(null), { window:'window', appStore:'appStore', appAI:'appAI' })
+  const stack: { node: AnyNode, scope: Scope }[] = [
+    { node:parse(js, { ecmaVersion:'latest', sourceType:'script' }), scope:globals },
+  ]
+  while (stack.length) {
+    let { node, scope } = stack.pop()!
+    if (node.type === 'BlockStatement') scope = Object.create(scope)
+    if (node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression') {
+      scope = Object.create(scope)
+      for (const param of node.params) if (param.type === 'Identifier') scope[param.name] = undefined
+    }
+    if (node.type === 'VariableDeclaration') {
+      for (const { id, init } of node.declarations) {
+        const value = node.kind === 'const' && init ? resolve(init, scope) : undefined
+        if (id.type === 'Identifier') scope[id.name] = value
+        if (id.type === 'ObjectPattern' && value === 'appStore') {
+          for (const prop of id.properties) {
+            if (prop.type !== 'Property' || prop.value.type !== 'Identifier' || prop.key.type !== 'Identifier') continue
+            if (prop.key.name === 'get' || prop.key.name === 'set') scope[prop.value.name] = prop.key.name
+          }
+        }
+      }
+    }
+    if (node.type === 'MemberExpression' && resolve(node, scope) === 'available') found.add('available')
+    if (node.type === 'CallExpression') {
+      const method = resolve(node.callee, scope)
+      if (method === 'get' || method === 'set') {
+        found.add(method)
+        const key = node.arguments[0] && resolve(node.arguments[0], scope)
+        if (key?.startsWith(':')) found.add(method + key)
+      }
+    }
+    for (const value of Object.values(node).reverse()) {
+      const children = Array.isArray(value) ? value : [value]
+      for (let i = children.length - 1; i >= 0; i--) {
+        const child = children[i]
+        if (typeof child?.type === 'string') stack.push({ node:child, scope })
+      }
+    }
+  }
+  return found
+}
+
+type Element = DefaultTreeAdapterMap['element']
+
+// Only compare selectors we can establish in the initial fragment. Dynamic
+// targets and unsupported CSS still need the isolated browser checks.
+function staticMatches(root: DefaultTreeAdapterMap['documentFragment'], selector: string) {
+  const token = /([\w-]+)|([#.])([\w-]+)|\[\s*([\w-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*)?\]/y
+  type Test = (el: Element) => boolean
+  const groups: Test[][] = [[]]
+  const direct = new Set<number>()
+  const separator = /\s*>\s*|\s+/y
+  const source = selector.trim()
+  while (token.lastIndex < source.length) {
+    separator.lastIndex = token.lastIndex
+    const gap = separator.exec(source)
+    if (gap) {
+      if (!groups.at(-1)!.length) return 0
+      if (gap[0].includes('>')) direct.add(groups.length)
+      groups.push([])
+      token.lastIndex = separator.lastIndex
+    }
+    const tests = groups.at(-1)!
+    const match = token.exec(source)
+    if (!match) return 0
+    const [, tag, prefix, name, attr, double, single, bare] = match
+    if (tag && tests.length) return 0
+    if (tag) tests.push(el => el.tagName === tag.toLowerCase())
+    else {
+      const key = prefix === '#' ? 'id' : prefix === '.' ? 'class' : attr!.toLowerCase()
+      const expected = name ?? double ?? single ?? bare
+      tests.push(el => el.attrs.some(a => a.name === key && (prefix === '.' ?
+        a.value.split(/\s+/).includes(name!) : expected === undefined || a.value === expected)))
+    }
+  }
+  if (!groups.at(-1)!.length) return 0
+  let count = 0
+  // Track matching prefixes on this branch, including direct-child constraints.
+  const stack = [{ node:root as DefaultTreeAdapterMap['node'], eligible:[0] }]
+  while (stack.length) {
+    const { node, eligible } = stack.pop()!
+    if (!('childNodes' in node)) continue
+    const next = new Set<number>()
+    for (const index of eligible) {
+      if (!direct.has(index)) next.add(index)
+      if (!('tagName' in node) || !groups[index]!.every(test => test(node))) continue
+      if (index + 1 === groups.length) count++
+      else next.add(index + 1)
+    }
+    const children = [...next]
+    for (const child of node.childNodes) stack.push({ node:child, eligible:children })
+  }
+  return count
+}
+
+export function verifiedRepair(original: SourceFiles, raw: string, architecture: Architecture, scenario: Scenario | null): SourceFiles {
+  try {
+    const repaired = applyRepair(original, raw)
+    validateFiles(repaired, architecture)
+    if (original.js !== repaired.js) {
+      const after = evidence(repaired.js)
+      for (const item of evidence(original.js)) {
+        if (!after.has(item)) throw new Error()
+      }
+    }
+    if (scenario && original.html !== repaired.html) {
+      const before = parseFragment(original.html)
+      const after = parseFragment(repaired.html)
+      const selectors = new Set(scenario.steps.map(step => step.selector))
+      if (scenario.reopen) {
+        selectors.add(scenario.reopen.input)
+        selectors.add(scenario.reopen.target)
+      }
+      for (const selector of selectors) {
+        const count = staticMatches(before, selector)
+        if (!count) continue
+        const remaining = staticMatches(after, selector)
+        if (!remaining || (count === 1 && remaining !== 1)) throw new Error()
+      }
+    }
+    return repaired
+  } catch {
+    throw new Error('Invalid source repair')
+  }
+}
