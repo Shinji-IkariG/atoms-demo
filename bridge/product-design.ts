@@ -3,6 +3,7 @@ import { normalizeDecision } from './decision.ts'
 import { productDepth } from './product-depth.ts'
 import { promptFor, schemaFor } from './prompt.ts'
 import { reflectOnPlan } from './plan-reflection.ts'
+import { designFidelity } from './design-fidelity.ts'
 
 export type Ask = (prompt: string, schema: object, effort: 'low'|'medium'|'high', phase:BuildPhase) => Promise<string>
 export type Checkpoint = (phase: BuildPhase) => void
@@ -38,7 +39,8 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   } catch { throw Error('Invalid planning response') }
   const b=draft.blueprint
   const actionable=b?.architecture && b.architecture.modules.length>=3 && b.steps.length>=3 && b.checks.length>=2
-  if ((!platform && shape==='focused') || actionable) return draft
+  const fidelity = designFidelity(brief, b, platform || shape === 'platform')
+  if (((!platform && shape==='focused') || actionable) && !fidelity?.review) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   const reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design')
   const result = agentPlan.parse(normalizeDecision({...brief,kind:'plan'},reviewed))
@@ -46,5 +48,5 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   if (b?.questions.length && !b.questions.every(q =>
     result.blueprint?.questions.some(next => next.question===q.question &&
       q.choices.length===next.choices.length && q.choices.every(c=>next.choices.includes(c))))) return draft
-  return result
+  return fidelity?.retainDraft(result.blueprint) ? draft : result
 }
