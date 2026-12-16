@@ -1,11 +1,11 @@
 import type { Started } from './provider.ts'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
 import { verifiedExamples } from './verified-examples.ts'
 import { validateFiles } from './validate.ts'
-import { isProposal } from '../shared/intent-view.ts'
+import { blueprint, isProposal, planText } from '../shared/intent.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
@@ -112,8 +112,11 @@ export async function openStore(schema = 'public') {
       return { project: p, jobs: history.rows, versions: list.rows.map(exposeVersion), active: active ? exposeVersion(active) : null, data: data.rows[0] ?? { revision: 0, values: {} } }
     }, true)
   }
-  async function submit(owner: string, id: string, input: StartJob): Promise<{ job: Job, brief?: AgentBrief }> {
-    return txn(async db => {
+  // Only the exact latest source may supply approval. Keep it out of public job projections.
+  type Approval = { digest: string, expectedAI?: boolean }
+  type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean }
+  async function submit(owner: string, id: string, input: StartJob): Promise<Submission> {
+    return txn<Submission>(async db => {
       const p = await project(db, owner, id)
       const prior = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 AND id=$2', [id, input.id])).rows[0]
       const matches = (job: Job) => job.kind === input.kind && job.baseId === input.baseId &&
@@ -123,7 +126,7 @@ export async function openStore(schema = 'public') {
         return { job: prior }
       }
       const latest = input.proposalId !== undefined || input.retryOf !== undefined
-        ? (await db.query<Job>(`SELECT ${jobs} FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
+        ? (await db.query<Job & { approval: Approval | null }>(`SELECT ${jobs}, approval FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
         : undefined
       if (input.retryOf !== undefined && (latest?.id !== input.retryOf ||
           (latest.status !== 'failed' && latest.status !== 'stopped') || !matches(latest))) {
@@ -139,9 +142,25 @@ export async function openStore(schema = 'public') {
       }
       if (input.baseId !== p.activeId || (input.revision !== undefined && input.revision !== p.revision)) throw conflict('当前版本已变更，请刷新后再次发送。')
       await ensureIdle(db, id)
-      const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9) ON CONFLICT (id) DO NOTHING RETURNING ` + jobs,
-      [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now()])
+      let expectedAI: boolean | undefined
+      const digest = createHash('sha256').update(p.prompt).digest('hex')
+      const origin = latest?.approval
+      if (input.kind === 'build' && latest && origin?.digest === digest) {
+        if (input.retryOf !== undefined) {
+          if (typeof origin.expectedAI === 'boolean') expectedAI = origin.expectedAI
+        } else if (input.proposalId !== undefined && latest.instruction === input.instruction &&
+            latest.selection === (input.selection ?? null)) {
+          const approved = blueprint.safeParse(latest.blueprint).data
+          if (approved?.architecture && !approved.questions.length && input.plan === planText(approved)) {
+            expectedAI = approved.architecture.ai !== null
+          }
+        }
+      }
+      const approval: Approval | null = input.kind === 'plan' ? { digest }
+        : expectedAI === undefined ? null : { digest, expectedAI }
+      const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at,approval)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9,$10) ON CONFLICT (id) DO NOTHING RETURNING ` + jobs,
+      [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now(), approval])
       const job = inserted.rows[0]
       if (!job) throw conflict()
       const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'> & Pick<Job,'blueprint'>>(
@@ -154,7 +173,7 @@ export async function openStore(schema = 'public') {
         kind: input.kind, instruction: input.instruction,
         selection: input.selection, plan: input.plan,
       }
-      return { job, brief }
+      return { job, brief, expectedAI }
     })
   }
   // Serialize all terminal transitions with the project lock. Late results cannot publish another version.
