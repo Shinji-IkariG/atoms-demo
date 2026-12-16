@@ -1,6 +1,6 @@
 import { compose, expect, test } from './session.ts'
 
-for (const [key, title] of [['drafts', '社区活动文案台'], ['explain', '说明书问答'], ['cups', '陶杯验收簿'], ['index', '发稿清单']] as const) {
+for (const [key, title] of [['editorial', '品牌GEO创作工作台'], ['repair', '社区维修站'], ['drafts', '社区活动文案台'], ['explain', '说明书问答'], ['cups', '陶杯验收簿'], ['index', '发稿清单']] as const) {
   test(title + '仅在选择后创建副本，响应丢失可重试', async ({ page }) => {
     if (key === 'index') await page.setViewportSize({ width: 360, height: 480 })
     const requests: { id: string, key: string }[] = []
@@ -24,7 +24,7 @@ for (const [key, title] of [['drafts', '社区活动文案台'], ['explain', '�
     await entry.click()
     const dialog = page.getByRole('dialog', { name:'试用已生成应用' })
     await expect(dialog).toContainText('不消耗构建次数')
-    await expect(dialog.locator('.quick-choice')).toHaveCount(4)
+    await expect(dialog.locator('.quick-choice')).toHaveCount(6)
     await expect(dialog).toContainText('每次调用 AI 都需你确认')
     await expect(dialog).toContainText('无需模型')
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth)).toBe(true)

@@ -42,7 +42,7 @@ export const api = {
   },
   create: async (input: CreateProject) =>
     (await request<{ project: Project }>('', 'POST', input)).project,
-  fromExample: async (id: string, key: 'drafts' | 'explain' | 'cups' | 'index') =>
+  fromExample: async (id: string, key: 'editorial' | 'repair' | 'drafts' | 'explain' | 'cups' | 'index') =>
     (await request<{ project: Project }>('/from-example', 'POST', { id, key })).project,
   update: async (id: string, input: UpdateProject) =>
     (await request<{ project: Project }>('/' + id, 'PATCH', input)).project,

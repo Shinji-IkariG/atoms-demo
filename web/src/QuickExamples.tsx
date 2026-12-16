@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import { BookOpen, ChevronRight, ClipboardList, Coffee, LayoutGrid, PenLine, X } from 'lucide-react'
+import { BookOpen, CalendarRange, Wrench, ChevronRight, ClipboardList, Coffee, LayoutGrid, PenLine, X } from 'lucide-react'
 import { api, explain, projectURL, recall, remember } from './client.ts'
 import './quick-examples.css'
 
 const examples = [
+  { key:'editorial', title:'品牌GEO创作工作台', icon:CalendarRange, description:'建品牌和选题，起草文章、图文或脚本。审定后加入日历，手动记录执行结果与回答中的品牌提及。' },
+  { key:'repair', title:'社区维修站', icon:Wrench, description:'登记故障、派单给师傅、提交处理结果，验收不通过可以退回返修。无需模型。' },
   { key:'drafts', title:'社区活动文案台', icon:PenLine, description:'让 AI 根据资料起草百字招募文案，也可以手写、编辑和保存。' },
   { key:'explain', title:'说明书问答', icon:BookOpen, description:'贴入资料向 AI 提问。回答引用原文，找不到依据时会说明。' },
   { key:'cups', title:'陶杯验收簿', icon:Coffee, description:'AI 提取杯号和容量，手动修正后在本地判定是否合格。勾选已核对后才能保存。' },
