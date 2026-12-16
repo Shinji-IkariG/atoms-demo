@@ -108,7 +108,12 @@ test('关闭 AI、恢复旧版再追改保留手写记录，编辑器和独立�
     await check(offline, '手写笔记', false)
     await offline.close()
     await click('版本历史')
-    await page.getByRole('dialog', { name:'查看历史版本' }).getByText('版本 1', { exact:true }).click()
+    const history = page.getByRole('dialog', { name:'查看历史版本' })
+    await expect(history).toBeVisible()
+    // After closing the other tab, wait for Chrome to composite the modal above the preview.
+    await previewPainted(page)
+    await history.getByText('版本 1', { exact:true }).click()
+    await expect(history).toBeHidden()
     await check(page, '观察笔记', false)
     await click('恢复此版')
     await click('确认恢复')
