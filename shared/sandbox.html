@@ -25,6 +25,7 @@ async function initialize(e) {
   const includesMarker = value => typeof marker === 'string' && marker.length > 0 &&
     JSON.stringify(value)?.includes(marker)
   let readMarker = false
+  let retained = true
   const changed = new Set()
   if (checking) {
     // Never let an offscreen copy take the editor's keyboard focus.
@@ -41,6 +42,17 @@ async function initialize(e) {
     const style = getComputedStyle(el)
     return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
   }
+  function clickable(el) {
+    if (getComputedStyle(el).pointerEvents === 'none') return false
+    // The verification frame is offscreen. Hit-test only its own viewport.
+    el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})
+    const rect = el.getBoundingClientRect()
+    const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right)
+    const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom)
+    if (left >= right || top >= bottom) return false
+    return [[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]].some(([x,y]) =>
+      el.contains(document.elementFromPoint(left + x*(right-left), top + y*(bottom-top))))
+  }
   async function check() {
     let step = 0
     let overflow = null
@@ -50,7 +62,7 @@ async function initialize(e) {
       const stored = writing && result === 'ok' && wrote && includesMarker(data)
       if (stored) pair.postMessage(data)
       if (writing) pair.close()
-      send({ type:'observation', result, overflow, step, wrote, matched:reading ? readMarker : !!stored })
+      send({ type:'observation', result, overflow, step, wrote, retained:reading && retained && !!includesMarker(data), matched:reading ? readMarker : !!stored })
     }
     const tooWide = () => document.documentElement.scrollWidth > innerWidth + 3
     if (reading) {
@@ -90,6 +102,7 @@ async function initialize(e) {
         failure = 'mismatch'
         if (action.action === 'click') {
           if (typeof el.click !== 'function') break
+          if (!clickable(el)) { failure='disabled'; continue }
           el.click()
         } else if (action.action === 'fill' || action.action === 'select') {
           if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) el.value = value
@@ -151,7 +164,10 @@ async function initialize(e) {
         if (!checking) send({type:'storage-full'})
         return false
       }
-      if (reading) changed.add(key)
+      if (reading) {
+        changed.add(key)
+        if (!includesMarker(next)) retained = false
+      }
       data[key] = clean
       wrote = true
       if (!checking) send({type:'save', values: next})

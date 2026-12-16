@@ -5,7 +5,7 @@ import type { SourceFiles, Version } from '../../shared/contracts.ts'
 import { api, ProjectError } from './client.ts'
 
 type Trial = { mode:'write' | 'read', port:MessagePort, marker:string }
-type Result = { observed:Observation, matched:boolean }
+type Result = { observed:Observation, matched:boolean, retained:boolean }
 function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, signal: AbortSignal, trial?:Trial): Promise<Result> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
@@ -22,7 +22,7 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
     let mounted = false
     let closed = false
     const timer = window.setTimeout(() => finish({ ...failed, result:'timeout' }), trial?.mode === 'read' ? 3200 : 7500)
-    function finish(result?: Observation, matched = false) {
+    function finish(result?: Observation, matched = false, retained = false) {
       if (closed) return
       closed = true
       clearTimeout(timer)
@@ -30,7 +30,7 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
       port1.close()
       port2.close()
       frame.remove()
-      if (result) resolve({ observed:result, matched })
+      if (result) resolve({ observed:result, matched, retained })
       else reject(signal.reason)
     }
     function cancel() { finish() }
@@ -39,7 +39,7 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
     port1.onmessage = e => {
       if (e.data?.type !== 'observation') return
       const { result, overflow, step, wrote } = e.data
-      finish({ result, overflow, step, wrote }, e.data.matched === true)
+      finish({ result, overflow, step, wrote }, e.data.matched === true, e.data.retained === true)
     }
     frame.onload = () => {
       if (closed) return
@@ -72,6 +72,7 @@ async function reopen(version: Version, signal: AbortSignal): Promise<Reopened |
     const check = await probe(version.files, readback, false, signal, { mode:'read', port:port2, marker })
     if (!['ok','missing','mismatch','blank'].includes(check.observed.result)) return 'inconclusive'
     if (!check.matched) return 'not-read'
+    if (!check.retained) return 'not-retained'
     return check.observed.result === 'ok' ? 'ok' : 'not-visible'
   } finally {
     port1.close()
