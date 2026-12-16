@@ -10,11 +10,20 @@ import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
   StartJob, UpdateProject, Version, VersionInfo, Workspace,
 } from '../shared/contracts.ts'
+import type { ContentRequest, ContentStatus } from '../shared/content.ts'
+import { CONTENT_LIMIT, CONTENT_TIMEOUT, CONTENT_WINDOW } from '../shared/limits.ts'
 import { ApiError, conflict, missing } from './problem.ts'
 
 const projects = 'id, title, prompt, favorite, revision, created_at::float8 AS "createdAt", updated_at::float8 AS "updatedAt", active_id AS "activeId"'
-const jobs = 'id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, blueprint, events, created_at::float8 AS "createdAt"'
-const versions = 'id, number, notes, created_at::float8 AS "createdAt", verification'
+// Keep the stored blueprint readable by the strict protocol 5 parser.
+const blueprintField = `CASE WHEN architecture IS NULL THEN blueprint
+  ELSE blueprint || jsonb_build_object('architecture',architecture) END AS blueprint`
+const jobs = `id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, ${blueprintField}, events, created_at::float8 AS "createdAt"`
+const versions = 'id, number, notes, created_at::float8 AS "createdAt", verification, content_ai AS "contentAI"'
+function exposeVersion<T extends VersionInfo>(version: T) {
+  if (!version.contentAI) delete version.contentAI
+  return version
+}
 const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions base ON base.id=j.base_id
   WHERE j.id=versions.id AND base.project_id=versions.project_id
     AND base.scenario IS DISTINCT FROM versions.scenario) AS "previousScenario"`
@@ -65,13 +74,14 @@ export async function openStore(schema = 'public') {
     const check = await db.query("SELECT 1 FROM jobs WHERE project_id=$1 AND status='running'", [id])
     if (check.rowCount) throw conflict('该项目有任务正在执行，请等待完成或先停止任务。')
   }
-  async function saveVersion(db: PoolClient, p: Project, jobId: string, result: Extract<AgentResult, { files: unknown }>) {
+  async function saveVersion(db: PoolClient, p: Project, jobId: string, result: Extract<AgentResult, { files: unknown }>,
+    contentAI = !!result.blueprint?.architecture?.ai) {
     const now = Date.now()
     const title = !p.activeId && p.title === initialTitle(p.prompt) ? result.title : p.title
-    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at,scenario,suggestions)
-      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5,$6,$7::jsonb FROM versions WHERE project_id=$1`,
+    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at,scenario,suggestions,content_ai)
+      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5,$6,$7::jsonb,$8 FROM versions WHERE project_id=$1`,
     [p.id, jobId, result.files, result.notes, now, result.scenario ?? null,
-      result.suggestions == null ? null : JSON.stringify(result.suggestions)])
+      result.suggestions == null ? null : JSON.stringify(result.suggestions), contentAI])
     await db.query(`UPDATE projects SET active_id=$2, title=$3, updated_at=GREATEST(updated_at+1,$4),
       revision=revision+1 WHERE id=$1`, [p.id, jobId, title, now])
   }
@@ -82,7 +92,7 @@ export async function openStore(schema = 'public') {
       const list = await db.query<VersionInfo>('SELECT ' + versions + ' FROM versions WHERE project_id=$1 ORDER BY number DESC', [id])
       const active = p.activeId && (await db.query<Version>('SELECT ' + versionFields + ' FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0]
       const data = await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])
-      return { project: p, jobs: history.rows, versions: list.rows, active: active || null, data: data.rows[0] ?? { revision: 0, values: {} } }
+      return { project: p, jobs: history.rows, versions: list.rows.map(exposeVersion), active: active ? exposeVersion(active) : null, data: data.rows[0] ?? { revision: 0, values: {} } }
     }, true)
   }
   async function submit(owner: string, id: string, input: StartJob): Promise<{ job: Job, brief?: AgentBrief }> {
@@ -102,7 +112,7 @@ export async function openStore(schema = 'public') {
       const job = inserted.rows[0]
       if (!job) throw conflict()
       const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'> & Pick<Job,'blueprint'>>(
-        `SELECT v.files, v.scenario, j.blueprint FROM versions v JOIN jobs j USING (project_id,id)
+        `SELECT v.files, v.scenario, ${blueprintField} FROM versions v JOIN jobs j USING (project_id,id)
           WHERE v.project_id=$1 AND v.id=$2`, [id, p.activeId])).rows[0] : null
       await db.query('UPDATE projects SET updated_at=GREATEST(updated_at+1,$2) WHERE id=$1', [id, Date.now()])
       const brief = {
@@ -137,14 +147,65 @@ export async function openStore(schema = 'public') {
         blueprint = value.blueprint ?? null
         notes = value.notes
       } else notes = outcome.message
-      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5
-        WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes, blueprint])
+      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5, architecture=$6
+        WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes,
+          blueprint && { ...blueprint, architecture: undefined }, blueprint?.architecture ?? null])
       if (!result.rowCount) throw conflict()
       return result.rows[0]!
     })
   }
+  // A short-lived intervening job must invalidate the request even between polls.
+  const matchesContent = `r.owner=$1 AND r.project_id=$2 AND r.version_id=$3 AND r.id=$4 AND r.status='running'`
+  const contentValid = `EXISTS (
+    SELECT 1 FROM projects p JOIN versions v ON v.project_id=p.id AND v.id=p.active_id
+    WHERE p.owner=r.owner AND p.id=r.project_id AND p.active_id=r.version_id
+      AND p.revision=r.revision AND v.content_ai
+      AND NOT EXISTS (SELECT FROM jobs WHERE project_id=p.id AND (status='running' OR seq>r.job_seq))
+  )`
+  const nowMs = 'floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint'
+  const expired = `r.created_at <= ${nowMs} - ${CONTENT_TIMEOUT}`
+
   return {
     workspace, submit, finish,
+    async startContent(owner: string, id: string, versionId: string, input: ContentRequest): Promise<void> {
+      await txn(async db => {
+        const p = await project(db, owner, id)
+        if (p.activeId !== versionId || p.revision !== input.revision) throw conflict()
+        await ensureIdle(db, id)
+        const version = await db.query('SELECT content_ai FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])
+        if (!version.rows[0]?.content_ai) throw new ApiError(403, 'AI_DISABLED', '当前版本未启用文本生成。')
+
+        // Serialize admission across Web processes, never hold a lock during generation.
+        await db.query('LOCK TABLE content_requests IN SHARE ROW EXCLUSIVE MODE')
+        await db.query(`DELETE FROM content_requests WHERE created_at < ${nowMs} - 86400000`)
+        if ((await db.query('SELECT 1 FROM content_requests WHERE id=$1', [input.id])).rowCount) {
+          throw conflict('这次请求已经受理，请勿重复发送。')
+        }
+        await db.query(`UPDATE content_requests r SET status='timeout' WHERE status='running' AND ${expired}`)
+        const usage = await db.query(`SELECT 1 WHERE EXISTS (SELECT FROM content_requests WHERE status='running')
+          OR (SELECT count(*) FROM content_requests WHERE owner=$1 AND created_at > ${nowMs} - ${CONTENT_WINDOW}) >= $2`, [owner, CONTENT_LIMIT])
+        if (usage.rowCount) throw new ApiError(429, 'RATE_LIMIT', '文本生成忙碌或请求过于频繁，请稍后再试。')
+        await db.query(`INSERT INTO content_requests(owner,project_id,version_id,id,revision,job_seq,created_at,status)
+          SELECT $1,$2,$3,$4,$5,max(seq),${nowMs},'running' FROM jobs WHERE project_id=$2`,
+        [owner, id, versionId, input.id, input.revision])
+      })
+    },
+    async contentCurrent(owner: string, id: string, versionId: string, requestId: string): Promise<boolean> {
+      const result = await pool.query(`SELECT 1 FROM content_requests r
+        WHERE ${matchesContent} AND NOT (${expired}) AND ${contentValid}`, [owner, id, versionId, requestId])
+      return result.rowCount === 1
+    },
+    async finishContent(owner: string, id: string, versionId: string, requestId: string, status: ContentStatus): Promise<boolean> {
+      return txn(async db => {
+        const locked = await db.query('SELECT 1 FROM projects WHERE owner=$1 AND id=$2 FOR UPDATE', [owner, id])
+        if (!locked.rowCount) return false
+        const result = await db.query(`UPDATE content_requests r SET status=CASE
+          WHEN ${expired} THEN 'timeout' WHEN ${contentValid} THEN $5 ELSE 'cancelled' END
+          WHERE ${matchesContent} RETURNING NOT (${expired}) AND ${contentValid} AS valid`,
+        [owner, id, versionId, requestId, status])
+        return result.rows[0]?.valid === true
+      })
+    },
     async list(owner: string) {
       return (await pool.query<Project>(`SELECT ${projects},
         (SELECT number FROM versions WHERE project_id=p.id AND id=p.active_id) AS "activeNumber",
@@ -173,8 +234,8 @@ export async function openStore(schema = 'public') {
     async fork(owner: string, id: string, versionId: string, input: ForkProject) {
       return txn(async db => {
         const source = await project(db, owner, id)
-        const version = (await db.query<Pick<Version, 'id' | 'number' | 'files' | 'scenario'>>(
-          'SELECT id, number, files, scenario FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
+        const version = (await db.query<Pick<Version, 'id' | 'number' | 'files' | 'scenario' | 'contentAI'>>(
+          'SELECT id, number, files, scenario, content_ai AS "contentAI" FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
         if (!version) throw missing()
 
         const { title, revision, dataRevision } = input
@@ -199,7 +260,7 @@ export async function openStore(schema = 'public') {
         const notes = `从版本 ${version.number} 创建独立副本`
         await db.query(`INSERT INTO jobs(id,project_id,kind,instruction,status,events,notes,created_at)
           VALUES ($1,$2,'edit',$3,'complete',$4,$3,$5)`, [jobId, copy.id, notes, event('complete'), Date.now()])
-        await saveVersion(db, copy, jobId, { title, notes, files: version.files, scenario: version.scenario })
+        await saveVersion(db, copy, jobId, { title, notes, files: version.files, scenario: version.scenario }, version.contentAI)
         return { project: await project(db, owner, copy.id, false), created: true }
       })
     },
@@ -236,7 +297,7 @@ export async function openStore(schema = 'public') {
         await project(db, owner, id, false)
         const version = (await db.query<Version>('SELECT ' + versionFields + ' FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
         if (!version) throw missing()
-        return version
+        return exposeVersion(version)
       }, true)
     },
     async verify(owner: string, id: string, versionId: string, input: ReportInput): Promise<Report> {
@@ -297,8 +358,8 @@ export async function openStore(schema = 'public') {
           VALUES ($1,$2,'edit',$3,'手动编辑代码','complete',$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
         [input.id, id, input.baseId, event('complete'), notes, Date.now()])
         if (!inserted.rowCount) throw conflict()
-        const base = await db.query('SELECT scenario FROM versions WHERE project_id=$1 AND id=$2', [id, input.baseId])
-        await saveVersion(db, p, input.id, { title:p.title, notes, files:input.files, scenario:base.rows[0]?.scenario })
+        const base = await db.query('SELECT scenario, content_ai FROM versions WHERE project_id=$1 AND id=$2', [id, input.baseId])
+        await saveVersion(db, p, input.id, { title:p.title, notes, files:input.files, scenario:base.rows[0].scenario }, base.rows[0].content_ai)
       })
     },
     async save(owner: string, id: string, input: SaveState): Promise<AppState> {
