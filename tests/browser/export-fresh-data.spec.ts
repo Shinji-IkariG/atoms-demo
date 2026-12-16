@@ -51,11 +51,25 @@ test('跨页保存后两个入口导出最新数据，断网可重试并保留�
   await check('导出 JSON')
   await button('预览').click()
   await expect(input).toHaveValue('保留输入')
-  await button('版本历史').click()
-  await previewPainted(page)
-  const previous = page.locator('.history-entry').filter({ hasText:'版本 1' })
-  if (isMobile) await previous.tap()
-  else await previous.click()
+  async function selectPrevious(discard:boolean) {
+    await button('版本历史').click()
+    await previewPainted(page)
+    const previous = page.locator('.history-entry').filter({ hasText:'版本 1' })
+    await Promise.all([
+      page.waitForEvent('dialog').then(async prompt => {
+        expect(prompt.type()).toBe('confirm')
+        expect(prompt.message()).toBe('预览中有未保存的输入。确定放弃输入并切换版本吗？取消将保留当前输入。')
+        if (discard) await prompt.accept()
+        else await prompt.dismiss()
+      }),
+      isMobile ? previous.tap() : previous.click(),
+    ])
+  }
+  await selectPrevious(false)
+  await expect(page.getByText('恢复此版',{exact:true})).toBeHidden()
+  await expect(frame(page).locator('h1')).toHaveText('新版')
+  await expect(input).toHaveValue('保留输入')
+  await selectPrevious(true)
   await button('恢复此版').click()
   await previewPainted(page)
   await check('导出当前数据')
