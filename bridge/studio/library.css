@@ -1,0 +1,36 @@
+.st-library :is(.lib-index,.lib-detail) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.st-library :is(.grid,.split,.row,.stack) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.st-library .lib-approved {
+  color: #155e46;
+  background: #ddf6eb;
+  padding: .2em .65em;
+  border-radius: 1em;
+}
+.st-library .lib-results article > .row:last-child {
+  margin-top: auto;
+}
+.st-library .lib-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.st-library .lib-text {
+  white-space: pre-wrap;
+  line-height: 1.75;
+  margin-block: .6em;
+}
+.st-library summary {
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .st-library .lib-index .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
