@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CopyPlus, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { PreviewKey, TrialPreview, TrialSnapshot } from '../../shared/trials.ts'
 import { MAX_DATA, MAX_PROMPT } from '../../shared/limits.ts'
-import { api, explain, projectURL, ProjectError } from './client.ts'
+import { api, explain, projectURL } from './client.ts'
 import './trial.css'
 
 type Props = { manual:boolean, example:PreviewKey, title:string, exit:()=>void, draft:string, append:(text:string)=>void }
@@ -86,14 +86,14 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
   function dismiss() {
     if (submitting.current) return
     if (!decision) return ask('close')
-    if (error && copy.current) {
+    if (decision==='copy' && error && copy.current) {
       setDecision('close')
       setError('')
       return
     }
     if (decision==='close' && copy.current) {
       setDecision('copy')
-      setError('上次提交结果未确认。')
+      setError('可先查看保存结果，再决定是否重试。')
       return
     }
     setDecision(undefined)
@@ -136,20 +136,23 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
     },'*',[port2])
   }
 
-  async function keep() {
-    if (!ready || !snapshot.current || submitting.current || failure) return
+  async function keep(checkOnly=false) {
+    if (!snapshot.current || submitting.current || (!copy.current && (!ready || failure))) return
     submitting.current=true
     setPending(true)
-    setError('')
     try {
       // Never use a new id for an uncertain reply. An accepted copy remains
       // recoverable even if the browser lost the original POST response.
       const request=copy.current ??= {id:crypto.randomUUID(),trial:snapshot.current}
-      const result=await api.fromExample(request.id,example,request.trial).catch(async err=>{
-        if (err instanceof ProjectError) throw err
-        return api.fromExample(request.id,example,request.trial)
-      })
-      if (result.id!==request.id) throw Error('Unexpected copy')
+      const result=checkOnly
+        ? (await api.list()).find(project=>project.id===request.id)
+        : await api.fromExample(request.id,example,request.trial)
+      if (!result || result.id!==request.id) {
+        setError('暂未找到项目，保存可能仍在进行。')
+        setPending(false)
+        submitting.current=false
+        return
+      }
       leaving.current=true
       location.assign(projectURL(result.id))
     } catch (err) {
@@ -203,15 +206,20 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
           </button>
         </div>
       </section> : <section role="alertdialog" aria-labelledby="trial-question">
-        <h2 id="trial-question">{decision==='copy'?'创建自己的项目？':'结束这次体验？'}</h2>
-        <p>{decision==='copy'?<>副本会保留示例数据和你已保存的记录。未提交的输入不会带入。{manual?'保存后仍仅支持手动操作。':'创建不调用 AI。'}</>:'关闭后会丢弃这次操作，不会影响已有项目。'}</p>
-        {error && <p role="alert" className="error">{error} 请重试，或在项目列表中查看是否已创建。</p>}
+        <h2 id="trial-question">{decision==='copy'?(error?'保存结果未确认':'创建自己的项目？'):'结束这次体验？'}</h2>
+        {decision==='close' ? <p>{copy.current
+          ? '项目可能已创建。关闭只会丢弃本次临时内容，不会撤销保存。可刷新首页，在项目列表中查找。'
+          : '关闭后会丢弃这次操作，不会影响已有项目。'}</p>
+          : error ? <p>项目可能已创建。查看结果只会查询项目列表。重试会使用上次提交的记录，不会覆盖后续修改。</p>
+          : <p>副本会保留示例数据和你已保存的记录。未提交的输入不会带入。{manual?'保存后仍仅支持手动操作。':'创建不调用 AI。'}</p>}
+        {error && !pending && <p role="alert" className="error">{error}</p>}
         <div>
-          <button ref={cancel} className="tool" disabled={pending} onClick={dismiss}>{error?'结束体验':copy.current && decision==='close'?'返回保存':'继续体验'}</button>
-          {decision==='copy' ? <button className="primary" disabled={pending} onClick={keep}>
+          <button ref={cancel} className="tool" disabled={pending} onClick={dismiss}>{copy.current && decision==='close'?'返回保存':error?'结束体验':'继续体验'}</button>
+          {copy.current && !pending && <button className="tool" onClick={()=>keep(true)}>查看保存结果</button>}
+          {decision==='copy' ? <button className="primary" disabled={pending} onClick={()=>keep()}>
             {pending?<LoaderCircle className="spin" size={16}/>:<ArrowUpRight size={16}/>}
-            {pending?'正在创建…':error?'重试创建':'创建并打开'}
-          </button> : <button className="primary" onClick={exit}>放弃并关闭</button>}
+            {pending?'处理中…':error?'重试创建':'创建并打开'}
+          </button> : <button className="primary" disabled={pending} onClick={exit}>{copy.current?'关闭体验':'放弃并关闭'}</button>}
         </div>
       </section>}
     </div>}
