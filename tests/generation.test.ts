@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { on } from 'node:events'
+import { test, type TestContext } from 'node:test'
+import type { AgentBrief, AgentResult, Job, StartJob, Workspace } from '../shared/contracts.ts'
+import { isolated, setup } from './support/db.ts'
+
+const prompt = '制作计数器'
+const result = {
+  title: '计数器', notes: '显示计数',
+  files: { html: '<output>0</output>', css: '', js: '' },
+}
+function build(baseId: string | null = null): StartJob {
+  return { id: randomUUID(), kind: 'build', instruction: prompt, baseId }
+}
+
+async function fixture(t: TestContext) {
+  const id = randomUUID()
+  const calls: AgentBrief[] = []
+  function gate() {
+    return { started: Promise.withResolvers<void>(), output: Promise.withResolvers<AgentResult>() }
+  }
+  let pending = gate()
+  // Release a blocked provider before setup tears down the runner on assertion failure.
+  t.after(() => { pending.output.resolve(result) })
+  const { request, runner } = await setup(t, {
+    mode: 'service', ready: async () => true,
+    async generate(input, _signal, started) {
+      // Intentionally ignore cancellation so a stopped worker can return a late result.
+      const turn = pending
+      calls.push(input)
+      await started()
+      turn.started.resolve()
+      return turn.output.promise
+    },
+  })
+  assert.equal((await request('POST', '', { id, prompt })).status, 201)
+  async function api(method: string, path: string, data?: unknown, status = 200) {
+    const response = await request(method, id + '/' + path, data)
+    const body = await response.json()
+    assert.equal(response.status, status, JSON.stringify(body))
+    if (status === 409) assert.equal(body.code, 'CONFLICT')
+    return body
+  }
+  const workspace = (): Promise<Workspace> => api('GET', 'workspace')
+  const submit = (input: StartJob, status = 202): Promise<Job> => api('POST', 'jobs', input, status)
+  async function release(jobId: string, value: AgentResult | Error = result): Promise<Job> {
+    const turn = pending
+    await turn.started.promise
+    pending = gate()
+    // Queue notifications before releasing the provider so a fast commit cannot be missed.
+    const events = on(runner.events, jobId, { signal: AbortSignal.timeout(5000) })
+    if (value instanceof Error) turn.output.reject(value)
+    else turn.output.resolve(value)
+    for await (const _event of events) {
+      const job: Job = await api('GET', 'jobs/' + jobId)
+      if (job.status !== 'running') return job
+    }
+    throw Error('Missing terminal job event')
+  }
+  async function generate(input = build(), value: AgentResult | Error = result) {
+    await submit(input)
+    const job = await release(input.id, value)
+    assert.equal(job.id, input.id)
+    return job
+  }
+  return { id, request, api, calls, workspace, submit, release, generate, started: pending.started.promise }
+}
+
+test('concurrent retries run once and a completed ID is bound to its original request', async t => {
+  const { calls, submit, release, workspace } = await fixture(t)
+  const input = { ...build(), revision: 1 }
+  const jobs = await Promise.all(Array.from({ length: 5 }, () => submit(input)))
+  for (const job of jobs) {
+    assert.equal(job.id, input.id)
+    assert.equal(job.status, 'running')
+  }
+  await submit(build(), 409)
+  const done = await release(input.id)
+  assert.equal(done.status, 'complete')
+  assert.deepEqual(done.events.map(e => e.stage), ['accepted', 'generating', 'checking', 'complete'])
+  assert.deepEqual(await submit(input, 200), done)
+  for (const change of [{ instruction: '不同' }, { selection: '按钮' }, { plan: '方案' },
+    { kind: 'plan' as const }, { baseId: input.id }]) {
+    await submit({ ...input, ...change }, 409)
+  }
+  await submit(build(), 409)
+  await submit({ ...build(input.id), revision: 1 }, 409)
+  assert.equal(calls.length, 1)
+  const state = await workspace()
+  assert.deepEqual(state.jobs, [done])
+  assert.deepEqual(state.versions.map(v => v.id), [input.id])
+  assert.deepEqual(state.active?.files, result.files)
+})
+
+test('stop is final even when the provider returns valid files afterwards', async t => {
+  const { api, submit, release, workspace, calls, started } = await fixture(t)
+  const input = build()
+  await submit(input)
+  const stop = () => api('POST', 'jobs/' + input.id + '/stop', {})
+  await started
+  const stopped = await stop()
+  assert.equal(stopped.status, 'stopped')
+  assert.deepEqual(await release(input.id), stopped)
+  assert.deepEqual(await stop(), stopped)
+  assert.deepEqual(await submit(input, 200), stopped)
+  const state = await workspace()
+  assert.deepEqual(state.jobs, [stopped])
+  assert.deepEqual(state.versions, [])
+  assert.equal(state.active, null)
+  assert.equal(calls.length, 1)
+})
+
+test('provider failure and invalid output preserve the working version and saved data', async t => {
+  const { api, generate, workspace, submit } = await fixture(t)
+  const first = await generate()
+  await api('PUT', 'data', { versionId: first.id, revision: 0, values: { count: 3 } })
+  const before = await workspace()
+  for (const value of [new Error('private provider detail'), { ...result, files: { ...result.files, js: 'const =' } }]) {
+    const input = build(first.id)
+    const failed = await generate(input, value)
+    assert.equal(failed.status, 'failed')
+    assert.equal(failed.events.at(-1)?.stage, 'failed')
+    assert.doesNotMatch(failed.notes, /private provider detail/)
+    assert.deepEqual(await submit(input, 200), failed)
+    const after = await workspace()
+    assert.deepEqual(after.active, before.active)
+    assert.deepEqual(after.versions, before.versions)
+    assert.deepEqual(after.data, before.data)
+    assert.equal(after.project.revision, before.project.revision)
+  }
+})
+
+test('concurrent state writes have one winner and its retry is idempotent', async t => {
+  const { generate, request, id, api, workspace } = await fixture(t)
+  const { id: versionId } = await generate()
+  const writes = [1, 2].map(count => ({ versionId, revision: 0, values: { count } }))
+  const responses = await Promise.all(writes.map(data => request('PUT', id + '/data', data)))
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409])
+  const index = responses.findIndex(r => r.ok)
+  const winner = writes[index]!
+  const saved = { revision: 1, values: winner.values }
+  assert.deepEqual(await responses[index]!.json(), saved)
+  assert.deepEqual(await api('PUT', 'data', winner), saved)
+  await api('PUT', 'data', writes[1 - index], 409)
+  assert.deepEqual((await workspace()).data, saved)
+})
+
+test('history restores source while keeping the latest project data', async t => {
+  const { generate, calls, api, workspace } = await fixture(t)
+  const first = await generate()
+  const original = (await workspace()).active
+  const next = { ...result, files: { ...result.files, css: 'output { color: red }' } }
+  const second = await generate({ ...build(first.id), instruction: '变红' }, next)
+  assert.deepEqual(calls[1]?.current, result.files)
+  assert.equal(calls[1]?.original, prompt)
+  const state = await workspace()
+  assert.deepEqual(state.active?.files, next.files)
+  assert.deepEqual(state.jobs, [first, second])
+  assert.deepEqual(state.versions.map(v => [v.id, v.number]), [[second.id, 2], [first.id, 1]])
+  const path = 'versions/' + first.id
+  assert.deepEqual(await api('GET', path), original)
+  const write = { versionId: second.id, revision: 0, values: { count: 9 } }
+  const data = await api('PUT', 'data', write)
+  await api('POST', path + '/restore', { baseId: first.id }, 409)
+  const restore = () => api('POST', path + '/restore', { baseId: second.id })
+  const restored = await restore()
+  assert.deepEqual(restored.active, original)
+  assert.equal(restored.project.activeId, first.id)
+  assert.deepEqual(restored.versions, state.versions)
+  assert.deepEqual(restored.data, data)
+  assert.deepEqual(await restore(), restored)
+  await api('PUT', 'data', { ...write, revision: 1, values: {} }, 409)
+  assert.deepEqual(await workspace(), restored)
+})
+
+test('a different workspace cannot inspect, stop or modify generation', async t => {
+  const { request, id, submit, release, workspace } = await fixture(t)
+  const input = build()
+  const other = { cookie: 'atoms_workspace=' + 'b'.repeat(64) }
+  async function denied(method: string, path: string, data?: unknown) {
+    const response = await request(method, id + '/' + path, data, other)
+    assert.equal(response.status, 404)
+    assert.equal((await response.json()).code, 'NOT_FOUND')
+  }
+  await submit(input)
+  await denied('GET', 'jobs/' + input.id)
+  await denied('POST', 'jobs/' + input.id + '/stop', {})
+  await denied('POST', 'jobs', input)
+  assert.equal((await release(input.id)).status, 'complete')
+  const before = await workspace()
+  await denied('GET', 'workspace')
+  await denied('GET', 'versions/' + input.id)
+  await denied('POST', 'versions/' + input.id + '/restore', { baseId: input.id })
+  await denied('PUT', 'data', { versionId: input.id, revision: 0, values: { count: 1 } })
+  assert.deepEqual(await workspace(), before)
+})
+
+test('recovery expires a lost worker once and rejects late publication', async t => {
+  const db = await isolated()
+  t.after(() => db.drop())
+  const { store } = db
+  const id = randomUUID()
+  const input = build()
+  await store.create('owner', { id, prompt })
+  const { job } = await store.submit('owner', id, input)
+  assert.equal(await store.recover(job.createdAt), 0)
+  const cutoff = job.createdAt + 1
+  assert.equal(await store.recover(cutoff), 1)
+  assert.equal(await store.recover(cutoff), 0)
+  assert.equal(await store.heartbeat(job.id), false)
+  assert.equal(await store.progress(job.id, 'checking'), false)
+  const failed = await store.job('owner', id, job.id)
+  assert.equal(failed.status, 'failed')
+  assert.deepEqual(failed.events.map(e => e.stage), ['accepted', 'failed'])
+  assert.deepEqual(await store.finish('owner', id, job.id, { status: 'complete', result }), failed)
+  assert.deepEqual(await store.submit('owner', id, input), { job: failed })
+  assert.deepEqual((await store.workspace('owner', id)).versions, [])
+  assert.ok((await store.submit('owner', id, build())).brief)
+})
