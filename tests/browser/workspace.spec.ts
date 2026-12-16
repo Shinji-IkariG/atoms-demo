@@ -1,3 +1,4 @@
+import { waitForAppSurface } from './app-surface.ts'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
@@ -20,7 +21,9 @@ async function buildFixture(page: Page) {
 }
 async function saveAnswer(p: Page, value: string) {
   await appFrame(p).getByLabel('待保存').fill(value)
-  await appFrame(p).getByRole('button', { name:'保存', exact:true }).click()
+  const submit = appFrame(p).getByRole('button', { name:'保存', exact:true })
+  if (p.url().startsWith('file:')) await waitForAppSurface(submit)
+  await submit.click()
 }
 for (const dirtyCode of [false, true]) {
   test(dirtyCode ? '保存冲突时放弃数据仍可继续保存代码' : '独立预览保存冲突可下载暂存并放弃',

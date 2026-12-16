@@ -1,3 +1,4 @@
+import { waitForAppSurface } from './app-surface.ts'
 import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
@@ -53,6 +54,7 @@ test('离线排期从稿件更正后立即刷新、重开和再次下载', async
     await tab.goto(file)
     const app = tab.frameLocator('iframe')
     const click = (name:string) => app.getByRole('button', { name, exact:true }).click()
+    await waitForAppSurface(app.locator('#start-brand'))
     await app.locator('#start-brand').click()
     await app.locator('#brand-name').fill('白鹭社')
     await app.locator('#brand-save').click()
@@ -66,12 +68,14 @@ test('离线排期从稿件更正后立即刷新、重开和再次下载', async
     await click('保存排期')
     await click('标记完成')
     await tab.reload()
+    await waitForAppSurface(app.getByRole('button', { name:'查看稿件', exact:true }))
     await click('查看稿件')
     await expect(app.getByText('已完成', { exact:true })).toBeVisible()
     await click('在日历中查看')
     await click('恢复待办')
     await tab.reload()
     await expect(app.locator('.ov-doc')).toContainText(title)
+    await waitForAppSurface(app.getByRole('button', { name:'查看安排', exact:true }))
     await click('查看安排')
     await expect(app.getByRole('button', { name:'标记完成' })).toBeVisible()
     const tasks = await tab.evaluate(key => JSON.parse(localStorage.getItem(key)!).editorialWorkspace1.tasks, 'atoms:' + versionId)
@@ -129,6 +133,7 @@ test('异步写入确认后立即刷新，保留同一条记录的最后一次�
   await context.setOffline(true)
   const app = page.frameLocator('iframe')
   await app.getByLabel('品名').fill(title)
+  await waitForAppSurface(app.getByText('确认', { exact:true }))
   await app.getByText('确认', { exact:true }).click()
   await expect(app.locator('p')).toHaveText(title + '已确认')
   await app.getByText('更正', { exact:true }).click()
