@@ -70,6 +70,8 @@ export function Preview(props: Props) {
     if (msg.type === 'ready') setReady(true)
     if (msg.type === 'form-edited' && e.target === channel.current && frameRef.current)
       frameRef.current.dataset.edited = 'true'
+    if (msg.type === 'form-submitted' && e.target === channel.current && frameRef.current)
+      frameRef.current.dataset.edited = 'submitted'
     if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'escape') latest.current.onEscape()

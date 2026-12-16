@@ -59,7 +59,8 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     if (job.status !== 'complete' || job.kind !== 'build' || isProposal(job) || next.active?.id !== job.id) return
     // A trusted edit also matters when the mobile preview is hidden behind chat.
     const frame = document.querySelector('.studio .canvas iframe')
-    const edited = frame?.getAttribute('data-edited') === 'true'
+    const edit = frame?.getAttribute('data-edited')
+    const edited = edit === 'true' || (edit === 'submitted' && (!following || saving || !!unsaved))
     const keepVisible = !following && frame?.closest('.canvas:not([inert])') && frame.getClientRects().length
     if (active && !past && (edited || keepVisible)) {
       setPast(active)
