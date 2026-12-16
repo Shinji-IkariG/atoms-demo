@@ -77,7 +77,7 @@ export function VersionChanges({ workspace, active, selected }: {
         <strong>从 v{active.number} 恢复到 v{version.number}</strong>
         <p>{changed.length ? '可能影响' + changed.map(key => impacts[key]).join('、') + '。' : '三个文件内容相同。'}
           {!!active.contentAI !== !!version.contentAI && (version.contentAI ? '将允许申请 AI 生成。' : '将失去申请 AI 生成的能力。')}
-          已保存的数据会保留，建议先预览确认。</p>
+          恢复只切换应用版本，已保存的数据会保留。旧版可能无法识别新字段，建议先导出数据并预览。</p>
         <details>
           <summary>代码变化 · {changed.length} / 3 个文件</summary>
           {files.map(key => <div key={key}>

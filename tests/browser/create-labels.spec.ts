@@ -12,7 +12,7 @@ async function checkActions(page: Page, mobile: boolean, manual = false) {
     await expect(direct).toHaveCount(0)
     await expect(plan).toHaveCount(0)
   } else {
-    await expect(page.locator('.proposal-note')).toContainText('AI 先出方案，确认后再构建。直接构建可能立即调用模型')
+    await expect(page.locator('.proposal-note')).toContainText('存草稿不调用 AI。方案可修改，确认后再构建。直接构建可能立即调用 AI')
   }
   await compose(page).fill('   ')
   for (const action of actions) await expect(action).toBeDisabled()

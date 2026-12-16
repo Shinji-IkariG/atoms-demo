@@ -172,7 +172,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
       {!pending && ready && canGenerate && <p className="small proposal-note">
-        <span>草稿不用 AI。AI 先出{mode === 'build' ? '方案' : '计划'}，确认后再构建。直接构建可能立即调用模型。</span>
+        <span>存草稿不调用 AI。{mode === 'build' ? '方案' : '计划'}可修改，确认后再构建。直接构建可能立即调用 AI。</span>
         <kbd>{saveKey} + Enter</kbd>
       </p>}
       {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
