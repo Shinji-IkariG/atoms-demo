@@ -20,7 +20,8 @@ type Props = {
 }
 
 export function ProposalReview({ job, plan, auto, disabled, error, reconnecting, message, send, stop, refresh }: Props) {
-  const unavailable = useContext(GenerationContext) === 'unavailable'
+  const mode = useContext(GenerationContext)
+  const unavailable = mode === 'unavailable'
   const modal = useRef<HTMLDialogElement>(null)
   const source = useRef<HTMLTextAreaElement>(null)
   const emptyHint = useRef<HTMLParagraphElement>(null)
@@ -170,10 +171,16 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         <button disabled={frozen} onClick={stop}>停止拟定</button><button onClick={close}>先看对话</button>
       </> : <>
         <div className="review-guidance">
-          {missing ? <button type="button" className="review-jump" onClick={() =>
-            goTo(modal.current?.querySelector<HTMLFieldSetElement>('fieldset[data-blank=true]'))}>
-            待答 {pending} 题 <ArrowDown size={14} aria-hidden="true"/>
-          </button> : total > 0 && <span className="review-complete"><Check size={15} aria-hidden="true"/>已答 {total} 题</span>}
+          {(total > 0 || mode === 'local') && <div className="review-shortcuts">
+            {missing ? <button type="button" className="review-jump" onClick={() =>
+              goTo(modal.current?.querySelector<HTMLFieldSetElement>('fieldset[data-blank=true]'))}>
+              待答 {pending} 题 <ArrowDown size={14} aria-hidden="true"/>
+            </button> : total > 0 && <span className="review-complete"><Check size={15} aria-hidden="true"/>已答 {total} 题</span>}
+            {mode === 'local' && <button type="button" className="review-jump" disabled={frozen}
+              onClick={() => goTo(modal.current?.querySelector<HTMLInputElement>('.manual-only input'))}>
+              本地选项 <ArrowDown size={14} aria-hidden="true"/>
+            </button>}
+          </div>}
           <span>{unavailable ? '重拟和构建可能产生模型调用费用' : draft.manualOnly ? '本轮关闭应用内 AI · 重拟和构建仍用 Codex 额度' : '重拟和构建均使用个人 Codex 额度'}</span>
           {unavailable && !brief?.architecture?.ai && <span>成品当前无法调用应用内 AI</span>}
         </div>
