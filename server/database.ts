@@ -12,7 +12,7 @@ import { approvedMode, checkRuntimeAI } from './approved-mode.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
-import { agentBuild, createProject, agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
+import { startJob, agentBuild, createProject, agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
 import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
   Provider, StartJob, UpdateProject, Version, VersionInfo, Workspace,
@@ -129,17 +129,21 @@ export async function openStore(schema = 'public') {
     }, true)
   }
   // Only the exact latest source may supply approval. Keep it out of public job projections.
-  type Approval = { digest: string, expectedAI?: boolean }
+  type Approval = { digest: string, expectedAI?: boolean, manualProposalId?: string, manualRetryOf?: string }
   type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean }
   async function submit(owner: string, id: string, input: StartJob, mode?: Provider): Promise<Submission> {
     return txn<Submission>(async db => {
       const p = await project(db, owner, id)
-      const prior = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 AND id=$2', [id, input.id])).rows[0]
+      if (input.manualOnly !== undefined && !startJob.safeParse(input).success) throw conflict('请重新确认本地方案。')
+      const prior = (await db.query<Job & { approval: Approval | null }>(
+        `SELECT ${jobs}, approval FROM jobs WHERE project_id=$1 AND id=$2`, [id, input.id])).rows[0]
       const matches = (job: Job) => job.kind === input.kind && job.baseId === input.baseId &&
         job.instruction === input.instruction && job.plan === (input.plan ?? null) && job.selection === (input.selection ?? null)
       if (prior) {
-        if (!matches(prior)) throw conflict('这次请求已经处理，请刷新后重试。')
-        return { job: prior }
+        const { approval, ...job } = prior
+        if (!matches(job) || approval?.manualProposalId !== (input.manualOnly ? input.proposalId : undefined) ||
+            (approval?.manualRetryOf && approval.manualRetryOf !== input.retryOf)) throw conflict('这次请求已经处理，请刷新后重试。')
+        return { job }
       }
       const latest = input.proposalId !== undefined || input.retryOf !== undefined
         ? (await db.query<Job & { approval: Approval | null }>(`SELECT ${jobs}, approval FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
@@ -161,7 +165,15 @@ export async function openStore(schema = 'public') {
       let expectedAI: boolean | undefined
       const digest = createHash('sha256').update(p.prompt).digest('hex')
       const origin = latest?.approval
-      if (input.kind === 'build' && latest && origin?.digest === digest) {
+      // A veto can only restrict capability. Keep it across exact retries even if the prompt changes.
+      const manualRetry = input.retryOf && (origin?.manualProposalId || origin?.manualRetryOf)
+      if (input.manualOnly) {
+        if (!latest || origin?.digest !== digest || latest.instruction !== input.instruction ||
+            latest.selection !== (input.selection ?? null)) throw conflict('方案已失效，请重新拟定方案。')
+        expectedAI = false
+      } else if (manualRetry) {
+        expectedAI = false
+      } else if (input.kind === 'build' && latest && origin?.digest === digest) {
         if (input.retryOf !== undefined) {
           if (typeof origin.expectedAI === 'boolean') expectedAI = origin.expectedAI
         } else if (input.proposalId !== undefined && latest.instruction === input.instruction &&
@@ -172,6 +184,8 @@ export async function openStore(schema = 'public') {
       }
       checkRuntimeAI(mode, expectedAI)
       const approval: Approval | null = input.kind === 'plan' ? { digest }
+        : input.manualOnly ? { digest, expectedAI, manualProposalId: input.proposalId }
+        : manualRetry ? { digest, expectedAI, manualRetryOf: input.retryOf }
         : expectedAI === undefined ? null : { digest, expectedAI }
       const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at,approval)
         VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9,$10) ON CONFLICT (id) DO NOTHING RETURNING ` + jobs,
