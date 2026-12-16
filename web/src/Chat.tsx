@@ -224,7 +224,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
               {!live && <p className="job-context">本次参考　{references}</p>}
               {job.events.map(({ stage, at }, i) => <div key={i} className={stage}>
                 {stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
-                <span>{stage === 'generating' ? '已开始生成' : stage === 'checking' ? '开始检查输出' : stageLabels[stage]}</span>
+                <span>{stage === 'generating' ? '已开始生成' : stage === 'checking' ? '开始检查输出' :
+                  stage === 'complete' && isProposal(job) ? '方案已生成' : stageLabels[stage]}</span>
                 <time>+{Math.max(0, (at-job.createdAt)/1000).toFixed(1)}s</time>
               </div>)}
             </details>}
