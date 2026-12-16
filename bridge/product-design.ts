@@ -17,10 +17,13 @@ export function scopeShape(brief: AgentBrief) {
 }
 
 // Shape is an internal model judgement, not a UI switch or an authority to broaden requirements.
+const shapes = ['focused','linked','platform'] as const
+type Shape = typeof shapes[number]
+
 function designSchema() {
   const base = schemaFor('plan')
   return { ...base, required:[...base.required,'shape'], properties:{
-    ...base.properties,shape:{type:'string',enum:['focused','platform']},
+    ...base.properties,shape:{type:'string',enum:shapes},
   }}
 }
 
@@ -67,7 +70,7 @@ function focusedConflict(brief:AgentBrief, draft:ReturnType<typeof agentPlan.par
 export async function designProduct(brief: AgentBrief, ask:Ask) {
   const platform = scopeShape(brief)
   const prompt = [
-    'Also report shape for routing. Use platform when recurring work needs multiple distinct linked workflows, even for a brief request. Use focused for a single outcome, static page or one tool. Do not expand the request to fit either category.',
+    'Also report shape for routing. Use platform when recurring work needs multiple distinct linked workflows, even for a brief request. Otherwise use linked when one action also changes another independent record, balance, occupancy or queue, even on a single page. Use focused for other simple outcomes including single-record edits, additions or deletions, ordinary filtering, styling and read-only displays. Do not expand scope to fit a category.',
     'Keep the proposal reviewable within a screen or two. Short specific steps and checks, concise module names and responsibilities. No invented file uploads, renderers, user accounts or phases. Omit extra functionality. All material is text provided by the user.',
     'When someone asks for multiple deliverables, name each explicitly. Describe their actual different production and review steps. Use concrete, readily distinguishable working surfaces where the user should switch tasks. Avoid navigation that only renames the same input.',
     'For editorial operations, local typesetting for illustrated cards and timed text storyboards can be built. They are NOT AI image/video files. Ask explicitly before using previews or an execution calendar in lieu of unsupported rendering or background publishing. Preserve copywriting and distinct script generation. Use local date and time for manual schedules.',
@@ -75,10 +78,10 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
     promptFor(brief),
   ].join('\n')
   const raw = await ask(prompt,designSchema(),'low','discovery')
-  let shape:string, draft:ReturnType<typeof agentPlan.parse>
+  let shape:Shape, draft:ReturnType<typeof agentPlan.parse>
   try {
     const {shape:kind,...plan}=JSON.parse(raw)
-    if(!['focused','platform'].includes(kind)) throw Error()
+    if(!shapes.includes(kind)) throw Error()
     shape=kind
     draft=agentPlan.parse(normalizeDecision({...brief,kind:'plan'}, JSON.stringify(plan)))
   } catch { throw Error('Invalid planning response') }
@@ -86,10 +89,10 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   const actionable=b?.architecture && b.architecture.modules.length>=3 && b.steps.length>=3 && b.checks.length>=2
   const fidelity = designFidelity(brief, b, platform || shape === 'platform')
   const focused = !platform && shape === 'focused'
-  if ((focused || actionable) && !fidelity?.review && !(focused && focusedConflict(brief, draft))) return draft
+  if (shape !== 'linked' && (focused || actionable) && !fidelity?.review && !(focused && focusedConflict(brief, draft))) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   let reviewed:string
-  try { reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design') }
+  try { reviewed = await ask(reflectOnPlan(brief,draft,shape === 'linked'),schemaFor('plan'),'medium','design') }
   catch (error) {
     if (!(error instanceof ReviewBudgetExceeded)) throw error
     return {...draft, notes:noticeFirst(incompleteDesign,draft.notes)}
