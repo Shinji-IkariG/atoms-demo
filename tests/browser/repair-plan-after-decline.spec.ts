@@ -16,6 +16,7 @@ test('重拟后批准构建失败，回看原计划与最终选择并带回草�
   const db = await isolated()
   const stop = await serve(db.store, {
     ...fixture,
+    async generateContent() { throw Error('Planning must not send in-app content') },
     async generate(input, _signal, started) {
       await started()
       if (input.kind === 'build') throw new ApiError(422, 'INVALID_CODE', refusal)

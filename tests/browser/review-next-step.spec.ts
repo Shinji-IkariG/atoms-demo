@@ -24,7 +24,7 @@ test('从预览提醒定位失败操作，修复建议只填入对话', async ({
 
 test('禁用生成时仅标记首次失败的操作，并引导手动修复', async ({ page, manualURL }) => {
   await page.goto(manualURL)
-  await button(page, '试用已生成应用').click()
+  await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /发稿清单/ }).click()
   await expect(preview(page).locator('#save')).toBeVisible()
   await previewPainted(page)

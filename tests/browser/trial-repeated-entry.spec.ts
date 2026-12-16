@@ -8,7 +8,7 @@ for (const title of ['品牌GEO创作工作台','社区维修站','社区活动�
     context.on('console', message => { if (message.type()==='error') errors.push(message.text()) })
     context.on('weberror', event => errors.push(event.error().message))
     await page.goto(manualURL)
-    await button(page,'试用已生成应用').click()
+    await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
     await page.getByRole('dialog').getByRole('button',{name:new RegExp(title)}).click()
     await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}$/)
     await previewPainted(page)
