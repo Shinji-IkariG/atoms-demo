@@ -81,7 +81,8 @@
 .steps summary { width:fit-content; }
 .steps summary:hover { color:var(--ink); }
 .steps > div { display:flex; align-items:center; gap:8px; margin-top:6px; color:#6d6d77; }
-.steps > div svg { color:#2b977f; }
+.steps > div svg { flex:none; }
+.steps > .complete svg { color:#2b977f; }
 .steps time { margin-left:auto; font-variant-numeric:tabular-nums; }
 .job-live { display:flex; align-items:center; gap:9px; color:#6150bf; margin:14px 0; }
 .job-live span { margin-left:auto; color:var(--sub); font-size:12px; font-variant-numeric:tabular-nums; }
