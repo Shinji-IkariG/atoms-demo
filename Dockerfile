@@ -24,6 +24,9 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY server ./server
 COPY shared ./shared
+# A private archive may be unpacked with umask 077. Only application files need to
+# be readable by the runtime user. Credentials remain separate runtime mounts.
+RUN chmod -R a+rX server shared dist && chmod a+r package.json
 USER node
 EXPOSE 5173
 CMD ["node", "server/main.ts"]

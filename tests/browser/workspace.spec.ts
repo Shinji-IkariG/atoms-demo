@@ -181,3 +181,56 @@ test('同版本刷新后保留计划模式与已选元素，并按原意发送',
   await expect(page.getByLabel('编辑计划')).toBeVisible()
   await expect(page.locator('.version-card')).toHaveCount(1)
 })
+
+for (const draft of ['', '下一条草稿']) {
+  test('追改和补查均断线，跨版保存冲突重试后' + (draft ? '保留新草稿' : '清除已发消息'), async ({ page }) => {
+    const frame = await buildFixture(page)
+    await page.route('**/api/projects/*/jobs', async route => {
+      await route.fetch()
+      await route.abort('failed')
+    }, { times:1 })
+    await page.route('**/api/projects/*/workspace', route => route.abort('failed'), { times:1 })
+    await panel(page, '对话')
+    await replyBox(page).fill('断线追改')
+    await btn(page, '发送').click()
+    await expect(page.locator('.work-error')).toBeVisible()
+    if (draft) await replyBox(page).fill(draft)
+    const url = '/api' + new URL(page.url()).pathname + '/workspace'
+    await expect.poll(async () => (await (await page.request.get(url)).json()).versions.length).toBe(2)
+    await panel(page, '工作区')
+    await saveAnswer(page, 'B')
+    await expect(frame.locator('h1')).toHaveText('新版')
+    await expect(appOutput(page)).toHaveText('B')
+    await expect(page.locator('.work-error')).toHaveCount(0)
+    await panel(page, '对话')
+    await expect(replyBox(page)).toHaveValue(draft)
+    await expect(btn(page, '发送')).toBeEnabled({ enabled:!!draft })
+    await expect(page.locator('.request p').filter({ hasText:'断线追改' })).toHaveCount(1)
+  })
+}
+
+test('刷新预览期间保存断线，保留暂存并重试成功', async ({ page }) => {
+  await buildFixture(page)
+  const ready = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route('**/api/projects/*/workspace', async route => {
+    const response = await route.fetch()
+    ready.resolve()
+    await release.promise
+    await route.fulfill({ response })
+  })
+  await page.route('**/api/projects/*/data', route => route.abort('failed'), { times:1 })
+  try {
+    await page.getByTitle('刷新预览', { exact:true }).click()
+    await ready.promise
+    await saveAnswer(page, '刷新中新值')
+    await expect(btn(page, '下载暂存')).toBeVisible()
+  } finally { release.resolve() }
+  await expect(page.getByText(/刷新期间收到新的数据/)).toBeVisible()
+  await page.unroute('**/api/projects/*/workspace')
+  await expect(appOutput(page)).toHaveText('刷新中新值')
+  await btn(page, '重试').click()
+  await expect(page.getByText('数据已保存')).toBeVisible()
+  await page.reload()
+  await expect(appOutput(page)).toHaveText('刷新中新值')
+})

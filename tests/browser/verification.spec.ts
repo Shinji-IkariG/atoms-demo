@@ -1,0 +1,114 @@
+import type { Page } from '@playwright/test'
+import { compose, expect, test } from './session.ts'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact:true })
+const row = (page: Page, name: string) => page.locator('.result-row').filter({ hasText:name })
+const devices = ['桌面 1024 × 720', '手机 360 × 780']
+const previous = '沿用上一版步骤'
+const mismatch = '第 3 步实际结果与预期不符'
+
+async function panel(page: Page, name: '工作区' | '对话') {
+  if (await page.locator('.mobile-modes').isVisible()) await button(page, name).click()
+}
+
+async function build(page: Page, prompt: string) {
+  await page.goto('/')
+  await compose(page).fill(prompt)
+  await button(page, '开始构建').click()
+  const app = page.frameLocator('iframe[title="应用预览"]')
+  await expect(app.locator('h1')).toHaveText('测试页')
+  return app
+}
+
+async function checks(page: Page, version: number) {
+  await panel(page, '工作区')
+  await button(page, '检查').click()
+  await expect(page.getByRole('heading', { name:'版本 ' + version + ' 的检查记录' })).toBeVisible()
+  await expect(button(page, '重新检查')).toBeEnabled()
+}
+
+async function passed(page: Page) {
+  for (const device of devices) {
+    await expect(row(page, device).locator('summary')).toHaveText('输入并保存文字 · 3 步通过')
+    await expect(row(page, device).getByText('观察到应用试写数据')).toBeVisible()
+  }
+}
+
+test('桌面和手机副本试写隔离，复测记录和用户数据刷新后保留', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().endsWith('/data')) writes.push(request.postData()!)
+  })
+  const app = await build(page, '保存测试')
+  await checks(page, 1)
+  await passed(page)
+  expect(writes).toHaveLength(0)
+  await button(page, '预览').click()
+  await app.getByLabel('待保存').fill('用户记录')
+  await app.getByRole('button', { name:'保存' }).click()
+  await expect(page.getByText('数据已保存')).toBeVisible()
+  await checks(page, 1)
+  const saved = page.waitForResponse('**/versions/*/verification')
+  await button(page, '重新检查').click()
+  const report = await (await saved).json()
+  expect(report.runId).toBeTruthy()
+  await expect(button(page, '重新检查')).toBeEnabled()
+  const loaded = page.waitForResponse('**/projects/*/workspace')
+  await page.reload()
+  expect((await (await loaded).json()).active.verification).toEqual(report)
+  await expect(app.locator('output')).toHaveText('用户记录')
+  await checks(page, 1)
+  await passed(page)
+  expect(writes).toHaveLength(1)
+})
+
+test('第三步提醒只追加一次修复草稿，手动发送后分别展示新旧步骤和恢复版本的报告', async ({ page }) => {
+  const app = await build(page, '断言失败')
+  await checks(page, 1)
+  for (const device of devices) await expect(row(page, device)).toContainText(mismatch)
+  const jobs: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/jobs')) jobs.push(request.url())
+  })
+  await panel(page, '对话')
+  const reply = page.getByLabel('继续描述需求')
+  await reply.fill('保留原草稿')
+  const suggest = button(page, '整理修复建议')
+  await panel(page, '工作区')
+  await suggest.click()
+  await expect(reply).toHaveValue(/^保留原草稿[\s\S]+请修复 v1[\s\S]+第 3 步实际结果与预期不符/)
+  const draft = await reply.inputValue()
+  await checks(page, 1)
+  await suggest.click()
+  await expect(reply).toHaveValue(draft)
+  expect(jobs).toHaveLength(0)
+  await button(page, '发送').click()
+  await expect(app.locator('h1')).toHaveText('新版')
+  expect(jobs).toHaveLength(1)
+  await checks(page, 2)
+  await passed(page)
+  await expect(row(page, previous)).toContainText(mismatch)
+
+  await button(page, '版本历史').click()
+  await page.getByRole('dialog').getByText('版本 1', { exact:true }).click()
+  await expect(button(page, '恢复此版')).toBeVisible()
+  await checks(page, 1)
+  await expect(suggest).toBeDisabled()
+  await button(page, '恢复此版').click()
+  await button(page, '确认恢复').click()
+  await expect(button(page, '恢复此版')).toBeHidden()
+  await checks(page, 1)
+  await expect(suggest).toBeEnabled()
+  for (const device of devices) await expect(row(page, device)).toContainText(mismatch)
+  await expect(row(page, previous)).toHaveCount(0)
+})
+
+test('静态测试仅确认页面可见，交互未测', async ({ page }) => {
+  await build(page, '静态测试')
+  await panel(page, '对话')
+  await page.getByRole('button', { name:/页面可见 · 交互未测/ }).click()
+  for (const device of devices) {
+    await expect(row(page, device)).toContainText('页面可见，未发现横向溢出')
+    await expect(row(page, device)).toContainText('没有可执行的交互步骤')
+  }
+})
