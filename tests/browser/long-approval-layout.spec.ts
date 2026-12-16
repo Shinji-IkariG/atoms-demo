@@ -5,21 +5,21 @@ import { isolated } from '../support/db.ts'
 import { fixture } from '../support/fixture.ts'
 import { compose, expect, test } from './session.ts'
 
-const token = 'OfflineArchive'.repeat(6)
+const longChoice = 'OfflineArchive'.repeat(6)
 const modules = ['目录','检索','标签','收藏','归档','恢复','导出']
 function proposal(round:number) {
   return blueprint.parse({
-    goal:'整理本地图书目录第' + round + '版，支持离线查阅和批量恢复。' + token,
+    goal:'整理本地图书目录第' + round + '版，支持离线查阅和批量恢复。' + longChoice,
     architecture:{
-      audience:'读书小组', modules:modules.map(m => m + '模块负责记录变更并检查离线索引' + token),
+      audience:'读书小组', modules:modules.map(m => m + '模块负责记录变更并检查离线索引' + longChoice),
       flow:'选择条目后更新目录，再同步本地检索索引。', ai:null,
       recovery:'写入失败时回滚索引，保留尚未提交的目录修改。',
     },
     steps:modules.map(m => '打开' + m + '，核对每条记录的来源、更新时间和当前状态后确认操作。'),
     checks:modules.slice(1).map(m => m + '完成后刷新页面，确认筛选条件与记录顺序一致。'),
     storage:'仅保存在本地浏览器中。',
-    limits:['清除缓存可能导致数据丢失，请先导出备份。','不支持跨设备同步。','不自动合并重复条目。','离线索引标识' + token],
-    questions:[{ question:'索引格式', choices:[token,'简短'] }, { question:'排序方式', choices:['按名称','按时间'] }],
+    limits:['清除缓存可能导致数据丢失，请先导出备份。','不支持跨设备同步。','不自动合并重复条目。','离线索引标识' + longChoice],
+    questions:[{ question:'索引格式', choices:[longChoice,'简短'] }, { question:'排序方式', choices:['按名称','按时间'] }],
   })
 }
 
@@ -76,8 +76,8 @@ for (const [width,height] of [[320,568],[375,667],[412,915],[1470,835]] as const
           await button('待答 2 题').click()
           await expect(modal.getByRole('group', { name:'索引格式' })).toBeFocused()
           await page.keyboard.press('Tab')
-          await expect(button(token)).toBeFocused()
-          await expect(button(token)).toBeInViewport()
+          await expect(button(longChoice)).toBeFocused()
+          await expect(button(longChoice)).toBeInViewport()
           await page.keyboard.press('Enter')
           await button('待答 1 题').click()
           await expect(modal.getByRole('group', { name:'排序方式' })).toBeFocused()
@@ -105,7 +105,7 @@ for (const [width,height] of [[320,568],[375,667],[412,915],[1470,835]] as const
         }
         await approve.click()
         await expect(page.frameLocator('iframe[title="应用预览"]').locator('h1')).toHaveText('测试页')
-        const answers = '\n索引格式：' + token + '\n排序方式：按出版年份'
+        const answers = '\n索引格式：' + longChoice + '\n排序方式：按出版年份'
         expect(inputs[1]!.instruction).toContain(planText(proposal(1)) + '\n允许撤销归档' + answers)
         expect(inputs[1]!.instruction).toContain('补充恢复步骤')
         expect(inputs[2]!.plan).toBe(planText(proposal(2)) + answers)
