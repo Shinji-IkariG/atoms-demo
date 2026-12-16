@@ -25,7 +25,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       signal.throwIfAborted()
       if (!await store.progress(jobId, 'checking')) return
       events.emit(jobId)
-      if ('files' in result) validateFiles(result.files)
+      if ('files' in result) validateFiles(result.files, result.blueprint?.architecture)
       await store.finish(owner, id, jobId, { status: 'complete', result })
     } catch (error) {
       const message = ctrl.signal.aborted ? '生成已中断，可以重新发送。' :

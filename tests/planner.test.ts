@@ -151,3 +151,11 @@ test('only previous context may omit architecture', () => {
       assert.throws(() => parse(invalid), { message: 'Invalid model response' })
   }
 })
+
+test('approved scope governs runtime text tasks within the offline sandbox', () => {
+  const prompt = promptFor({ ...input, plan: '按需翻译' })
+  assert.match(prompt, /approvedPlan.*overrides conflicting earlier requests/)
+  assert.match(prompt, /analysis, extraction, translation or question answering.*require runtime AI/)
+  assert.match(prompt, /no direct network access.*only external exception.*confirmed.*each request/)
+  assert.match(prompt, /direct call.*without aliases/)
+})
