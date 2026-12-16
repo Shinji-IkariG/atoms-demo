@@ -49,7 +49,7 @@ function planAnswers(job:Job | undefined, draft:Draft) {
 }
 
 export function OldPlan({ job, disabled, bring }: {
-  job:Job, disabled:boolean, bring:(input:string) => void,
+  job:Job, disabled:boolean, bring?:(input:string) => void,
 }) {
   const draft = readDraft(job)
   const { answered, omitted } = planAnswers(job, draft)
@@ -64,7 +64,7 @@ export function OldPlan({ job, disabled, bring }: {
       <b>本标签页草稿</b>
       {!!omitted.length && <p>草稿未包含 {omitted.length} 组问答</p>}
       <p>{text}</p>
-      <button className="link" disabled={disabled || !text} onClick={() => bring(text)}>带回输入框</button>
+      {bring && <button className="link" disabled={disabled || !text} onClick={() => bring(text)}>带回输入框</button>}
     </>}
   </details>
 }

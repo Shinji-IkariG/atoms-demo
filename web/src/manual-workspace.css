@@ -1,0 +1,46 @@
+/* Online standalone previews keep a way back to the source project. */
+.standalone .preview-actions {
+  display:flex; align-items:center; gap:12px; flex:none;
+  min-height:40px; padding:3px 12px;
+  background:white; border-bottom:1px solid var(--line);
+}
+.preview-actions .text-link { flex:none; min-height:34px; font-size:13px; }
+.preview-actions strong {
+  flex:1; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  color:var(--sub); font-weight:500; font-size:13px;
+}
+.standalone .preview-actions .guide-trigger { margin:0; align-self:center; }
+.studio .download-notice {
+  flex:none; display:flex; gap:10px; justify-content:center; align-items:center;
+  padding:4px 12px; background:#eef6f4; color:#215b51;
+  font-size:13px; line-height:1.55;
+}
+.studio .download-notice .icon { width:32px; height:32px; flex:none; color:inherit; }
+.manual-ai-state {
+  flex:none; display:inline-flex; align-items:center;
+  padding:3px 7px; border-radius:6px; white-space:nowrap;
+  color:#51556a; background:#f2f3f7; font-size:12px; line-height:1.4;
+}
+.manual-tools, .manual-brief, .studio .manual-hint, .manual-hint {
+  display:block; color:#454961; background:#f6f7fa;
+  border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.65;
+}
+.manual-tools {
+  flex:0 1 auto; margin:8px 14px 14px; max-height:38dvh;
+  overflow:auto; overflow-wrap:anywhere;
+}
+.manual-tools strong { font-weight:600; color:var(--ink); }
+.manual-tools p { margin:4px 0 0; }
+.manual-tools .tool { color:var(--purple); background:white; margin-top:8px; min-height:34px; }
+.manual-tools details { margin-top:8px; }
+.manual-tools details p, .manual-repair p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.manual-repair { flex-basis:100%; min-width:0; }
+.manual-repair summary, .manual-tools summary { color:var(--purple); font-size:13px; cursor:pointer; }
+.manual-brief { margin-top:18px; }
+.manual-brief a { white-space:nowrap; }
+@media (max-width:540px) {
+  .manual-ai-state { padding:3px 5px; font-size:11px; }
+  .standalone .preview-actions { gap:6px; padding-inline:9px; }
+  .studio .download-notice { font-size:12px; gap:5px; padding-inline:10px; }
+  .manual-tools { margin:6px 10px 10px; padding:10px 12px; }
+}

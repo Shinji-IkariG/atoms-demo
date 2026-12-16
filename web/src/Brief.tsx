@@ -12,9 +12,9 @@ function fields(project: Project) {
 
 type Props = {
   project: Project, onSave: (project: Project) => void, running: boolean,
-  launch?: (mode: Mode, p: Project) => Promise<void>,
+  manual?: boolean, launch?: (mode: Mode, p: Project) => Promise<void>,
 }
-export function Brief({ project: base, onSave, launch, running }: Props) {
+export function Brief({ project: base, onSave, launch, running, manual }: Props) {
   const [local, setLocal] = useState(() => recall(base.id, fields(base)))
   const copyKey = 'copy-' + base.id
   const copy = useRef(recall(copyKey, { signature:'', id:'' }))
@@ -97,6 +97,7 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
             {pending && <LoaderCircle className="spin" size={16}/>}{stale ? '另存为新项目' : '保存更改'}
           </button>
         </div>
+        {manual && <p className="manual-brief">手动模式可保存需求，暂不生成应用。<a className="link" href="/#trial-heading" target="_blank" rel="noopener noreferrer">体验示例应用</a></p>}
         {launch && <div className="draft-build">
           <button type="button" className="tool" disabled={!valid || stale || pending || running} onClick={() => save('build')}><Hammer size={16}/>直接构建</button>
           <button type="button" className="primary" disabled={!valid || stale || pending || running} onClick={() => save('plan')}><ListChecks size={16}/>先看方案</button>

@@ -36,7 +36,10 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   const examples = runner.generator.mode === 'local' || manualTrials
   const content = contentService(store, runner.generator)
   async function workspace(owner: string, id: string) {
-    return { ...await store.workspace(owner, id), contentEnabled:content.enabled }
+    return {
+      ...await store.workspace(owner, id), contentEnabled:content.enabled,
+      ...(manualTrials ? { manualTrials:true } : {}),
+    }
   }
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')

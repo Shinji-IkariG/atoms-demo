@@ -65,6 +65,7 @@ type Props = {
 }
 export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
+  const manual = workspace.manualTrials === true
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
   const [mode, setMode] = useState<Mode>(() => recall<Mode>(modeKey, 'build') === 'plan' ? 'plan' : 'build')
@@ -98,7 +99,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
     : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'
   const planHint = plan.overflow ? '超过 6000 字，请精简计划或补充'
     : message ? '原输入已暂存，退出计划后恢复' : '补充仅暂存，确认后才构建'
-  const ideas = onIdea && !disabled && !running && !selection && !staged && !pendingPlan && mode === 'build'
+  const ideas = !manual && onIdea && !disabled && !running && !selection && !staged && !pendingPlan && mode === 'build'
     ? active?.suggestions : null
   function type(next: string) { setIssue(''); setText(next); remember(key, next || null) }
   function compose(next:string) {
@@ -228,7 +229,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
               <span className="agent-logo">{job.kind === 'edit' ? <CodeXml size={15}/> : <img src="/mark.svg" alt="" width="20" height="20"/>}</span>
               <b>{copied ? '项目副本' : job.kind === 'edit' ? '代码编辑' : 'Codex'}</b>
               <time dateTime={new Date(job.createdAt).toISOString()}>{clock.format(job.createdAt)}</time>
-              {job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" disabled={pendingPlan && disabled} onClick={() => {
+              {!manual && job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" disabled={pendingPlan && disabled} onClick={() => {
                 if (!insert(job.plan || job.instruction)) setIssue('添加后超过字数上限，请先精简输入内容。')
               }}><Quote size={13}/>引用需求</button>}
             </div>
@@ -241,14 +242,14 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
                 <Elapsed start={job.createdAt}/>
               </div>
               {context && <p className="job-context">{context}</p>}
-              <p className="job-context">{waitingHint}</p>
+              {!manual && <p className="job-context">{waitingHint}</p>}
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
-              {job.plan && job === last && <p className="job-context">{possible && !pendingPlan
+              {job.plan && job === last && <p className="job-context">{!manual && possible && !pendingPlan
                 ? '重新发送会沿用已批准的方案。也可以引用需求后修改。'
                 : '展开「按计划构建」可查看已批准的方案和原始需求。'}</p>}
-              {isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
-              {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
+              {!manual && isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
+              {!manual && possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
                 onClick={() => send({ retryOf:job.id, kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?
@@ -256,11 +257,11 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
                 replan={instruction => send({ kind:'plan', instruction, selection:job.selection ?? undefined })}
                 start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
               isProposal(job) ? <>
-                {job === last && job.baseId !== project.activeId && <p>当前版本已变化，计划已失效，请重新发起。</p>}
-                <OldPlan job={job} disabled={disabled || pendingPlan} bring={input => {
+                {!manual && job === last && job.baseId !== project.activeId && <p>当前版本已变化，计划已失效，请重新发起。</p>}
+                <OldPlan job={job} disabled={disabled || pendingPlan} bring={manual ? undefined : input => {
                   if (!insert(input)) setIssue('带回后超过 6000 字，请先精简输入内容。')
                 }}/>
-                {job === proposal && <>
+                {!manual && job === proposal && <>
                   {conflict && <p role="alert">已选 {conflict}，请先移除再恢复原计划（{job.selection || '未选元素'}）。</p>}
                   <button className="link" disabled={disabled || !!conflict} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>
                 </>}
@@ -271,7 +272,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
                 <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
               </button>
               <p className="answer">{job.notes}</p>
-              {job.plan && current && job === last && <p className="job-context">可在预览中试用，再回到对话提出修改。</p>}
+              {!manual && job.plan && current && job === last && <p className="job-context">可在预览中试用，再回到对话提出修改。</p>}
               {report && <button className="check-link" data-alert={report === '检查有提醒' || undefined} onClick={() => onCheck(version)}>
                 {checking ? <LoaderCircle size={14} className="spin"/> : <ListChecks size={15}/>}{report}
                 <span>查看 v{version.number} 检查记录</span>
@@ -308,7 +309,19 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
         </article>
       })}
     </div>
-    <div className="reply">
+    {manual ? <div className="manual-tools">
+      <strong>手动模式 · AI 已关闭</strong>
+      <p>{active ? '可点选预览元素调整样式，或编辑代码并保存新版本。' : '可编辑项目需求，已有记录会保留。'}</p>
+      {(message || remaining.length > 0) && <details>
+        <summary>本标签页的未发送内容</summary>
+        {message && <p>{message}</p>}
+        {remaining.map(item => <p key={item.id}>{item.instruction}</p>)}
+      </details>}
+      {selection && <button className="tool" onClick={clear}><X size={14}/>移除所选元素</button>}
+      {active && !disabled && !running && !selection && <button className="tool" onClick={inspect}>
+        <MousePointer2 size={14}/>{inspecting ? '取消点选' : '选取预览元素'}
+      </button>}
+    </div> : <div className="reply">
       {issue && <p className="staged-issue" role="alert">{issue}</p>}
       {staged && !submitted && <div className="staged" aria-label="待发送需求">
         <RevisionQueue queue={queue} disabled={disabled} update={updateStaged}/>
@@ -344,6 +357,6 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
         {pendingPlan ? planHint : running ? staged ? '任务在服务器运行，刷新后可继续查看' : mayStage ? saveKey + ' + Enter 加入待发送　·　完成后手动确认' : '任务在服务器运行，刷新后可继续查看' : text.length > MAX_PROMPT - 500 ? text.length + ' / ' + MAX_PROMPT :
           <>{saveKey} + Enter 发送　·　Enter 换行</>}
       </div>
-    </div>
+    </div>}
   </div>
 }

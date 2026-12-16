@@ -7,14 +7,14 @@ import { approvedCriteria } from './approved-criteria.ts'
 import { ApprovedCriteria } from './ApprovedCriteria.tsx'
 import './intent.css'
 
-type Props = { projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
+type Props = { manual:boolean, projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
 
 function origin(job:Job) {
   if (job.kind === 'edit') return job.baseId === null ? '项目副本' : '手动保存'
   return job.plan ? '确认计划后构建' : '直接生成'
 }
 
-export function IntentView({ projectId, version, brief, job, jobs, suggest }: Props) {
+export function IntentView({ manual, projectId, version, brief, job, jobs, suggest }: Props) {
   const matching = job?.id === version.id ? job : jobs?.find(item => item.id === version.id)
   const source = matching?.status === 'complete' && matching.kind !== 'plan' &&
     !matching.blueprint?.questions.length ? matching : undefined
@@ -34,8 +34,9 @@ export function IntentView({ projectId, version, brief, job, jobs, suggest }: Pr
   }
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
+    {manual && <p className="manual-hint">手动模式 · 以下为原版设计。AI 功能未启用，请仅勾选实际完成的验收项。</p>}
     <p>{brief.goal}</p>
-    {criteria.length > 0 && <ApprovedCriteria scope={projectId+'-'+version.id} number={version.number} items={criteria} suggest={suggest}/>}
+    {criteria.length > 0 && <ApprovedCriteria manual={manual} scope={projectId+'-'+version.id} number={version.number} items={criteria} suggest={suggest}/>}
     <details className="decision-trace">
       <summary>这版的依据</summary>
       <dl>
@@ -50,7 +51,7 @@ export function IntentView({ projectId, version, brief, job, jobs, suggest }: Pr
         </> : <div><dt>版本来源</dt><dd>未取得对应的构建记录。</dd></div>}
         <div><dt>本版说明</dt><dd>{version.notes}</dd></div>
         <div><dt>应用内 AI 发送范围</dt>
-          {version.contentAI ? <>
+          {manual ? <dd>手动模式下不会向 AI 发送资料。</dd> : version.contentAI ? <>
             {brief.architecture?.ai && <dd>计划发送的内容 · {brief.architecture.ai.input}</dd>}
             <dd>确认构建不会授权发送。每次只发送在工作区单独确认的指令和原文，请勿提交敏感信息。</dd>
           </> : <dd>此版本未开启应用内 AI 请求。</dd>}
@@ -68,7 +69,7 @@ export function IntentView({ projectId, version, brief, job, jobs, suggest }: Pr
           <dt>{label}</dt>
           {lines.map((line,i) => <dd key={i}>{line}</dd>)}
         </div>)}</dl>
-      {brief.architecture.ai && <p>构建只生成应用。使用应用内 AI 时，每次都要核对指令和原文，单独确认并计入个人 Codex 用量。自动检查只覆盖离线行为。</p>}
+      {!manual && brief.architecture.ai && <p>构建只生成应用。使用应用内 AI 时，每次都要核对指令和原文，单独确认并计入个人 Codex 用量。自动检查只覆盖离线行为。</p>}
     </>}
     <h3>操作步骤</h3>
     <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>

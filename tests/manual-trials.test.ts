@@ -17,6 +17,9 @@ test('manual trials require opt-in and never apply to service providers', async 
     const { response, request } = await setup(t, generator, options)
     const health = await (await fetch(new URL('/api/health', response.url))).json()
     assert.equal(health.trials, undefined)
+    const id = randomUUID()
+    assert.equal((await request('POST','',{id,prompt:'普通工作区'})).status,201)
+    assert.equal((await (await request('GET',id+'/workspace')).json()).manualTrials,undefined)
     assert.equal((await request('GET', preview)).status, 404)
     assert.equal((await request('POST', 'from-example', { id:randomUUID(), key:'cups' })).status, 404)
   }
@@ -25,6 +28,9 @@ test('manual trials require opt-in and never apply to service providers', async 
   assert.equal(health.provider, 'local')
   assert.equal(health.trials, undefined)
   assert.equal((await request('GET', preview)).status, 200)
+  const id = randomUUID()
+  assert.equal((await request('POST','from-example',{id,key:'cups'})).status,201)
+  assert.equal((await (await request('GET',id+'/workspace')).json()).manualTrials,undefined)
 })
 
 test('manual trials keep local Host, same origin, session and ownership checks', async t => {
@@ -71,6 +77,7 @@ test('manual trials can be kept and edited without enabling generation or applic
     const workspace = async ():Promise<Workspace> => (await request('GET',id+'/workspace')).json()
     const w = await workspace()
     assert.equal(w.contentEnabled,false)
+    assert.equal(w.manualTrials,true)
     assert.deepEqual(w.data,{revision:1,values})
     assert.ok(w.active)
     const versionId = w.active.id

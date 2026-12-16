@@ -122,6 +122,7 @@ export interface Version extends VersionInfo {
 }
 export type AppState = Pick<SaveState, 'values' | 'revision'>
 export interface Workspace {
+  manualTrials?: true
   contentEnabled?: boolean
   project: Project
   jobs: Job[]
