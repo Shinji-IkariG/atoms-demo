@@ -9,3 +9,6 @@
 .version-changes details > div { margin-top:8px; }
 .version-changes pre { white-space:pre-wrap; margin:3px 0; padding:5px; background:#fceaea; font-size:12px; }
 .version-changes pre + pre { background:#e0f5ed; }
+.cross-version { border-top:1px solid #dedaf5; margin-top:12px; padding-top:10px; }
+.version-changes .cross-version .tool { position:static; min-height:44px; background:white; color:var(--purple); font-size:13px; }
+.cross-version [role="status"]:not(:empty) { margin-top:8px; }

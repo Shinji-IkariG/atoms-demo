@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CrossVersionCheck } from './CrossVersionCheck.tsx'
 import type { Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, explain } from './client.ts'
 import './version-changes.css'
@@ -84,6 +85,7 @@ export function VersionChanges({ workspace, active, selected }: {
             {changed.includes(key) && <Difference before={active.files[key]} after={version.files[key]}/>}
           </div>)}
         </details>
+        <CrossVersionCheck key={version.id + active.id} source={version} current={active}/>
       </>}
     </section>}
   </>
