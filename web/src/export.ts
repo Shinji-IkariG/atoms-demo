@@ -13,25 +13,10 @@ export function exportData(title: string, data: unknown) {
   download(title + '.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8')
 }
 
-// The shared form tracker only reports transitions to dirty. A standalone
-// input can stay dirty through many saves. Invalidate its previous receipt
-// on every trusted edit, ordered on the same port as the ensuing write.
-const offlineFrame = sandbox.replace('</head>', `<script>
-  function watchEdits(event){
-    if(!event.isTrusted || event.source!==parent || event.data?.type!=="mount" || !event.ports[0])return;
-    removeEventListener("message",watchEdits,true);
-    const port=event.ports[0], send=port.postMessage.bind(port);
-    addEventListener("input",event=>{
-      if(event.isTrusted)send({type:"offline-edit"});
-    },true);
-  }
-  addEventListener("message",watchEdits,true);
-</script></head>`)
-
 export function exportPage(title: string, version: Version) {
   // Ship only the source and a sandbox host. The project cookie and user data stay behind.
   const bundle = JSON.stringify({
-    title, key:'atoms:' + version.id, frame:offlineFrame, files:version.files,
+    title, key:'atoms:' + version.id, frame:sandbox, files:version.files,
   }).replaceAll('<', '\\u003c')
   const shell = [
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
@@ -47,7 +32,7 @@ export function exportPage(title: string, version: Version) {
     '<title>应用</title></head><body>',
     version.contentAI ? '<aside>离线版无法实时生成，请手动编辑。</aside>' : '',
     '<iframe title="应用" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>',
-    '<footer><span role="status" aria-live="polite" aria-atomic="true">本地保存待确认</span><output></output></footer>',
+    '<footer><span role="status" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><output></output></footer>',
     '<script>',
     'const bundle=' + bundle + ';document.title=bundle.title;',
     'const frame=document.querySelector("iframe"), out=document.querySelector("output");',
@@ -89,7 +74,7 @@ export function exportPage(title: string, version: Version) {
         }
       }
     };`,
-    'frame.contentWindow.postMessage({type:"mount",files:bundle.files,values,contentAI:false},"*",[port2])},{once:true});',
+    'frame.contentWindow.postMessage({type:"mount",files:bundle.files,values,offline:true,contentAI:false},"*",[port2])},{once:true});',
     'frame.srcdoc=bundle.frame;',
     '</script></body></html>',
   ].join('\n')

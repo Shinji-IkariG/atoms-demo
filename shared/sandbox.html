@@ -231,6 +231,8 @@ async function initialize(e) {
     let activation
     addEventListener('input', event => {
       if (!event.isTrusted) return
+      // A standalone field can stay dirty across saves. Retire its last offline receipt on each edit.
+      if (e.data.offline === true) send({ type:'offline-edit' })
       submission = activation = null
       const target = eventTarget(event)
       const owner = target.form instanceof HTMLFormElement ? target.form : target
