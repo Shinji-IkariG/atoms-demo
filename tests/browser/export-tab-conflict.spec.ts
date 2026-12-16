@@ -1,11 +1,17 @@
+import { waitForAppSurface } from './app-surface.ts'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
 const app = (page:Page) => page.frameLocator('iframe')
 async function save(page:Page, value:string) {
-  await app(page).getByLabel('剧名').fill(value)
-  await app(page).getByText('保存').click()
+  const field = app(page).getByLabel('剧名')
+  const submit = app(page).getByRole('button', { name:'保存', exact:true })
+  await page.bringToFront()
+  await field.fill(value)
+  await waitForAppSurface(submit)
+  await submit.click()
+  await expect(field).toHaveValue('')
 }
 
 for (const mode of ['加锁顺序写入','无锁顺序写入','加锁并发写入','损坏数据','读取失败']) {
