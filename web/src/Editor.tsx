@@ -12,7 +12,7 @@ import { Chat, stageLabel } from './Chat.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
-import { CheckPanel, reportLabel } from './CheckPanel.tsx'
+import { CheckNotice, CheckPanel, reportLabel } from './CheckPanel.tsx'
 import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
 
@@ -47,9 +47,10 @@ export function Editor({ initial, standalone }: Props) {
   const history = useRef<HTMLDialogElement>(null)
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
-  function switchToPreview() {
-    setTab('preview')
-    setMobilePreview(true)
+  function switchToPreview(target: 'preview' | 'checks' = 'preview', completed = false) {
+    setTab(target)
+    // A background completion should never close the keyboard on a pending message.
+    if (!completed || !document.activeElement?.closest('.reply')) setMobilePreview(true)
     setInspecting(false)
   }
   const state = useWorkspace(initial, switchToPreview)
@@ -76,10 +77,9 @@ export function Editor({ initial, standalone }: Props) {
     setExpanded(false)
     setHidden(false)
   }
-  function showReport() {
-    setTab('checks')
-    setMobilePreview(true)
-    setInspecting(false)
+  function showReport(item: VersionInfo) {
+    if (item.id === version?.id) switchToPreview('checks')
+    else void state.view(item, 'checks')
   }
   function inspect() {
     setTab('preview')
@@ -218,6 +218,8 @@ export function Editor({ initial, standalone }: Props) {
             {expanded ? <Minimize size={16}/> : <Expand size={16}/>}
           </button>
         </div>
+        {tab === 'preview' && version && !expanded && !inspecting && !queue.waiting &&
+          <CheckNotice key={version.id} version={version} checks={checks} open={() => showReport(version)}/>}
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
           <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
           {tab === 'code' && version && <Suspense fallback={<span className="status">正在加载代码编辑器…</span>}>

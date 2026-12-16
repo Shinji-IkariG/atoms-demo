@@ -1,4 +1,5 @@
-import { ArrowRight, Check, CircleAlert, CircleCheck, LoaderCircle, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, Check, CircleAlert, CircleCheck, ListChecks, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { Observation, Report, Scenario } from '../../shared/checks.ts'
 import type { Version } from '../../shared/contracts.ts'
 import type { useChecks } from './useChecks.ts'
@@ -37,6 +38,28 @@ function details(version: Version) {
     ...(report.previous ? [{ name:'沿用上一版步骤 · 桌面', item:report.previous, scenario:version.previousScenario }] : []),
   ]
 }
+export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | 'checks'> & { open: () => void }) {
+  const [hidden, setHidden] = useState<string>()
+  const failed = details(version).find(row => !good(row.item))
+  const report = version.verification
+  const key = checks.error || report?.runId || version.id
+  if (hidden === key) return null
+  const issue = !checks.pending && (checks.error || failed)
+  const Icon = checks.pending ? LoaderCircle : issue ? CircleAlert : report && version.scenario ? CircleCheck : ListChecks
+  const name = version.scenario?.name
+  const result = checks.pending ? '正在检查桌面和手机' : checks.error ? '检查未保存' : failed ?
+    (failed.name.startsWith('沿用') ? '上版操作' : failed.name.split(' ')[0]) + ' · ' + problem(failed.item)
+    : !report ? '尚未检查' : name ? '交互检查通过' : '页面可见，请手动试用'
+  return <div className={'check-notice' + (issue ? ' issue' : '')}>
+    <button type="button" onClick={open} aria-label={'打开 v' + version.number + ' 检查记录'} title={result + (name ? ' · ' + name : '')}>
+      <Icon size={15} className={checks.pending ? 'spin' : ''}/>
+      <span role="status"><b>v{version.number} · {result}</b>{!issue && name && <span>试试「{name}」</span>}</span>
+      <small>详情<ArrowRight size={13}/></small>
+    </button>
+    <button type="button" title="收起检查提示" onClick={() => setHidden(key)}><X size={14}/></button>
+  </div>
+}
+
 function repairText(version: Version) {
   const examples = new Set<Scenario>()
   const problems = details(version).filter(row => !good(row.item)).map(row => {

@@ -52,7 +52,7 @@ export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'sele
 type Props = {
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
-  inspect: () => void, open: boolean, checking:boolean, onCheck: () => void,
+  inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
 export function Chat({ workspace, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
@@ -135,9 +135,9 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
               <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
             </button>}
-            {version && current && <button className="check-link" onClick={onCheck}>
+            {version && current && <button className="check-link" onClick={() => onCheck(version)}>
               <ListChecks size={14}/>{checking ? '正在试用新版本' : reportLabel(version.verification)}
-              <span>查看检查记录</span>
+              <span>查看 v{version.number} 检查记录</span>
             </button>}
             {job.kind !== 'edit' && <details className="steps">
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>

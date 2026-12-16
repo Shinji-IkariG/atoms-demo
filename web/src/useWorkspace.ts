@@ -5,7 +5,7 @@ import type { Report } from '../../shared/checks.ts'
 import { useAppData } from './useAppData.ts'
 import { api, explain, recall, remember } from './client.ts'
 
-export function useWorkspace(initial: Workspace, preview: () => void) {
+export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 'checks', completed?: boolean) => void) {
   const [workspace, setWorkspace] = useState(initial)
   const { project, active, jobs } = workspace
   const id = project.id
@@ -84,7 +84,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
         if (job.status === 'complete' && job.kind === 'build') {
           setPast(null)
           setEdits(null)
-          toPreview.current()
+          toPreview.current('preview', true)
         }
       } catch { finalizing = false; fallback() }
     }
@@ -138,19 +138,19 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
       setReconnecting(false)
     })
   }
-  async function view(item: VersionInfo) {
+  async function view(item: VersionInfo, target: 'preview' | 'checks' = 'preview') {
     if (changed) { setError('请先保存或还原代码，再切换预览。'); return false }
     if (saving) { setError('正在保存数据，请稍后切换版本。'); return false }
     if (unsaved) { setError('数据未保存，请先处理保存失败的内容。'); return false }
     return action(async () => {
       const before = dataQueue.epoch.current
-      const old = active?.id === item.id ? null : await api.version(id, item.id)
-      const fresh = old ? null : await api.workspace(id)
+      const fresh = active?.id === item.id ? await api.workspace(id) : null
+      const old = fresh?.active?.id === item.id ? null : await api.version(id, item.id)
       if (before !== dataQueue.epoch.current) { setError('刚刚收到新的应用数据，请保存后再切换。'); return }
       if (fresh) { receive(fresh); reload(n => n+1) }
       setPast(old)
       setEdits(null)
-      toPreview.current()
+      toPreview.current(target)
     })
   }
   async function restore() {

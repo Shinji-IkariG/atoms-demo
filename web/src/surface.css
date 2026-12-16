@@ -176,3 +176,20 @@
   .stage-tabs button { padding-inline:5px; font-size:12px; }
   .studio > .past-note { padding:7px 8px; gap:5px; }
 }
+
+.check-notice { display:flex; gap:5px; margin:-1px 16px 7px; align-items:center; flex:none; min-width:0; color:#287359; }
+.check-notice.issue { color:#95520f; }
+.check-notice button { min-height:28px; font-size:12px; min-width:0; }
+.check-notice button:first-child { flex:1; justify-content:flex-start; gap:8px; text-align:left; }
+.check-notice button:last-child { width:28px; color:var(--sub); border-radius:6px; }
+.check-notice button:last-child:hover { background:#e7e7ef; }
+.check-notice [role=status] { flex:1; display:flex; align-items:center; gap:13px; min-width:0; }
+.check-notice b,.check-notice span span { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.check-notice b { flex-shrink:0; max-width:100%; }
+.check-notice span span { color:var(--sub); }
+.check-notice small { display:flex; align-items:center; gap:4px; color:var(--purple); font-size:12px; }
+@media (max-width:960px) {
+  .check-notice { margin:-3px 10px 5px; }
+  .check-notice [role=status] { display:grid; gap:2px; }
+}
+@media (max-height:540px) { .check-notice { display:none; } }

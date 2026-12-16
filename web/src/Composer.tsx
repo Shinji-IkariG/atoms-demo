@@ -23,6 +23,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
   const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
   const [mode, setMode] = useState<Mode>(() => recall('mode', 'build'))
   const [pending, setPending] = useState<Mode | 'draft'>()
+  const [created, setCreated] = useState(false)
   const [error, setError] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -77,6 +78,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
     if (value.length > MAX_PROMPT) return setError('加上风格后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
     if (kind !== 'draft' && !connected) return setError('生成服务未连接。可先存为草稿，再从项目中构建。')
     submitting.current = true
+    setCreated(false)
     setPending(kind)
     setError('')
     try {
@@ -87,6 +89,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
       setDraft(next)
       remember('new', next)
       const p = await api.create({ id, prompt: value })
+      setCreated(true)
       if (kind !== 'draft') {
         try { await api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision }) }
         catch (error) {
@@ -135,6 +138,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
         </div>
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
+      {pending && <p role="status" className="small">{created ? pending === 'draft' ? '草稿已保存' : '项目已保存，正在启动 Codex…' : '正在保存项目…'}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {ready && !connected && !error && <p className="connection-warning">生成服务{service}。可以先存为草稿，稍后再构建。</p>}
       <div className="guides" role="group" aria-label="补充需求">
