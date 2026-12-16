@@ -118,3 +118,56 @@ test("all still verifies archive contents after workspace success", t => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /blocked potential credential/);
 });
+
+test("all archives root orca.yaml and publishes a valid checksum", t => {
+  const { cwd, git, commit, archive } = fixture(t);
+  mkdirSync(resolve(cwd, "scripts"));
+  writeFileSync(resolve(cwd, "scripts/workspace.ts"), 'console.log("runner started")');
+  writeFileSync(resolve(cwd, "orca.yaml"), "version: 1\n");
+  git("add", "scripts/workspace.ts", "orca.yaml");
+  const head = commit();
+  const result = archive(head, "all");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /runner started/);
+  const out = resolve(cwd, ".local/release");
+  const name = `atoms-demo-${head}.tar.gz`;
+  assert.equal(execFileSync("tar", ["-xOzf", name, "orca.yaml"], { cwd: out, encoding: "utf8" }), "version: 1\n");
+  execFileSync("sha256sum", ["-c", name + ".sha256"], { cwd: out });
+  assert.ok(result.stdout.includes(readFileSync(resolve(out, name + ".sha256"), "utf8")));
+  for (const path of ["other.yaml", "scripts/orca.yaml"]) {
+    writeFileSync(resolve(cwd, path), "{}");
+    git("add", path);
+    const rejected = archive(commit());
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /outside release allowlist/);
+    git("rm", "-q", path);
+  }
+});
+
+for (const change of ["HEAD", "worktree"]) {
+  test(`all rejects a changed ${change} before and after workspace checks`, t => {
+    const { cwd, git, commit, archive } = fixture(t);
+    mkdirSync(resolve(cwd, "scripts"));
+    const action = change === "HEAD"
+      ? 'execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "move"]);'
+      : 'writeFileSync("run.sh", "changed");';
+    writeFileSync(resolve(cwd, "scripts/workspace.ts"), `
+      import { execFileSync } from "node:child_process";
+      import { writeFileSync } from "node:fs";
+      console.log("runner started");
+      ${action}
+    `);
+    git("add", "scripts/workspace.ts");
+    const head = commit();
+    const error = change === "HEAD" ? /does not match/ : /dirty worktree/;
+    const during = archive(head, "all");
+    assert.match(during.stdout, /runner started/);
+    assert.equal(during.status, 1);
+    assert.match(during.stderr, error);
+    const before = archive(head, "all");
+    assert.doesNotMatch(before.stdout, /runner started/);
+    assert.equal(before.status, 1);
+    assert.match(before.stderr, error);
+    assert.equal(existsSync(resolve(cwd, ".local/release")), false);
+  });
+}
