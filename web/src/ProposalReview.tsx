@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Check, ListChecks, X } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { incompleteDesign } from '../../shared/review-notice.ts'
@@ -17,6 +17,9 @@ type Props = {
 
 export function ProposalReview({ job, plan, auto, disabled, error, reconnecting, message, send, stop, refresh }: Props) {
   const modal = useRef<HTMLDialogElement>(null)
+  const source = useRef<HTMLTextAreaElement>(null)
+  const emptyHint = useRef<HTMLParagraphElement>(null)
+  const emptyId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const feedback = useRef<HTMLTextAreaElement>(null)
   const [submitting, mark] = useState<'plan'|'build'>()
@@ -39,6 +42,12 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   useLayoutEffect(() => {
     if (modal.current?.open) heading.current?.focus({ preventScroll:true })
   }, [waiting])
+
+  useLayoutEffect(() => {
+    if (empty && source.current === document.activeElement) {
+      emptyHint.current?.scrollIntoView({ block:'nearest' })
+    }
+  }, [empty])
 
   const brief = job.blueprint
   const editing = draft.plan !== outline(job)
@@ -83,12 +92,14 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
           <div className="review-layout">
             <div className="review-outline">
               {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p></details>}
+              {empty && <p role="alert" id={emptyId} ref={emptyHint}>请先保留至少一项内容或填写方案正文。</p>}
               <details className="review-source">
                 <summary>
                   <span>{editing ? '修改后的方案' : brief ? '首版目标' : '目标与方案'}</span>
                   <span>查看或修改方案全文</span><span>收起全文</span>
                 </summary>
-                <textarea aria-label="方案正文" rows={9} value={draft.plan} disabled={frozen}
+                <textarea ref={source} aria-invalid={empty} aria-describedby={empty ? emptyId : undefined}
+                  aria-label="方案正文" rows={9} value={draft.plan} disabled={frozen}
                   onChange={e => update({ plan:e.target.value, scope:undefined })}/>
               </details>
               <div className="review-description">
@@ -126,9 +137,8 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
                 <p>{waitingDraft}</p>
                 <button disabled={frozen} onClick={() => update({ extra:[draft.extra.trimEnd(),waitingDraft].filter(Boolean).join('\n') })}>复制到反馈</button>
               </details>}
-              {empty ? <p role="alert">请先保留至少一项内容或填写方案正文。</p> :
-                full ? <p role="alert">方案与反馈超过 {MAX_PROMPT} 字，请精简后继续。</p> :
-                canRevise && revised.length > MAX_PROMPT && <p role="alert">重拟请求超过 {MAX_PROMPT} 字，请精简后再重拟。</p>}
+              {!empty && (full ? <p role="alert">方案与反馈超过 {MAX_PROMPT} 字，请精简后继续。</p> :
+                canRevise && revised.length > MAX_PROMPT && <p role="alert">重拟请求超过 {MAX_PROMPT} 字，请精简后再重拟。</p>)}
               {plan.error && <p role="alert">此标签页无法自动保存方案，请在离开前复制文字。</p>}
               {!empty && <details><summary>查看将要发送的内容 · {body.length} / {MAX_PROMPT}</summary><p>{body}</p></details>}
               {plan.pending.map(q => <p className="review-note" key={q}>{q}</p>)}
