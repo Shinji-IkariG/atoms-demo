@@ -125,6 +125,26 @@ const beforeHandoff = [
   ["6da02d2a39f4e3c83f1e9dc6c778862b9a1d93666834223f2e93a0ad80d17920","2ac2cf408c86720cbb3fd7a2c7966bf4174e73da4ecd10010f3f21e9006eda9f"]
 ] as const
 
+// Intact workspaces before the linked topic library and execution history.
+const beforeLinks = [
+  ["772433d045685f82218a37049906ea37802e621a62311b0ffdc72ec0d6fcedc4","f7deb4ea41105e2979ec97295c4522e36bf153a46f1f8f3424ba5025224c9f7d"],
+  ["b61d9892f907fbfbf2fe99729d116ab247d5a777454af534103fe1fc552a61f8","adcc976d60991f68da6ac8fba8f1b0eda9bbe45cbab1c41580019a390bbb85c9"],
+  ["61f6eccaa55844084af1e76bb30b9f4e04f7704bed0be66d4262a1728553f83a","94c3d3c804eea4c7c115ea0d1029588ce24037414a4dd11a2d71f4bacb4038d0"],
+  ["d9a6cd0b8dc5bef9d7233e1c6ba0caade915dcfbffacdb990940cafb8f655fb6","aeaa07e3a992c01f51133a726cc538d3ea12850be32bca1a2200731035f63aca"],
+  ["83c161f354a46ee2a3281b5b998e221459a479ea1113d086235d812f60a22f96","a50f5a2a56307f24e09128fb8df4366ba9227d124e3798b5cf5d13498fac0fcb"],
+  ["2d82f8ee5cc1e579a0aebf8cf4c2adab5a5b8d0bca9ee0816a15bd355544db64","9a96ae394aabba0f904bb1375e0555536cb16f33939ab09003572619c7ad30dc"],
+  ["34fb0b91e3f5d26f29fde4b12113438734acd294dbcaf2425e8b6716a2e9af5f","405ab28e387eebdd54d8bb7f8d4a29b19389fdc26c5e7190a2c689b5cdcf7654"],
+  ["991083a35a4289cf6b14104d520a11a9be7c88abaae7aa743e0cdab50261fae4","8020f6f059eb3569e0287618e00e732cc7c5d24636a249058ca90069a79398c5"],
+  ["93ad406684f36c92898f31554f43899d4b6962b93a2e3ca0e4489b58d5e074c6","c27b795df5264756e2a49f0b21496c7ef818d5ac207d015d52af02bf9d98fc2c"],
+  ["c232561cbb4cdc237e787e8836346981bcf7e5451fff12d7e7e6a87f417a701e","1af2c0844f2e67a64a79bc60dad9c87fd42b62473e6b4d9217a56f9cda92ea1e"],
+  ["ab767a4adf6d642f5211446882e59bbc7ef176fd3a183115c1575fd5f3367978","ce7d0ba2bdce396ddb67617fd8d38b56ded6164a2e864e1a2e4a3c17264f23da"],
+  ["ba44168145c93585ab53d75fccdc0e2871b0bcddc04c2a1037cd0116f9f01168","3f29d2d8e77c147b522492266cfad6197a560180bd08f35e14627867bd57e345"],
+  ["210cb613d8ae4d44c7b2e003f18e16a44593b8163540a8d697483112439e9b0e","9d220fee7338ad7d85c790ec2b1473d5de0ed47a9ca95f4b1cca45e24a954e6c"],
+  ["f892b62b1a3cc07084caf32c8eb576ac824e8b59573971d49ffedb62336c6051","59c5ea0e43901e9a9379fea16e1138977c9310994705282c650e0eed3d7f6912"],
+  ["a571ef1f59d583f5088c0492625a470d2c0d56187be2bd71cd96748bf6b227f3","a47b869a09d5abd9d788e33f32699f1a0844340ad881d1c7dfdaa30798fd82c7"],
+  ["0edb6d8a8486570d6c2ae004745f5017fd900b2893b746a37525d1d616fcdd8b","de02684b3e1ec31a36c378336eabef3c1a8ebb6b4069e0b1f67c4c4c25e54d6d"]
+] as const
+
 const digest = (value:string) => createHash('sha256').update(value).digest('hex')
 export function knownBody(choice:Selection,body:string,css:string) {
   const {ai,calendar,insights,accent}=choice.studio
@@ -133,6 +153,8 @@ export function knownBody(choice:Selection,body:string,css:string) {
   if (css.split(token).length!==2) return false
   const script=digest(body)
   const style=digest(css.replace(token,'\n:root {--accent:!}\n'))
+  const links=beforeLinks[index]
+  if (links && script===links[0] && style===links[1]) return true
   const handoff=beforeHandoff[index]
   if (handoff && script===handoff[0] && style===handoff[1]) return true
   const pair=beforeWeeks[index]
