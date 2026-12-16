@@ -7,7 +7,6 @@ import { Styles, themes } from './Styles.tsx'
 import { api, explain, healthName, projectURL, recall, reconcileComposer, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
 import { Library } from './Library.tsx'
-import { Editor } from './Editor.tsx'
 import { saveKey, stamp } from './ui.ts'
 
 const page = location.pathname.replace(/\/$/, '') || '/'
@@ -249,8 +248,12 @@ function Dashboard() {
 }
 
 function Detail({ id }: { id: string }) {
+  const editor = useResource(() => import('./Editor.tsx'))
   const state = useResource(() => api.workspace(id).then(reconcileComposer))
-  return state.data ? <Editor initial={state.data} standalone={page.endsWith('/preview')}/> : <Status {...state}/>
+  // Reload the entry on chunk failure so a new deployment can supply updated URLs.
+  if (editor.error) return <Status error="编辑器加载失败，请刷新页面重试。" retry={() => location.reload()}/>
+  const Editor = editor.data?.Editor
+  return state.data && Editor ? <Editor initial={state.data} standalone={page.endsWith('/preview')}/> : <Status {...state}/>
 }
 
 export function App() {
