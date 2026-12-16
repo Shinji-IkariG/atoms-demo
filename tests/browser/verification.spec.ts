@@ -78,6 +78,9 @@ test('第三步提醒只追加一次修复草稿，手动发送后分别展示�
   await suggest.click()
   await expect(reply).toHaveValue(/^保留原草稿[\s\S]+请修复 v1[\s\S]+第 3 步实际结果与预期不符/)
   const draft = await reply.inputValue()
+  expect(draft).toContain('预期结果是否在最后一次操作前已出现')
+  expect(draft).toContain('移除检查步骤中无关的末尾跳转或验证该操作带来的实际变化')
+  expect(draft).toContain('保留已保存的记录，不要放宽断言')
   await checks(page, 1)
   await suggest.click()
   await expect(reply).toHaveValue(draft)
@@ -194,6 +197,7 @@ for (const [prompt,why] of [
     await expect(row(page,'重开验证')).toContainText(why)
     await button(page,'整理修复建议').click()
     await expect(page.getByLabel('继续描述需求')).toHaveValue(new RegExp(why))
+    await expect(page.getByLabel('继续描述需求')).not.toHaveValue(/最后一次操作前/)
   })
 }
 
