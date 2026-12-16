@@ -25,6 +25,7 @@ const projects = 'id, title, prompt, favorite, revision, created_at::float8 AS "
 // Keep the stored blueprint readable by the strict protocol 5 parser.
 const blueprintField = `CASE WHEN architecture IS NULL THEN blueprint
   ELSE blueprint || jsonb_build_object('architecture',architecture) END AS blueprint`
+const promptDigest = (prompt: string) => createHash('sha256').update(prompt).digest('hex')
 const jobs = `id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, ${blueprintField}, events, created_at::float8 AS "createdAt"`
 const versions = 'id, number, notes, created_at::float8 AS "createdAt", verification, content_ai AS "contentAI"'
 function exposeVersion<T extends VersionInfo>(version: T) {
@@ -121,7 +122,11 @@ export async function openStore(schema = 'public') {
   async function workspace(owner: string, id: string): Promise<Workspace> {
     return txn(async db => {
       const p = await project(db, owner, id, false)
-      const history = await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 ORDER BY seq', [id])
+      const history = await db.query<Job>(`SELECT ${jobs},
+        (kind='build' AND status IN ('failed','stopped') AND
+          approval->>'digest'=$2 AND approval->'expectedAI'='true'::jsonb) IS TRUE AS "requiresRuntimeAI"
+        FROM jobs WHERE project_id=$1 ORDER BY seq`, [id, promptDigest(p.prompt)])
+      for (const job of history.rows) if (!job.requiresRuntimeAI) delete job.requiresRuntimeAI
       const list = await db.query<VersionInfo>('SELECT ' + versions + ' FROM versions WHERE project_id=$1 ORDER BY number DESC', [id])
       const active = p.activeId && (await db.query<Version>('SELECT ' + versionFields + ' FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0]
       const data = await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])
@@ -159,7 +164,7 @@ export async function openStore(schema = 'public') {
       if (input.baseId !== p.activeId || (input.revision !== undefined && input.revision !== p.revision)) throw conflict('当前版本已变更，请刷新后再次发送。')
       await ensureIdle(db, id)
       let expectedAI: boolean | undefined
-      const digest = createHash('sha256').update(p.prompt).digest('hex')
+      const digest = promptDigest(p.prompt)
       const origin = latest?.approval
       if (input.kind === 'build' && latest && origin?.digest === digest) {
         if (input.retryOf !== undefined) {
