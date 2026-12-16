@@ -32,7 +32,8 @@ export function exportPage(title: string, version: Version) {
     '<title>应用</title></head><body>',
     version.contentAI ? '<aside>离线版无法实时生成，请手动编辑。</aside>' : '',
     '<iframe title="应用" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>',
-    '<footer><span role="status" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><output></output></footer>',
+    '<footer><span role="status" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><output></output>',
+    '<div hidden>有数据未保存，刷新或关闭前请下载最近一次有效记录。 <button type="button">下载 JSON 备份</button></div></footer>',
     '<script>',
     'const bundle=' + bundle + ';document.title=bundle.title;',
     'const frame=document.querySelector("iframe"), out=document.querySelector("output");',
@@ -40,7 +41,17 @@ export function exportPage(title: string, version: Version) {
     'frame.addEventListener("load",()=>{ const {port1,port2}=new MessageChannel();',
     'const protectedStorage="已阻止应用在加载时改写原有数据。请核对内容，再手动保存。";',
     `const receipt=document.querySelector("footer span");
-    let writes=0, paint=0;
+    const recovery=document.querySelector("footer div");
+    let writes=0, paint=0, pending=null;
+    recovery.querySelector("button").onclick=()=>{
+      if(pending===null)return;
+      const link=document.createElement("a");
+      const url=URL.createObjectURL(new Blob([pending],{type:"application/json;charset=utf-8"}));
+      link.href=url;
+      link.download="offline-backup.json";
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+    };
     function showError(message){
       cancelAnimationFrame(paint);
       receipt.textContent="";
@@ -51,14 +62,20 @@ export function exportPage(title: string, version: Version) {
         fault=true;
         showError("应用运行时遇到错误");
       }else if(data.type==="save"){
+        const snapshot=JSON.stringify(data.values);
+        const protectedWrite=data.initializing && out.textContent===protectedStorage;
         try{
-          localStorage.setItem(bundle.key, JSON.stringify(data.values));
+          localStorage.setItem(bundle.key, snapshot);
         }catch{
-          if(!fault)showError("此浏览器无法保存本地数据");
+          pending=snapshot;
+          recovery.hidden=false;
+          if(!fault && !protectedWrite)showError("此浏览器无法保存本地数据");
           return;
         }
+        pending=null;
+        recovery.hidden=true;
         writes++;
-        if(fault || (data.initializing && out.textContent===protectedStorage))return;
+        if(fault || protectedWrite)return;
         out.textContent="";
         // Group rapid writes for the live region. Only completed writes count.
         cancelAnimationFrame(paint);
