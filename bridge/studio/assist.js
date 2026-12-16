@@ -83,7 +83,7 @@ function assist(s, {format, source, accept, revision, busy}) {
     cancel.hidden = false
     cancel.disabled = false
     instructionBox.readOnly = prepare.disabled = send.disabled = true
-    status.textContent = '等待工作区确认或生成结果，可继续编辑正文。'
+    status.textContent = '等待工作区确认或生成结果，可继续编辑正文。离开将放弃结果。'
     busy(true)
     try {
       const text = await window.appAI.generate({instruction, input})
@@ -115,7 +115,8 @@ function assist(s, {format, source, accept, revision, busy}) {
         instructionBox.readOnly = !candidate.hidden
         send.disabled = !available()
         if (ignored) status.textContent = '已放弃本次结果。'
-        busy(false)
+        // Keep format changes and saving locked until the candidate is resolved.
+        if (candidate.hidden) busy(false)
       }
     }
   }
@@ -128,6 +129,7 @@ function assist(s, {format, source, accept, revision, busy}) {
   }
 
   function reset(message) {
+    if (!candidate.hidden) busy(false)
     draft.value = ''
     snapshot = null
     original.textContent = ''
@@ -156,7 +158,10 @@ function assist(s, {format, source, accept, revision, busy}) {
   function adopt() {
     if (!live() || candidate.hidden || apply.disabled) return
     decide((changed() ? '生成后编辑内容已有变化。' : '') + '确定用候选稿替换当前正文？此操作不会保存。', text => {
-      accept(text)
+      if (accept(text) !== true) {
+        if (live()) status.textContent = '未替换正文，候选稿已保留，请重新核对。'
+        return
+      }
       if (live()) reset('已填入正文，请检查后手动保存。')
     })
   }
@@ -167,7 +172,7 @@ function assist(s, {format, source, accept, revision, busy}) {
 
   s.onLeave(() => {
     left = true
-    if (pending) busy(false)
+    if (pending || !candidate.hidden) busy(false)
   })
   reset('')
   validate()

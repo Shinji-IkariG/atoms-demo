@@ -6,6 +6,19 @@ function compose(s) {
       btn('返回内容库', () => s.go('library'))))
     return
   }
+  if (doc && !cfg.formats.some(f => f.id === doc.format)) {
+    s.main.append(el('section', { class: 'panel stack' },
+      el('div', { class: 'notice' }, '原格式已停用，稿件只读。选择新格式另存不会修改原稿。'),
+      field('稿件标题', el('input', { readonly: true, value: doc.title })),
+      field('创作要求', el('textarea', { readonly: true, rows: 4, value: doc.brief })),
+      field('正文', el('textarea', { readonly: true, rows: 13, value: doc.text })),
+      el('div', { class: 'row' },
+        btn('返回内容库', () => s.go('library', { docId: doc.id })),
+        cfg.formats.map(f => btn('另存为' + f.label, () => s.go('compose', {
+          format: f.id, title: doc.title, brief: doc.brief, text: doc.text
+        }))))))
+    return
+  }
   const specs = {
     article: [
       ['核心论点', '读完后希望读者理解什么'],
@@ -83,13 +96,14 @@ function compose(s) {
     }
   }
   const reference = el('input', { type: 'checkbox' })
+  const includeBody = el('input', { type: 'checkbox', checked: true })
   const profile = [['名称', brand.name], ['受众', brand.audience],
     ['已知资料', brand.facts], ['语言风格', brand.voice]]
     .filter(pair => pair[1]).map(pair => pair.join('：')).join('\n')
   function source() {
     return ['内容形式：' + format.label, data.title && '标题：' + data.title,
       brief(), reference.checked && cfg.entity + '资料\n' + profile,
-      data.text && '现有正文\n' + data.text].filter(Boolean).join('\n\n')
+      includeBody.checked && data.text && '现有正文\n' + data.text].filter(Boolean).join('\n\n')
   }
 
   const preview = el('div')
@@ -114,7 +128,7 @@ function compose(s) {
     s.markDirty(true)
     update(render)
   }
-  reference.addEventListener('change', () => {
+  for (const option of [reference, includeBody]) option.addEventListener('change', () => {
     revision++
     update()
   })
@@ -153,24 +167,24 @@ function compose(s) {
       ...specs[format.id].map(([label, hint, rows]) =>
         field(label, control(details(), label, hint, rows))))
     const current = format
-    let requested
     assistant.replaceChildren(s.assist({
       format, source, revision: () => revision,
       busy(yes) {
         busy = yes
-        if (yes) requested = revision
+        s.markDirty(yes || drafts.has(key))
         for (const button of formats.children) button.disabled = yes
       },
       accept(text) {
-        if (!s.live() || format !== current) return
-        if (requested !== undefined && requested !== revision) return s.notify("稿件已修改，请重新生成", "error")
+        if (!s.live() || format !== current) return false
         data.text = body.value = text
         changed(true)
+        return true
       }
     }))
   }
   function save(status) {
     if (!s.live()) return
+    if (busy) return s.notify('请等待生成结束，并采纳或放弃候选稿后再保存。', 'error')
     if (!data.title.trim()) {
       title.focus()
       return s.notify('请先填写稿件标题', 'error')
@@ -204,6 +218,7 @@ function compose(s) {
         suggested('topic', labels[0], cfg.topics), field(labels[1], need),
         suggested('channel', labels[2], cfg.channels), special,
         cfg.ai && field('本次生成引用' + cfg.entity + '资料', reference, '勾选后可在生成素材中核对，重开需重新选择。'),
+        cfg.ai && field('本次生成附带正文', includeBody, '素材超过 4000 字符时可取消勾选，保留正文。更改后请重新核对发送内容。'),
         el('details', {}, summary, material), assistant),
       el('section', { class: 'panel stack' },
         el('div', { class: 'row' }, el('strong', {}, '稿件编辑'), count),
