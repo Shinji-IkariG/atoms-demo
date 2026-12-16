@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 const frame = (page:Page) => page.frameLocator('iframe[title="应用预览"],iframe[title="应用"]')
 const button = (page:Page, name:string) => page.getByRole('button', { name, exact:true })
@@ -123,6 +123,8 @@ test('下载 HTML 重开也保留本地记录，手动保存后清除提示', as
     const app = frame(target)
     const saved = () => target.evaluate(() => JSON.parse(localStorage.getItem(localStorage.key(0)!) || '{}').answer)
     for (const value of ['上一次','新记录']) {
+      await expect(app.getByLabel('待保存')).toBeVisible()
+      await previewPainted(target)
       await app.getByLabel('待保存').fill(value)
       await app.getByRole('button',{name:'保存',exact:true}).click()
       await expect.poll(saved).toBe(value)

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { CreateProject, StartJob, Workspace } from '../../shared/contracts.ts'
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 const button = (p:Page, name:string) => p.getByRole('button', { name, exact:true })
 const frame = (p:Page) => p.frameLocator('iframe[title="应用预览"]')
@@ -117,6 +117,7 @@ test('同一版本点卡片及历史保留未提交输入，跨版本和刷新�
   await page.getByTitle('刷新预览').click()
   await expect(field(page)).toHaveValue('')
   await chat(page)
+  await previewPainted(page)
   await page.getByLabel('继续描述需求').fill('修改标题')
   await button(page,'发送').click()
   await expect(frame(page).locator('h1')).toHaveText('新版')
