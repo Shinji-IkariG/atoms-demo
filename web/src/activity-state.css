@@ -1,0 +1,8 @@
+.first-build .activity-return, .planning-now .activity-return {
+  margin: 12px 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--purple);
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.65;
+}

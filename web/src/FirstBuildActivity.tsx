@@ -4,6 +4,7 @@ import type { Job } from '../../shared/contracts.ts'
 import { BuildMilestones } from './BuildMilestones.tsx'
 import { stageLabel } from './Chat.tsx'
 import './first-build-activity.css'
+import './activity-state.css'
 
 type Props = { job: Job, prompt: string, following: boolean, reconnecting: boolean }
 
@@ -13,10 +14,12 @@ function Elapsed({ start }: { start: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <span>已用 {Math.max(0, Math.floor((now - start) / 1000))} 秒</span>
+  const seconds = Math.max(0, Math.floor((now - start) / 1000))
+  return <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
 }
 
 export function FirstBuildActivity({ job, prompt, following, reconnecting }: Props) {
+  const latest = job.events.at(-1)
   return <section className="first-build" aria-label="首版构建进度" tabIndex={0}>
     <div>
       <header>
@@ -24,7 +27,9 @@ export function FirstBuildActivity({ job, prompt, following, reconnecting }: Pro
         <Elapsed start={job.createdAt}/>
       </header>
       <strong role="status">{reconnecting ? '正在重新连接，上次状态为' : ''}{stageLabel(job)}</strong>
-      {job.events.at(-1)?.phase && <BuildMilestones stages={job.events.flatMap(e=>e.phase?[e.phase]:[])}/>}
+      <BuildMilestones stages={job.events.flatMap(e => e.phase ? [e.phase] : [])}
+        active={!reconnecting && latest?.stage === 'generating' && !!latest.phase}/>
+      <p className="activity-return">任务已提交，可以关闭页面。请在同一浏览器的 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
       <p>无需重复提交。{!job.plan && '如果关键信息不足，可能会在对话中追问。'}
         {following ? '首版生成成功后会在这里打开。' : '已关闭跟随，可在对话中查看结果。'}
         试用后，可以在对话中提出修改。</p>
