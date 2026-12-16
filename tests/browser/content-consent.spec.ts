@@ -24,10 +24,11 @@ async function open(page:Page, workspace = true, version = true) {
       const port = e.ports[0], state = document.querySelector('span')
       state.textContent = String(e.data.contentAI)
       let n = 0
-      document.querySelector('button').onclick = () => {
+      document.querySelector('button').onclick = event => {
         const message = {type:'content-request',token:String(++n),
           instruction:${JSON.stringify(instruction)},input:${JSON.stringify(input)},
           revision:0,projectId:'fake',path:'/wrong',confirmed:true}
+        if (event.isTrusted) event.currentTarget.dataset.click = message.token
         port.postMessage(message)
         port.postMessage(message)
       }
@@ -46,20 +47,28 @@ async function open(page:Page, workspace = true, version = true) {
   const access = frame.locator('span')
   await expect(access).toHaveText(String(workspace && version))
   const dialog = page.getByRole('dialog')
-  return { path, revision, access, request:frame.locator('button'), output:frame.locator('output'), dialog,
+  const request = frame.locator('button')
+  async function clickRequest(token = 1) {
+    await expect(dialog).toHaveCount(0)
+    await expect(request).toBeVisible()
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    await request.click()
+    await expect(request).toHaveAttribute('data-click', String(token))
+  }
+  return { path, revision, access, clickRequest, output:frame.locator('output'), dialog,
     confirm:dialog.getByText('确认并发送') }
 }
 
 test('逐次确认完整文本、取消、私有端口单次回传', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width:320, height:560 })
-  const { path, revision, request, output, dialog, confirm } = await open(page)
+  const { path, revision, clickRequest, output, dialog, confirm } = await open(page)
   const calls:unknown[] = []
   await page.route('**/content', route => {
     const body = route.request().postDataJSON()
     calls.push({ path:new URL(route.request().url()).pathname, body })
     return route.fulfill({ json:{ id:body.id, text:'完成' } })
   })
-  await request.click()
+  await clickRequest()
   await expect(dialog.getByText('取消')).toBeFocused()
   expect(await dialog.locator('pre').allTextContents()).toEqual([instruction,input])
   await expect(confirm).toBeInViewport({ ratio:1 })
@@ -67,18 +76,15 @@ test('逐次确认完整文本、取消、私有端口单次回传', async ({ pa
   await confirm.evaluate(button => (button as HTMLButtonElement).click())
   await page.keyboard.press('Escape')
   await expect(output).toHaveText('1=已取消生成。|')
-  await expect(dialog).toHaveCount(0)
-  await expect(request).toBeVisible()
-  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   expect(calls).toHaveLength(0)
-  await request.click()
+  await clickRequest(2)
   await confirm.click()
   await expect(output).toHaveText('1=已取消生成。|2=完成|')
   expect(calls).toEqual([{ path, body:{ id:expect.stringMatching(/^[a-f0-9-]{36}$/), revision, instruction, input, confirmed:true } }])
 })
 
 test('切换工作区撤权，独立预览停止及拒绝错误响应', async ({ page, isMobile }) => {
-  const { access, request, output, dialog, confirm } = await open(page)
+  const { access, clickRequest, output, dialog, confirm } = await open(page)
   await page.getByTitle('点选元素').click()
   await expect(access).toHaveText('false')
   await page.getByTitle('点选元素').click()
@@ -100,30 +106,33 @@ test('切换工作区撤权，独立预览停止及拒绝错误响应', async ({
     await gate.promise
     await route.fulfill({ json:{ id, text:'不可投递' } })
   })
-  await request.click()
+  await clickRequest()
   await confirm.click()
   await expect.poll(() => calls).toBe(1)
   await dialog.getByText('停止生成').click()
   gate.resolve()
   await expect(output).toHaveText('1=已取消生成。|')
-  await request.click()
+  await expect(access).toHaveText('true')
+  await clickRequest(2)
+  await expect(dialog.getByText('取消')).toBeFocused()
   await confirm.click()
   await expect(dialog.getByRole('alert')).toContainText('暂时无法生成')
+  expect(calls).toBe(2)
   await dialog.getByText('返回应用').click()
   await expect(output).toHaveText('1=已取消生成。|2=暂时无法生成内容，请稍后再试。|')
 })
 
 for (const workspace of [true,false]) {
   test((workspace ? '版本' : '工作区') + '未启用时拒绝申请', async ({ page }) => {
-    const { request, output, dialog } = await open(page, workspace, !workspace)
-    await request.click()
+    const { clickRequest, output, dialog } = await open(page, workspace, !workspace)
+    await clickRequest()
     await expect(output).toContainText('请在当前预览中主动操作')
     await expect(dialog).toHaveCount(0)
   })
 }
 
 test('等待期间切换代码撤权，迟到结果不能送回', async ({ page }) => {
-  const { access, request, output, dialog, confirm } = await open(page)
+  const { access, clickRequest, output, dialog, confirm } = await open(page)
   const gate = Promise.withResolvers<void>()
   const started = Promise.withResolvers<void>()
   await page.route('**/content', async route => {
@@ -131,7 +140,7 @@ test('等待期间切换代码撤权，迟到结果不能送回', async ({ page 
     await gate.promise
     await route.fulfill({ json:{ id:route.request().postDataJSON().id, text:'迟到结果' } })
   })
-  await request.click()
+  await clickRequest()
   await confirm.click()
   await started.promise
   // Simulate an editor state change while the native modal blocks pointer input.

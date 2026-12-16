@@ -19,7 +19,12 @@ async function checkWidth(app: FrameLocator) {
 
 test('同一师傅接到新单，切换返修单和新单时分别保留草稿', async ({ page, isMobile }) => {
   const app = await openStation(page, isMobile)
-  await button(app, '去派单').click()
+  const dispatch = button(app, '去派单')
+  await dispatch.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(dispatch).toBeInViewport({ ratio: 1 })
+  await previewPainted(page)
+  await dispatch.click()
+  await expect(app.locator('.record .code')).toHaveText('WX-0004')
   await app.getByRole('textbox', { name: '维修师傅' }).fill('林师傅')
   await button(app, '确认指派').click()
   await button(app, '林师傅 在手 2 · 返修 1').click()

@@ -75,6 +75,9 @@ test('关闭 AI、恢复旧版再追改保留手写记录，编辑器和独立�
   }
   async function request(target:Page, count:number, cancel = false) {
     const frame = app(target)
+    // A previous confirmation can resolve before Chrome routes clicks back to the app.
+    await expect(target.getByRole('dialog')).toHaveCount(0)
+    await previewPainted(target)
     await frame.locator('#ask').click()
     const dialog = target.getByRole('dialog')
     await expect(dialog.locator('pre')).toHaveText(['提炼摘要', note])
@@ -121,6 +124,7 @@ test('关闭 AI、恢复旧版再追改保留手写记录，编辑器和独立�
     await previewPainted(page)
     await click('确认恢复')
     await expect(restore).toBeHidden()
+    await expect(page.locator('.past-note')).toHaveCount(0)
     await check(page, '观察笔记', true)
     await request(page, 1, true)
     await request(page, 1)
