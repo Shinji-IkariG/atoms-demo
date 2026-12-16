@@ -1,3 +1,4 @@
+import { waitForAppSurface } from './app-surface.ts'
 import { test, expect, compose } from './session.ts'
 
 test('回看前可取消或放弃预览输入，对比与已保存输入无需确认', async ({ page, isMobile }) => {
@@ -44,9 +45,12 @@ test('回看前可取消或放弃预览输入，对比与已保存输入无需�
   await expect(heading).toHaveText('新版')
   await expect(input).toHaveValue('')
   expect(writes).toBe(0)
+  const save = frame.getByRole('button', { name:'保存', exact:true })
+  await waitForAppSurface(save)
   await input.fill('已提交')
   const saved = page.waitForResponse(res => res.request().method() === 'PUT' && res.url().endsWith('/data'))
-  await frame.getByRole('button', { name:'保存', exact:true }).click()
+  if (isMobile) await save.tap()
+  else await save.click()
   expect((await saved).ok()).toBe(true)
   await expect(page.locator('.cloud-state')).toHaveText('数据已保存')
   await expect(page.locator('.studio .canvas iframe')).toHaveAttribute('data-edited', 'submitted')
