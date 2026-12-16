@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { ContentConsent } from './ContentConsent.tsx'
+import { useContent } from './useContent.ts'
+import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, Cloud, LoaderCircle, MousePointer2, RotateCcw } from 'lucide-react'
 import type { AppState, Version } from '../../shared/contracts.ts'
 import { MAX_DATA } from '../../shared/limits.ts'
@@ -6,6 +8,7 @@ import type { useAppData } from './useAppData.ts'
 
 export type Selection = { selector: string, tag: string }
 type Props = {
+  projectId:string, revision:number, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
   onSelect: (selection: Selection) => void, onEscape: () => void, onReload: () => void,
   dataQueue: ReturnType<typeof useAppData>,
@@ -19,6 +22,10 @@ export function Preview(props: Props) {
   latest.current = props
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const content = useContent(channel, {
+    projectId:props.projectId, revision:props.revision, versionId:version.id,
+    enabled:props.contentEnabled && version.contentAI === true && !historical && !inspect && !error,
+  })
   const [storageError, setStorageError] = useState('')
   const alive = useRef(true)
   const [timedOut, setTimedOut] = useState(false)
@@ -26,6 +33,7 @@ export function Preview(props: Props) {
   function receive(e: MessageEvent) {
     const msg = e.data
     if (!alive.current || !msg || typeof msg !== 'object') return
+    if (msg.type === 'content-request' && e.target === channel.current) content.receive.current(msg)
     if (msg.type === 'ready') setReady(true)
     if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
@@ -44,6 +52,7 @@ export function Preview(props: Props) {
   }
   function mount(element: HTMLIFrameElement) {
     if (channel.current || !element.contentWindow) {
+      channel.current?.close()
       setError('预览发生了页面跳转。请刷新预览后再试。')
       return
     }
@@ -51,10 +60,10 @@ export function Preview(props: Props) {
     channel.current = port1
     port1.onmessage = receive
     element.contentWindow.postMessage({
-      type: 'mount', files: version.files, values: initial.current.values, inspect,
+      type: 'mount', contentAI:content.available, files: version.files, values: initial.current.values, inspect,
     }, '*', [port2])
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const timer = setTimeout(() => setTimedOut(true), 8000)
     alive.current = true
     return () => {
@@ -66,6 +75,7 @@ export function Preview(props: Props) {
   }, [])
   useEffect(() => { channel.current?.postMessage({ type:'inspect', active: inspect }) }, [inspect, ready])
   return <div className="frame-root">
+    {content.dialog && <ContentConsent {...content.dialog}/>}
     <iframe title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
       onLoad={e => mount(e.currentTarget)} src="/sandbox"/>
     {!ready && !error && <div className="frame-loading">

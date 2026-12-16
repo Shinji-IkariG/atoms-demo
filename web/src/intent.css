@@ -13,3 +13,8 @@
 @container (max-width:380px) {
   .stage-tabs.has-intent button { padding-inline:3px; }
 }
+.intent-view dl { margin:8px 0; padding:4px 14px; background:#f7f6fc; border-radius:10px; }
+.intent-view dl div { padding:8px 0; }
+.intent-view dl div + div { border-top:1px solid var(--line); }
+.intent-view dt { color:var(--purple); font-size:13px; font-weight:600; }
+.intent-view dd { margin:3px 0 0; }

@@ -74,6 +74,7 @@ export function PlanCard({ state, disabled, conflict, start, bringDraft }: {
     </div>}
     <textarea aria-label="编辑计划" value={draft.plan} readOnly={disabled}
       onChange={e => update({ plan:e.target.value })}/>
+    {state.proposal?.blueprint?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
     {questions.map(({ question, choices }, i) => {
       function answer(value:string) {
         const next = [...draft.answers]

@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import express from 'express'
 import type { ErrorRequestHandler, Response } from 'express'
 import { z } from 'zod'
+import { contentRequest } from '../shared/content.ts'
+import { contentService } from './content.ts'
 import { reportInput } from '../shared/checks.ts'
 import {
   createProject, editFiles, forkProject, initialTitle, restoreVersion, saveState, startJob, updateProject,
@@ -26,6 +28,10 @@ function body<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 export function projectApi(store: Store, runner = createRunner(store, provider('disabled'))) {
   const router = express.Router()
+  const content = contentService(store, runner.generator)
+  async function workspace(owner: string, id: string) {
+    return { ...await store.workspace(owner, id), contentEnabled:content.enabled }
+  }
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     if (runner.generator.mode === 'local' && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.get('Host') || '')) {
@@ -102,7 +108,7 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     }
     throw conflict()
   })
-  router.get('/projects/:id/workspace', async (req, res) => res.json(await store.workspace(res.locals.owner, req.params.id)))
+  router.get('/projects/:id/workspace', async (req, res) => res.json(await workspace(res.locals.owner, req.params.id)))
   router.post('/projects/:id/jobs', async (req, res) => {
     const job = await runner.start(res.locals.owner, req.params.id, body(startJob, req.body))
     res.status(job.status === 'running' ? 202 : 200).json(job)
@@ -153,6 +159,12 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   })
   router.get('/projects/:id/versions/:versionId', async (req, res) =>
     res.json(await store.version(res.locals.owner, req.params.id, req.params.versionId)))
+  router.post('/projects/:id/versions/:versionId/content', async (req, res) => {
+    if (req.get('Origin') !== req.protocol + '://' + req.get('Host')) {
+      return fail(res, 403, 'BAD_ORIGIN', '请从当前工作区重新打开页面。')
+    }
+    await content.run(res, req.params.id, req.params.versionId, body(contentRequest, req.body))
+  })
   router.put('/projects/:id/versions/:versionId/verification', async (req, res) =>
     res.json(await store.verify(res.locals.owner, req.params.id, req.params.versionId, body(reportInput, req.body))))
   router.post('/projects/:id/versions/:versionId/fork', async (req, res) => {
@@ -162,13 +174,13 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   router.post('/projects/:id/versions/:versionId/restore', async (req, res) => {
     const { baseId } = body(restoreVersion, req.body)
     await store.restore(res.locals.owner, req.params.id, req.params.versionId, baseId)
-    res.json(await store.workspace(res.locals.owner, req.params.id))
+    res.json(await workspace(res.locals.owner, req.params.id))
   })
   router.post('/projects/:id/edits', async (req, res) => {
     const input = body(editFiles, req.body)
     validateFiles(input.files)
     await store.edit(res.locals.owner, req.params.id, input)
-    res.json(await store.workspace(res.locals.owner, req.params.id))
+    res.json(await workspace(res.locals.owner, req.params.id))
   })
   router.put('/projects/:id/data', async (req, res) =>
     res.json(await store.save(res.locals.owner, req.params.id, body(saveState, req.body))))
@@ -181,5 +193,5 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     fail(res, 503, 'UNAVAILABLE', '项目服务暂时不可用，请稍后重试。')
   }
   router.use(handleError)
-  return router
+  return Object.assign(router, { closeContent:content.close })
 }

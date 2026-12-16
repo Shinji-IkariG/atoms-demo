@@ -3,7 +3,9 @@ import { createConnection } from 'node:net'
 import { chmod, lstat, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { agentBrief } from '../shared/contracts.ts'
-import { BRIDGE_PROTOCOL, JOB_TIMEOUT } from '../shared/limits.ts'
+import { contentBrief } from '../shared/content.ts'
+import { contentPrompt, contentSchema, parseContent } from './content.ts'
+import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT, JOB_TIMEOUT } from '../shared/limits.ts'
 import { promptFor, schemaFor } from './prompt.ts'
 import { normalizeDecision } from './decision.ts'
 import { runCodex } from './sdk.ts'
@@ -30,6 +32,7 @@ try {
 }
 const active = new Set<AbortController>()
 const capacity = 2
+let contentActive = false
 let shuttingDown = false
 let recent: { reason:'login' | 'limit', until:number } | null = null
 const server = createServer(async (req, res) => {
@@ -42,15 +45,45 @@ const server = createServer(async (req, res) => {
     res.setHeader('X-Atoms-Availability', availability)
     return res.end(credential)
   }
-  if (req.method !== 'POST' || req.url !== '/generate' || req.headers['x-atoms-provider'] !== credential) return res.writeHead(404).end()
+  const content = req.url === '/content' && credential === 'local'
+  if (req.method !== 'POST' || (!content && req.url !== '/generate') || req.headers['x-atoms-provider'] !== credential) return res.writeHead(404).end()
   if (req.headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) return res.writeHead(426).end()
-  if (active.size >= capacity) return res.writeHead(429).end()
+  if (active.size >= capacity || (content && contentActive)) return res.writeHead(429).end()
   const ctrl = new AbortController()
   active.add(ctrl)
+  if (content) contentActive = true
   res.once('close', () => ctrl.abort())
-  const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(JOB_TIMEOUT - 3000)])
+  const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(content ? CONTENT_TIMEOUT : JOB_TIMEOUT - 3000)])
   const send = (value: unknown) => { if (!res.destroyed) res.write(JSON.stringify(value) + '\n') }
   try {
+    if (content) {
+      // A stalled upload must also release its slot on timeout or shutdown.
+      const stopReading = () => req.destroy()
+      signal.addEventListener('abort', stopReading, { once: true })
+      const chunks: Buffer[] = []
+      let size = 0
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length
+        if (size > 32_768) return res.writeHead(413).end()
+        chunks.push(chunk)
+      }
+      signal.removeEventListener('abort', stopReading)
+      let body: unknown
+      try {
+        body = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)))
+      } catch { return res.writeHead(400).end() }
+      const parsed = contentBrief.safeParse(body)
+      if (!parsed.success) return res.writeHead(400).end()
+      signal.throwIfAborted()
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
+      res.flushHeaders()
+      const raw = await runCodex(contentPrompt(parsed.data), contentSchema, signal, () => send({ type: 'started' }), 'local')
+      signal.throwIfAborted()
+      const result = parseContent(raw)
+      recent = null
+      send({ type: 'result', result })
+      return
+    }
     req.setEncoding('utf8')
     let body = ''
     for await (const chunk of req) {
@@ -76,6 +109,7 @@ const server = createServer(async (req, res) => {
     send({ type: 'error', reason })
   } finally {
     active.delete(ctrl)
+    if (content) contentActive = false
     res.end()
   }
 })

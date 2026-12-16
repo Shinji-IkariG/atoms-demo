@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { agentBuild, agentClarification, agentPlan, type AgentBrief } from '../shared/contracts.ts'
-import { blueprint } from '../shared/intent.ts'
+import { architecture, blueprint as sharedBlueprint } from '../shared/intent.ts'
 
 // SDK responses require a blueprint even though shared contracts allow legacy omissions.
+export const blueprint = sharedBlueprint.extend({ architecture })
 const notes = agentPlan.shape.notes.max(180)
 const plan = agentPlan.extend({ blueprint, notes })
 const pause = plan.extend({

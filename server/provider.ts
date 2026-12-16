@@ -5,11 +5,14 @@ import { agentPlan, buildResponse } from '../shared/contracts.ts'
 import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 import type { AgentBrief, AgentResult, Availability, Provider } from '../shared/contracts.ts'
 import { ApiError } from './problem.ts'
+import type { ContentBrief } from '../shared/content.ts'
+import { contentProvider } from './content-provider.ts'
 
 export type Generator = {
   mode: Provider
   ready: () => Promise<boolean>
   availability?: () => Promise<Availability>
+  generateContent?(input: ContentBrief, signal: AbortSignal): Promise<string>
   generate: (input: AgentBrief, signal: AbortSignal, started: () => Promise<void>) => Promise<AgentResult>
 }
 function unavailable(message: string): never { throw new ApiError(503, 'UNAVAILABLE', message) }
@@ -21,10 +24,10 @@ const errors: Record<string, string> = {
 }
 
 export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE_SOCKET || '.local/bridge/agent.sock')): Generator {
-  function send(signal: AbortSignal, input?: AgentBrief) {
+  function send(signal: AbortSignal, input?: AgentBrief | ContentBrief, path = '/generate') {
     return new Promise<IncomingMessage>((done, fail) => {
       const req = request({
-        socketPath, signal, method: input ? 'POST' : 'GET', path: input ? '/generate' : '/ready',
+        socketPath, signal, method: input ? 'POST' : 'GET', path: input ? path : '/ready',
         headers: { 'content-type': 'application/json', 'x-atoms-provider': mode, 'x-atoms-protocol':BRIDGE_PROTOCOL },
       }, done)
       req.on('error', fail)
@@ -48,6 +51,7 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
   }
   return {
     mode, availability,
+    ...(mode === 'local' ? { generateContent: contentProvider((signal, input) => send(signal, input, '/content')) } : {}),
     ready:async () => await availability() === 'ready',
     async generate(input, signal, started) {
       if (mode === 'disabled') unavailable('当前工作区没有开启 AI 生成。')

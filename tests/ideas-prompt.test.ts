@@ -58,3 +58,22 @@ test('legacy builds and optional suggestions preserve files and reopen checks', 
     assert.deepEqual(agentBuild.parse({ ...build, suggestions }), { ...build, suggestions: null })
   }
 })
+
+test('architecture distinguishes local work, runtime writing and external actions', () => {
+  for (const kind of ['plan', 'build'] as const) {
+    const prompt = promptFor({ ...brief, kind })
+    assert.match(prompt, /Only after deciding questions, choose modules/)
+    assert.match(prompt, /one-time display copy.*sorting.*ai=null/)
+    assert.match(prompt, /fresh writing from new input.*ai=\{purpose,input,output\}/)
+    assert.match(prompt, /automatic publishing.*copyable draft/)
+  }
+})
+
+test('runtime writing requires user control and checks stay offline', () => {
+  const prompt = promptFor({ ...brief, kind: 'build' })
+  assert.match(prompt, /trusted user click or submit.*await window\.appAI\.generate\(\{instruction,input\}\)/)
+  assert.match(prompt, /visible user input.*confirmation each time/)
+  assert.match(prompt, /refusal or error.*last accepted draft.*plain text.*explicit acceptance/)
+  assert.match(prompt, /Never fake AI/)
+  assert.match(prompt, /Automatic checks have no AI.*failure.*manual workflow.*null for scenario/)
+})
