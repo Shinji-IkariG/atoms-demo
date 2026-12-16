@@ -27,3 +27,4 @@
 @media(min-width:701px) {
   .st-calendar .split {grid-template-columns:minmax(274px,2fr) minmax(0,3fr)}
 }
+.st-calendar :is(h2,.card.highlighted) {scroll-margin-top:16px}
