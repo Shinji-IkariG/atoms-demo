@@ -59,7 +59,9 @@ test('current protocol accepts explicit clarification only before confirmation',
   result = proposal
   await assert.rejects(generate())
   result = build
-  assert.deepEqual(await generate('按日期'), build)
+  await assert.rejects(generate('按日期'), /完全相同/)
+  result = { ...build, files:{ ...files, html:'<main>按日期排列的清单</main>' } }
+  assert.deepEqual(await generate('按日期'), result)
 })
 
 test('plans and paused builds preserve the active version and data through replay and confirmation', async t => {
