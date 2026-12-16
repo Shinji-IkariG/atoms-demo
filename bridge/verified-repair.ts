@@ -197,8 +197,6 @@ export function verifiedRepair(original: SourceFiles, raw: string, architecture:
       const after = parseFragment(repaired.html)
       // Protect both trials where the controls still exist in the candidate.
       // Do not require the repair to reintroduce targets already absent before it.
-      const oldControls = oldCode && boundControls(before, oldCode.clicks)
-      const newControls = newCode && boundControls(after, newCode.clicks)
       const clicks = new Set<string>()
       const selectors = new Set<string>()
       for (const trial of [scenario, previousScenario]) {
@@ -212,6 +210,11 @@ export function verifiedRepair(original: SourceFiles, raw: string, architecture:
           selectors.add(trial.reopen.target)
         }
       }
+      // An HTML edit can redirect an unchanged listener to a different control.
+      const oldBindings = clicks.size ? (oldCode ?? evidence(original.js)).clicks : undefined
+      const newBindings = clicks.size ? newCode?.clicks ?? oldBindings : undefined
+      const oldControls = oldBindings && boundControls(before, oldBindings)
+      const newControls = newBindings && boundControls(after, newBindings)
       for (const selector of selectors) {
         let originalControl: Element | undefined
         let repairedControl: Element | undefined
