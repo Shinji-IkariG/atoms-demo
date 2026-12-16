@@ -32,7 +32,17 @@ test('如何使用只展示本版说明，切换历史与独立预览时按权�
   await page.keyboard.press('Escape')
   await expect(input).toHaveValue('草稿')
   await page.getByLabel('版本历史', { exact:true }).click()
-  await page.locator('.history-entry').filter({ hasText:'版本 1' }).click()
+  const previous = page.locator('.history-entry').filter({ hasText:'版本 1' })
+  const [notice] = await Promise.all([
+    page.waitForEvent('dialog').then(async prompt => {
+      const details = [prompt.type(), prompt.message()]
+      await prompt.accept()
+      return details
+    }),
+    isMobile ? previous.tap() : previous.click(),
+  ])
+  expect(notice[0]).toBe('confirm')
+  expect(notice[1]).toContain('放弃输入并切换版本')
   await trigger.click()
   await expect(guide).toContainText('历史版本只读')
   await expect(guide).not.toContainText('填写笔记')
