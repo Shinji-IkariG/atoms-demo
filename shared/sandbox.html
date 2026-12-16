@@ -146,8 +146,13 @@ async function initialize(e) {
           if (step === firstGoal) observedUnmet = !goals.every(satisfied)
           el.click()
         } else if (action.action === 'fill' || action.action === 'select') {
-          if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) el.value = value
-          else if (el.isContentEditable) el.textContent = value
+          if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) {
+            // Script assignment bypasses the UTF-16 limit enforced during user edits.
+            const textField = el.localName === 'textarea' || (el.localName === 'input' &&
+              ['text','search','tel','url','email','password'].includes(el.type))
+            if (textField && el.maxLength >= 0 && value.length > el.maxLength) break
+            el.value = value
+          } else if (el.isContentEditable) el.textContent = value
           else break
           // The runner's own write cannot prove a result. Sample before app handlers run.
           if (step === firstGoal) observedUnmet = !goals.every(satisfied)
