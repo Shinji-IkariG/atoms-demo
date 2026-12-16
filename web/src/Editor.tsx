@@ -410,7 +410,7 @@ export function Editor({ initial, standalone }: Props) {
             <IntentView key={version.id} projectId={id} version={version} brief={brief} manual={manual} suggest={!manual && canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><ExportCurrentData key={id} id={id} label="导出 JSON"/></div>
-            <p>同一项目的各个版本共用数据。这里显示应用主动保存的内容。</p>
+            <p>同一项目的各个版本共用数据。这里显示当前页面的数据快照，可能落后于其他窗口。导出 JSON 和恢复前备份都会读取服务端最新已保存的数据，不会覆盖正在编辑的内容。</p>
             {Object.keys(workspace.data.values).length ? <pre>{JSON.stringify(workspace.data.values,null,2)}</pre> :
               <div className="data-empty"><Database size={24}/>还没有已保存的数据</div>}
           </div>}

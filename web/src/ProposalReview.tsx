@@ -78,7 +78,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         <button aria-label="收起方案" onClick={close}><X size={18}/></button>
       </header>
       <section className="review-scroll" key={waiting ? 'progress' : 'review'}>
-        {waiting ? <PlanningNow job={job}/> : <>
+        {waiting ? <PlanningNow job={job} reconnecting={reconnecting}/> : <>
           {brief && job.notes.startsWith(incompleteDesign) && <p className="review-warning" role="status">{incompleteDesign}</p>}
           <div className="review-layout">
             <div className="review-outline">
