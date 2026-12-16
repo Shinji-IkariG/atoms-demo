@@ -1,5 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { AgentBrief } from '../../shared/contracts.ts'
 import type { Selection } from './selection.ts'
+import { scopeClauses } from '../resolved-scope.ts'
 
 // These tests can reject a candidate. They never grant a capability or select a product.
 // Ignore alternatives in question text, implementation limits and stale context. The
@@ -14,15 +16,14 @@ const formats = {
 }
 const markers = {
   ...formats,
-  calendar:/日历|排期|改期|定时待办/,
-  insights:/提及(?:情况|观察|记录|样本)|证据手记|手工记录回答/,
+  calendar:/日历|排期|改期|定时待办|周视图|本周(?:安排|日程)/,
+  insights:/提及(?:率|情况|观察|记录|样本)|证据手记|手工记录回答/,
   topicsDesk:/选题库|问题库|选题管理|保存选题|管理选题/,
   ai:/应用内\s*ai\s*用途|ai\s*(?:草拟|起草|创作|生成|辅助写|撰写)|调用(?:模型|ai)|用\s*ai\s*(?:写|起草)/,
 }
 type Area = keyof typeof markers
 const keys=Object.keys(markers) as Area[]
 const excluded=/(?:不要|去(?:掉|除)|暂不|不再|取消掉|不含|撤回|删除|删掉|移除|无需|不用|排除|不保留|不需要|不做|禁止|不调用|不启用|关闭|禁用|停用)/
-const narrowing=/^(?:(?:整个应用|最终|首版|请|我|只想|先|这次|就)\s*)*(?:只(?:保留|做|留|要|需要?)|仅(?:保留|做|需)|缩减为|改成|改为)/
 
 function status(choice:Selection,key:Area) {
   if(key==='topicsDesk')return choice.topicsDesk
@@ -58,25 +59,69 @@ function deletesRecord(value: string) {
     /草稿|稿件|单条|单篇|选中|已保存|批量|[某一这](?:个|条|篇)|支持|允许|可以|可删除/.test(value)
 }
 
+// Match actions on transactions, not industry nouns. Writing a script about
+// refunds is supported; recording refunds and calculating commission is not.
+const topic = /(?:写|创作|起草|编辑)(?:一[篇组份])?(?:关于|讲解|介绍|如何|科普).{0,30}?(?:文章|脚本|文案|图文)|(?:写|创作|起草|编辑).{0,12}?(?:对比|比较|趋势)(?:分析|类)?(?:文章|脚本|文案|图文)/g
+const transactions = /(?:登记|录入|记下|核算|结算|计算|汇总|统计|关联).{0,10}(?:订单金额|退款金额|销售额|净收入|提成|佣金|利润|应收款)|(?:订单|销售|退款|收入|利润).{0,8}(?:结算|对账|分成|算提成)|(?:扣减|回补|扣除|扣|更新)库存|(?:报名|满员|候补).{0,8}(?:递补|进入候补)/
+const comparison = /对比|比较|环比|同比|趋势|分组|维度/
+const filtering = /筛选|过滤|检索|搜索/
+const dates = /日期|时间|起止|区间|时段|本周|上周|本月/
+const otherLists = /内容库|稿件|草稿|文章|脚本|更新时间|排期|日历|选题库/
+const otherDimensions = /渠道|产品线|分组|标签|作者|负责人|地区|门店|字数|篇幅|按平台|(?:跨|各|不同)(?:客户|品牌|平台)/
+const otherPeriods = /(?:自选|任[选意]|自定义|过去|最近|指定).{0,5}周|月度|季度|年度|上月|本月|按月|自然月|逐周|每周|同比|趋势|滚动/
+
+function outsideStudio(clause:string, observations:boolean) {
+  const value=clause.replace(topic,'')
+  if (transactions.test(value)) return true
+  if (/统计|汇总/.test(value) && (otherDimensions.test(value) || otherPeriods.test(value))) return true
+  if (filtering.test(value)) {
+    // The library can search text, format and status. Date ranges and source
+    // search apply to manually recorded observations only, not every list.
+    if ((dates.test(value) || /按来源/.test(value)) && (otherLists.test(value) || !observations)) return true
+    if (otherDimensions.test(value)) return true
+    const dimension=/(?:按|根据|依据)(.{1,16}?)(?:筛选|过滤|检索|搜索)/.exec(value)?.[1]
+    if (dimension && !dates.test(dimension) && !/关键词|关键字|标题|正文|格式|体裁|状态|审核|来源|问题/.test(dimension)) return true
+  }
+  if (comparison.test(value)) {
+    if (!observations || !/本周|上周|自然周|这周/.test(value) ||
+        otherDimensions.test(value) || otherPeriods.test(value) ||
+        /稿件|销售|阅读|播放|转化|互动|订单|收入|(?:按|各|不同)来源/.test(value)) return true
+  }
+  return false
+}
+
 // These operations cannot be expressed by any StudioConfig field. Skip the
 // selection/repair turns rather than treating a record action as a module veto.
 export function needsCodeEdit(brief: AgentBrief) {
-  // A marked acceptance failure concerns behavior, not a new configuration.
   if (brief.current && !brief.plan && /^请按第 \d+ 版中我标记未达到的验收项修正应用。/m.test(brief.instruction)) return true
-  return approvedWork(brief).split(/[,。;!\n]/).some(value => {
+  const clauses:string[]=[]
+  for (const {value,resets} of scopeClauses(approvedWork(brief))) {
+    if (!brief.current && resets) clauses.length=0
+    clauses.push(value)
+  }
+  const observations = clauses.some(value=>markers.insights.test(value) && !excluded.test(value))
+  return clauses.some(value => {
     if (brief.current && /排序|倒序|升序|降序/.test(value) &&
         !/排序(?:方式)?(?:保持)?不变|(?:保持|保留)原(?:有)?(?:的)?排序/.test(value)) return true
-    return deletesRecord(value) && (/稿件|草稿/.test(value) ||
-      Object.values(formats).some(pattern => pattern.test(value)))
+    if (deletesRecord(value) && (/稿件|草稿/.test(value) ||
+      Object.values(formats).some(pattern => pattern.test(value)))) return true
+    return !excluded.test(value) && outsideStudio(value,observations)
   })
+}
+
+function* coverageClauses(text:string) {
+  for (const {value,resets} of scopeClauses(text)) {
+    for (const [i,part] of value.split(/(?=但保留|仍要|同时增加|改用|新增|删除掉)/).entries()) {
+      yield {value:part.trim(), resets:resets && i===0}
+    }
+  }
 }
 
 export function coverageGaps(brief:AgentBrief, choice:Selection, previous?:Selection|null) {
   const expected=new Map<Area,boolean>()
   if (previous) for(const key of keys)expected.set(key,status(previous,key))
   const text=approvedWork(brief)
-  for (const clause of text.split(/[,\n。;!]|(?=但保留|仍要|同时增加|改用|去掉|不要|不需要|新增|删除掉)/)) {
-    const value=clause.trim().replace(/^请优先采纳我的反馈:\s*/,'')
+  for (const {value,resets} of coverageClauses(text)) {
     if (!value)continue
     if(/^处理方式\s*·\s*仅用本地逻辑/.test(value)) { expected.set('ai',false);continue }
     const found = keys.filter(k=>markers[k].test(value))
@@ -84,8 +129,7 @@ export function coverageGaps(brief:AgentBrief, choice:Selection, previous?:Selec
     if(!found.length)continue
     // Replacing the scope of a proposal must never implicitly clear existing
     // modules. An edit needs an explicit removal for each retired capability.
-    if(!previous && narrowing.test(value) && !/配色|字体|颜色|样式|按钮|文案改为|只要把|只需把/.test(value) &&
-        !/(?:只需|只要)(?:在|手工|本地|手动|人工|到期|离线)/.test(value)) {
+    if(!previous && resets) {
       for (const k of keys) if (k!=='ai') expected.delete(k)
     }
     const neg=excluded.exec(value)
@@ -107,6 +151,6 @@ export function coverageGaps(brief:AgentBrief, choice:Selection, previous?:Selec
   for(const [key,want] of expected){
     if(status(choice,key)!==want)conflicts.push((want?'missing:':'excluded:')+key)
   }
-  if(previous && JSON.stringify(previous)===JSON.stringify(choice))conflicts.push('no-change')
+  if(previous && isDeepStrictEqual(previous,choice))conflicts.push('no-change')
   return conflicts
 }
