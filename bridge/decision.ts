@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { agentBuild, agentClarification, agentPlan, type AgentBrief } from '../shared/contracts.ts'
 import { blueprint } from '../shared/intent.ts'
 
-// Require a valid blueprint before the shared legacy fallbacks can discard it.
+// SDK responses require a blueprint even though shared contracts allow legacy omissions.
 const notes = agentPlan.shape.notes.max(180)
 const plan = agentPlan.extend({ blueprint, notes })
 const pause = plan.extend({

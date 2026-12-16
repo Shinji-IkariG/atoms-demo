@@ -35,9 +35,32 @@ test('strict object roots and bounded editable questions', () => {
     const intent = JSON.parse(JSON.stringify(schema.properties.blueprint))
     assert.equal(intent.additionalProperties, false)
     assert.deepEqual(intent.required, Object.keys(intent.properties))
+    assert.equal(schema.required[0], 'blueprint')
+    assert.equal(intent.required[0], 'questions')
     assert.equal(intent.properties.questions.maxItems, 2)
     assert.equal(intent.properties.questions.items.additionalProperties, false)
   }
+})
+
+test('decide whether to clarify before proposing features in either mode', () => {
+  for (const kind of ['build', 'plan'] as const) {
+    const prompt = promptFor({ ...input, kind })
+    assert.match(prompt, /Decide blueprint.questions first.*before assuming a solution/)
+    assert.match(prompt, /at least two clearly different workflows/)
+    assert.match(prompt, /critical rule unresolved/)
+    assert.match(prompt, /agreement on a local substitute/)
+    assert.match(prompt, /explicitly delegates the decision.*questions \[\]/)
+    assert.match(prompt, /write no code/)
+  }
+  const confirmed = promptFor({ ...input, plan: '按确认的规则实现' })
+  assert.doesNotMatch(confirmed, /ask only when|When questions are necessary/)
+  assert.match(confirmed, /trusted user gesture/)
+})
+
+test('questions-first SDK output normalizes to the same clarification', () => {
+  const { blueprint: { questions, ...details }, ...fields } = pause
+  const output = { blueprint: { questions, ...details }, ...fields }
+  assert.deepEqual(normalizeDecision(input, JSON.stringify(output)), { ...proposal, clarify: true })
 })
 
 test('plan, pause and direct build produce separate wire shapes', () => {
