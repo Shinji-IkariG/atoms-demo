@@ -40,22 +40,40 @@ function program(js: string) {
   })
 }
 
-function bindings(html: string) {
+function bindings(html: string, js: string) {
+  // Keep structure when the program may depend on ancestry or sibling order.
+  const structural = /parentNode|parentElement|children|childNodes|ElementChild|Sibling|closest|matches|querySelector(?:All)?\s*\(\s*['"`][^'"\x60]*[>+~ ]/.test(js)
+  const wrapperSelector = /\b(div|section|span)\b|className|classList|getElementsByClassName|['"`]\.[\w-]/.test(js)
   const result: unknown[] = []
-  const stack: DefaultTreeAdapterMap['node'][] = [parseFragment(html)]
+  const stack: (DefaultTreeAdapterMap['node'] | null)[] = [parseFragment(html)]
   while (stack.length) {
-    const node = stack.pop()!
+    const node = stack.pop()
+    if (!node) {
+      result.push(null)
+      continue
+    }
     if ('tagName' in node) {
       // Keep class selectors, form constraints, data attributes and control order.
       const attrs = node.attrs.filter(a => a.name !== 'style').sort((a,b) => a.name.localeCompare(b.name))
+      if (!structural && !wrapperSelector && /^(div|span|section)$/.test(node.tagName) &&
+          attrs.every(a => a.name === 'class')) {
+        stack.push(...node.childNodes)
+        continue
+      }
       result.push([node.tagName, attrs])
       if ('content' in node) stack.push(node.content)
     }
     if ('childNodes' in node) {
-      result.push(node.childNodes.filter(child => 'tagName' in child).length)
+      // End markers preserve grouping after flattening presentation wrappers.
+      stack.push(null)
       stack.push(...node.childNodes)
-    } else if ('value' in node && node.parentNode && 'tagName' in node.parentNode &&
-      ['option','textarea','script'].includes(node.parentNode.tagName)) result.push(node.value)
+    } else if ('value' in node && node.parentNode && 'tagName' in node.parentNode) {
+      const parent = node.parentNode
+      if (['option','textarea','script'].includes(parent.tagName) ||
+          (parent.tagName === 'output' && parent.attrs.some(a => a.name === 'id' && a.value && js.includes(a.value)))) {
+        result.push(node.value)
+      }
+    }
   }
   return JSON.stringify(result)
 }
@@ -64,5 +82,5 @@ function bindings(html: string) {
 export function unsupportedRepair(before: SourceFiles, after: SourceFiles, resolved: Issue[]) {
   if (!resolved.some(needsBehaviorChange)) return false
   if (before.js !== after.js && program(before.js) !== program(after.js)) return false
-  return before.html === after.html || bindings(before.html) === bindings(after.html)
+  return before.html === after.html || bindings(before.html, before.js) === bindings(after.html, before.js)
 }
