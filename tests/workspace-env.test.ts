@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openSync, closeSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { spawnSync } from 'node:child_process'
@@ -15,7 +14,8 @@ test('相同目录名按绝对路径分配独立资源', () => {
 })
 
 test('隔离初始化、端口和清理保护', async t => {
-  const base = mkdtempSync(resolve(tmpdir(), 'ws-'))
+  // Keep the socket path independent of nested TMPDIRs and inside this worktree.
+  const base = mkdtempSync(resolve('.ws-'))
   t.after(() => rmSync(base, { recursive: true, force: true }))
   const root = base + '/demo'
   const bin = base + '/bin'
@@ -37,16 +37,46 @@ if [ -f absent ]; then
 fi
 p=$(cat project)
 case "$1 $2" in
-"container ls") echo "$p-db-1" ;;
-"container inspect")
-case "$4" in
-*Labels*) printf '{"atoms.workspace":"%s","com.docker.compose.project":"%s"}' "$(cat owner)" "$p" ;;
-*) cat state ;;
-esac ;;
+"container ls")
+  echo "$p-db-1"
+  case "$5" in
+    volume=*|network=*) [ ! -f "\${5%%=*}" ] || echo private-foreign-name ;;
+  esac ;;
+"network ls") echo "\${p}_private" ;;
+"volume ls") echo "\${p}_db_data" ;;
+"container inspect"|"network inspect"|"volume inspect")
+  case "$4" in
+    *Labels*)
+      case "$1" in
+        container) role=service; value=db ;;
+        network) role=network; value=private ;;
+        volume) role=volume; value=db_data ;;
+      esac
+      [ ! -f wrong-role ] || value=unknown
+      printf '{"atoms.workspace":"%s","com.docker.compose.project":"%s","com.docker.compose.%s":"%s"}' "$(cat owner)" "$p" "$role" "$value" ;;
+    *PortBindings*)
+      [ ! -f wrong-port ] || PG_LOCAL_PORT=55432
+      printf '{"5432/tcp":[{"HostIp":"127.0.0.1","HostPort":"%s"}]}' "$PG_LOCAL_PORT" ;;
+    *) cat state ;;
+  esac ;;
+"port "*) cat published ;;
 esac
 `, { mode: 0o700 })
+  writeFileSync(bin + '/pnpm', `#!/bin/sh
+set -eu
+[ "$1" = check ]
+[ "$PGHOST:$PGPORT" = "$(cat published)" ]
+[ "$PG_LOCAL_PORT" = "$PGPORT" ]
+[ "$PG_PASSWORD_FILE" = "$PWD/.local/pg-password" ]
+[ "$GENERATION_MODE" = disabled ]
+if env | grep -Eq '^(PGPASSWORD|PGOPTIONS|DATABASE_URL|CODEX_HOME|OPENAI_API_KEY|ATOMS_REAL|E2E_DEV)='; then exit 2; fi
+if flock -n ../meta true; then exit 3; fi
+echo checked > ran
+`, { mode: 0o700 })
   const run = (...args: string[]) => spawnSync(process.execPath, [resolve('scripts/workspace.ts'), ...args], {
-    cwd: root, env: { PATH: bin + ':/usr/bin:/bin', ORCA_ROOT_PATH: base, ORCA_WORKTREE_PATH: root },
+    cwd: root, env: { PATH: bin + ':/usr/bin:/bin', ORCA_ROOT_PATH: base, ORCA_WORKTREE_PATH: root,
+      PGPORT: '55432', PGHOST: 'other', PGPASSWORD: 'fake', PGOPTIONS: 'fake', DATABASE_URL: 'fake',
+      GENERATION_MODE: 'local', CODEX_HOME: 'fake', OPENAI_API_KEY: 'fake', ATOMS_REAL: '1', E2E_DEV: '1' },
     encoding: 'utf8',
   })
   writeFileSync(root + '/mode', '.git')
@@ -74,6 +104,7 @@ esac
   assert.deepEqual(override.services.db.labels, override.volumes.db_data.labels)
   assert.deepEqual(override.services.db.labels, override.networks.private.labels)
   assert.ok(readFileSync(root + '/calls', 'utf8').includes('-p ' + ports.project))
+  assert.match(run('run', 'check').stderr, /启动本树数据库/)
   rmSync(root + '/absent')
   writeFileSync(root + '/project', ports.project)
   writeFileSync(root + '/owner', 'foreign')
@@ -81,9 +112,38 @@ esac
   copyFileSync(root + '/.local/workspace.id', root + '/owner')
   writeFileSync(root + '/state', 'running')
   assert.match(run('clean', '--apply').stderr, /仍在使用/)
+  writeFileSync(root + '/published', '127.0.0.1:55432')
+  assert.match(run('run', 'check').stderr, /端口不匹配/)
+  writeFileSync(root + '/published', '127.0.0.1:' + ports.pg)
+  writeFileSync(root + '/wrong-role', '')
+  assert.match(run('run', 'check').stderr, /角色不匹配/)
+  rmSync(root + '/wrong-role')
+  assert.equal(existsSync(root + '/ran'), false)
+  assert.equal(run('run', 'check').status, 0)
+  assert.ok(existsSync(root + '/ran'))
   writeFileSync(root + '/state', 'exited')
+  writeFileSync(root + '/calls', '')
+  for (const kind of ['volume', 'network']) {
+    writeFileSync(root + '/' + kind, '')
+    for (const args of [['db-up'], ['clean', '--apply']]) {
+      const result = run(...args)
+      assert.match(result.stderr, /其他容器/)
+      assert.doesNotMatch(result.stdout + result.stderr, /private-foreign-name/)
+    }
+    rmSync(root + '/' + kind)
+  }
+  writeFileSync(root + '/wrong-port', '')
+  assert.match(run('db-up').stderr, /端口配置不匹配/)
+  assert.match(run('clean', '--apply').stderr, /端口配置不匹配/)
+  rmSync(root + '/wrong-port')
   assert.equal(run('clean').status, 0)
   assert.doesNotMatch(readFileSync(root + '/calls', 'utf8'), /\brm\b/)
+  assert.doesNotMatch(readFileSync(root + '/calls', 'utf8'), /^compose /m)
+  assert.equal(run('clean', '--apply').status, 0)
+  assert.deepEqual(readFileSync(root + '/calls', 'utf8').split('\n').filter(line => line.includes(' rm ')), [
+    'container rm ' + ports.project + '-db-1', 'network rm ' + ports.project + '_private',
+    'volume rm ' + ports.project + '_db_data',
+  ])
   writeFileSync(runtime, 'existing')
   assert.equal(run('setup').status, 1)
   assert.equal(readFileSync(runtime, 'utf8'), 'existing')

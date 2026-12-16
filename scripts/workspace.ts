@@ -32,6 +32,8 @@ function write(path: string, data: string) {
   writeFileSync(path, data, { flag: 'wx', mode: 0o600 })
 }
 
+const baseEnv = { PATH: process.env.PATH, HOME: process.env.HOME }
+
 function initialize(root: string, setup: boolean) {
   const { project, web, e2e, pg } = allocation(root)
   const marker = '.local/workspace.id'
@@ -49,8 +51,8 @@ function initialize(root: string, setup: boolean) {
   const owner = readFileSync(marker, 'utf8')
   check(owner.startsWith(project + '-') && /^[a-f0-9-]{36}$/.test(owner.slice(project.length + 1)), '工作树标记不匹配')
   const vars = {
-    COMPOSE_PROJECT_NAME: project, HOST: '127.0.0.1', PORT: web, E2E_PORT: e2e,
-    PGHOST: '127.0.0.1', PGPORT: pg, PG_LOCAL_PORT: pg, PGUSER: 'atoms', PGDATABASE: 'atoms',
+    COMPOSE_PROJECT_NAME: project, HOST: '127.0.0.1', PORT: String(web), E2E_PORT: String(e2e),
+    PGHOST: '127.0.0.1', PGPORT: String(pg), PG_LOCAL_PORT: String(pg), PGUSER: 'atoms', PGDATABASE: 'atoms',
     PG_PASSWORD_FILE: root + '/.local/pg-password', BRIDGE_SOCKET: socket, GENERATION_MODE: 'disabled',
     TMPDIR: root + '/.local/tmp', TMP: root + '/.local/tmp', TEMP: root + '/.local/tmp',
   }
@@ -58,7 +60,7 @@ function initialize(root: string, setup: boolean) {
     .map(([key, value]) => "export " + key + "='" + String(value).replaceAll("'", "'\\''") + "'\n").join('')
   if (fresh) {
     directory('.local/tmp', true)
-    execFileSync(process.execPath, ['scripts/prepare.ts'], { stdio: 'ignore' })
+    execFileSync(process.execPath, ['scripts/prepare.ts'], { env: baseEnv, stdio: 'ignore' })
     write(runtime, env)
   }
   directory('.local/tmp', false)
@@ -66,7 +68,7 @@ function initialize(root: string, setup: boolean) {
   const password = stat('.local/pg-password')
   check(password?.isFile() && password.nlink === 1 && !(password.mode & 0o077), '密码文件不安全')
   check(stat(runtime)?.isFile() && readFileSync(runtime, 'utf8') === env, '运行配置不匹配')
-  return { project, web, e2e, pg, owner, socket, runtime }
+  return { project, web, e2e, pg, owner, socket, vars }
 }
 
 async function action(root: string, args: string[], requireDb = false) {
@@ -81,15 +83,15 @@ async function action(root: string, args: string[], requireDb = false) {
     console.log(ports)
     return
   }
-  const { project, web, e2e, pg, owner, socket } = initialize(root, false)
-  const env = { PATH: process.env.PATH, HOME: process.env.HOME, PG_LOCAL_PORT: String(pg), PORT: String(web) }
+  const { project, web, e2e, pg, owner, socket, vars } = initialize(root, false)
+  const env = { ...baseEnv, PG_LOCAL_PORT: vars.PG_LOCAL_PORT, PORT: vars.PORT }
   function docker(...args: string[]) {
     return execFileSync('docker', args, { encoding: 'utf8', env, stdio: ['pipe', 'pipe', 'ignore'] }).trim()
   }
   const volume = project + '_db_data'
   const network = project + '_private'
   const container = project + '-db-1'
-  function inspect(kind: string, name: string) {
+  function inspect(kind: string, name: string, role: string) {
     const names = docker(kind, 'ls', ...(kind === 'container' ? ['-a'] : []),
       '--filter', 'name=' + name, '--format', kind === 'container' ? '{{.Names}}' : '{{.Name}}')
     if (!names.split('\n').includes(name)) return
@@ -97,37 +99,50 @@ async function action(root: string, args: string[], requireDb = false) {
     const labels = JSON.parse(docker(kind, 'inspect', '--format', format, name))
     check(labels?.['atoms.workspace'] === owner && labels['com.docker.compose.project'] === project,
       '资源归属不符 ' + name)
+    const key = kind === 'container' ? 'service' : kind
+    check(labels['com.docker.compose.' + key] === role, '资源角色不匹配 ' + name)
     return name
   }
-  const db = inspect('container', container)
+  const db = inspect('container', container, 'db')
   const members = docker('container', 'ls', '-a', '--filter', 'label=com.docker.compose.project=' + project, '--format', '{{.Names}}')
   check(members === (db || ''), 'Compose 项目包含未知容器')
-  const net = inspect('network', network)
-  const data = inspect('volume', volume)
+  const net = inspect('network', network, 'private')
+  const data = inspect('volume', volume, 'db_data')
+  if (db) {
+    check(net && data, '数据库资源不完整')
+    const bindings = JSON.parse(docker('container', 'inspect', '--format', '{{json .HostConfig.PortBindings}}', db))
+    const published = bindings?.['5432/tcp']
+    check(published?.length === 1 && published[0]?.HostIp === '127.0.0.1' && published[0].HostPort === vars.PGPORT
+      && Object.keys(bindings).length === 1, '数据库端口配置不匹配')
+  }
+  for (const resource of [net && 'network=' + net, data && 'volume=' + data]) {
+    if (!resource) continue
+    const users = docker('container', 'ls', '-a', '--filter', resource, '--format', '{{.Names}}')
+    check(users === (db || ''), '其他容器仍在使用')
+  }
   const state = db && docker('container', 'inspect', '--format', '{{.State.Status}}', db)
+  check(!db || state, '无法确认数据库状态')
   const active = state && state !== 'exited' && state !== 'created'
   console.log({ ...ports, db: state || 'absent', network: !!net, volume: !!data })
   if (requireDb) check(state === 'running' && net && data, '请先启动本树数据库')
   if (command === 'status' && active) {
     await Promise.all([web, e2e].map(free))
     check(docker('port', container, '5432/tcp') === '127.0.0.1:' + pg, '数据库端口不匹配')
+    if (requireDb) {
+      check(!stat(socket), '服务仍在使用')
+      return vars
+    }
     return
   }
   check(!active && !stat(socket), '服务仍在使用')
   await Promise.all([web, e2e, pg].map(free))
   if (command === 'db-up') {
-    check(!db || (net && data), '数据库资源不完整')
     const labels = { 'atoms.workspace': owner }
     const override = { services: { db: { labels } }, volumes: { db_data: { labels } }, networks: { private: { labels } } }
     execFileSync('docker', ['compose', '--env-file', '/dev/null', '-p', project, '-f', 'compose.yaml',
       '-f', 'compose.local.yaml', '-f', '-', 'up', '-d', '--no-recreate', '--wait', 'db'],
     { env, input: JSON.stringify(override), stdio: ['pipe', 'inherit', 'inherit'] })
   } else if (command.startsWith('clean')) {
-    for (const resource of [net && 'network=' + net, data && 'volume=' + data]) {
-      if (!resource) continue
-      const users = docker('container', 'ls', '-a', '--filter', resource, '--format', '{{.Names}}')
-      check(!users || users === db, '其他容器仍在使用')
-    }
     console.log('清理计划', [db, net, data].filter(Boolean))
     if (args[1] !== '--apply') return
     if (db) docker('container', 'rm', db)
@@ -152,15 +167,15 @@ if (import.meta.main) {
     check(spawnSync('flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] }).status === 0,
       '工作树任务正在运行或无法加锁')
     const args = process.argv.slice(2)
-    if (args[0] === 'run' && args.length === 2 && ['test', 'test:e2e', 'dev'].includes(args[1]!)) {
-      await action(root, ['status'], true)
-      const { runtime } = initialize(root, false)
-      const result = spawnSync('sh', ['-ec', '. "$1"; exec pnpm "$2"', 'workspace', runtime, args[1]!],
-        { stdio: 'inherit' })
+    if (args[0] === 'run' && args.length === 2 && ['check', 'test', 'test:e2e', 'dev'].includes(args[1]!)) {
+      const vars = await action(root, ['status'], true)
+      check(vars, '缺少本树运行配置')
+      const env = { ...baseEnv, ...vars, BROWSER_CHANNEL: process.env.BROWSER_CHANNEL }
+      const result = spawnSync('pnpm', [args[1]!], { env, stdio: 'inherit' })
       process.exitCode = result.status ?? 1
     } else await action(root, args)
   } catch (error) {
-    console.error(error instanceof Error && !('cmd' in error) ? error.message : '外部命令失败')
+    console.error(error instanceof Error && !(error instanceof SyntaxError) && !('cmd' in error) ? error.message : '外部命令失败')
     process.exitCode = 1
   }
 }
