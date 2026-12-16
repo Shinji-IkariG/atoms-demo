@@ -4,6 +4,7 @@ import type { Mode, Project } from '../../shared/contracts.ts'
 import { MAX_PROMPT, MAX_TITLE } from '../../shared/limits.ts'
 import { api, explain, ProjectError, projectURL, recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
+import './draft-actions.css'
 
 function fields(project: Project) {
   return { title: project.title, prompt: project.prompt, revision: project.revision }
@@ -56,6 +57,7 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
       onSave(updated)
       setLocal(fields(updated))
       remember(base.id, null)
+      if (mode === 'plan') remember('review-' + updated.id, true)
       if (mode) await launch?.(mode, updated)
     } catch (e) {
       if (e instanceof ProjectError && e.code === 'CONFLICT') setConflict(true)
@@ -96,8 +98,8 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
           </button>
         </div>
         {launch && <div className="draft-build">
-          <button type="button" className="tool" disabled={!valid || stale || pending || running} onClick={() => save('plan')}><ListChecks size={16}/>先计划</button>
-          <button type="button" className="primary" disabled={!valid || stale || pending || running} onClick={() => save('build')}><Hammer size={16}/>开始构建</button>
+          <button type="button" className="tool" disabled={!valid || stale || pending || running} onClick={() => save('build')}><Hammer size={16}/>直接构建</button>
+          <button type="button" className="primary" disabled={!valid || stale || pending || running} onClick={() => save('plan')}><ListChecks size={16}/>先看方案</button>
         </div>}
       </form>
 }
