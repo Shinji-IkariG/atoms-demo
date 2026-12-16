@@ -75,7 +75,7 @@ function fixture(t: TestContext, reply: ((width:number) => object) | null) {
             assert.equal(handle({ close:() => 'closed' }), 'closed')
           },
           newPage() {
-            return { evaluate(fn:(arg:unknown) => unknown, arg:unknown) {
+            return { route(){}, goto(){}, evaluate(fn:(arg:unknown) => unknown, arg:unknown) {
               width = options.viewport.width
               return reply ? fn(arg) : new Promise(() => {})
             } }

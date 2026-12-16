@@ -24,6 +24,9 @@ test('两个品牌同日排期，手写稿件、审定和待办状态相互隔�
     if (message.type() === 'error') errors.push(message.text())
   })
   await page.route('**/*', route => route.abort())
+  const origin = 'http://127.0.0.1:11915/studio'
+  await page.route(origin, route => route.fulfill({contentType:'text/html',body:'<!doctype html><html><body></body></html>'}))
+  await page.goto(origin)
   await page.evaluate(({ files, sandbox }) => {
     const frame = document.createElement('iframe')
     frame.sandbox.add('allow-scripts', 'allow-forms')

@@ -56,6 +56,12 @@ async function replay(browser: Browser, viewport: { width:number, height:number 
     active.throwIfAborted()
     const page = await context.newPage()
     active.throwIfAborted()
+    // Give srcdoc a real, intercepted embedding origin. Chromium's blank initial
+    // document can lose its SiteInstance during parallel isolated frame startup.
+    const origin = 'http://127.0.0.1:11915/probe'
+    await page.route(origin, route => route.fulfill({contentType:'text/html',body:'<!doctype html><html><body></body></html>'}))
+    await page.goto(origin)
+    active.throwIfAborted()
     evaluating = true
     return page.evaluate(({ sandbox, files, steps }) => new Promise<unknown>(resolve => {
       const frame = document.createElement('iframe')
@@ -112,6 +118,7 @@ Promise<{ desktop:Observation, mobile:Observation }> {
   const source = sourceFiles.parse(files)
   const steps = scenarioSchema.nullable().parse(scenario)?.steps ?? []
   const browser = await acquire(chromium.launch({
+    channel:process.env.BROWSER_CHANNEL === 'chromium' ? undefined : process.env.BROWSER_CHANNEL || 'chrome',
     chromiumSandbox:true, headless:true, env:{}, timeout:10000,
     args:['--disable-quic', '--dns-prefetch-disable', '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
