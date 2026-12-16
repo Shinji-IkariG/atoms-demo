@@ -1,4 +1,4 @@
-# 应用内创作协议 6
+# 应用内创作协议 7
 
 ## 两次不同的决定
 
@@ -15,7 +15,7 @@
 - 预览挂载消息的 `contentGrant:boolean` 表示这个版本能否申请生成，`contentAI:boolean` 表示首次挂载时能否使用。前后台变化可临时撤销或恢复已有申请资格，无法授予原先没有资格的版本。同一私有端口由父级发 `{type:'content-access', enabled:boolean}` 更新。子级发 `{type:'content-request', token:string, instruction:string, input:string}`，token 为每个挂载内递增十进制短串，最多 12 位，父级单次回应 `{type:'content-result',token,text:string}` 或 `{type:'content-result',token,error:string}`。只允许一笔在途。主应用接收时仅信任当次挂载的消息通道，不接受子级指定宿主参数。离开前台、失去焦点、切检查、改版、预览重载和卸载要中止并忽略迟到响应。重新进入需要新的操作和确认。不给自动检查、只读历史、离线导出和非激活界面此能力。启用时必须有可信操作，预览主动申请后由宿主弹出明确确认框，按取消不调用。展示的项目名和版本由工作区提供，展示的指令和文本与提交值一致。每次弹窗出现，前 450 毫秒内发送按钮禁用，以免预览内的连续点击触发发送。可以立即取消。按 Esc 只关闭当前弹窗。
 - `POST /api/projects/:id/versions/:versionId/content`，请求体 `{id:UUID, revision:number, confirmed:true, instruction:string, input:string}`。宿主生成 UUID，revision 是项目修订号。成功立即返回 JSON `{id,text}`。单次 HTTP 等待，断线或停止通过 AbortController 传播，禁止自动重试。按现有错误格式返回 400 参数、403 来源或未启用的能力、404 非所属、409 过期或重复、429 频率或忙碌、503 不可用、504 超时。用户可重新确认新的一笔。不要在错误中输出原文。
 - `Generator.generateContent?(input: ContentBrief, signal: AbortSignal): Promise<string>`。服务端必须进一步校验归属、活动版本和修订号、contentAI 标志、同项目无在途构建。存储层通过 `startContent(owner,id,versionId,input:ContentRequest):Promise<void>` 预留，`contentCurrent(owner,id,versionId,requestId):Promise<boolean>` 探测，`finishContent(owner,id,versionId,requestId,status:ContentStatus):Promise<boolean>` 原子结束，只有仍有效且结束成功方可交付。轮询间隔约 1–2 秒，失效、停止、断线或超时都要结束。不把内容请求加入 jobs 或 versions，不修改当前应用数据。最多一个内容生成槽，同时与构建共用两个 bridge 槽。每个所有者 10 分钟最多 15 次受理。PG 只存最小去重和状态元数据，保留至少 24 小时。重启后有界过期且不自动复发。重复 ID 在保留期拒绝，不能产生第二次调用。
-- Web 到 bridge 复用既有协议头、私有 Unix Socket、协议 6 和 NDJSON。 `POST /content` 仅接收 `ContentBrief`，即 `{instruction,input}`。仅 local 模式允许，成功返回一条 result，内容为 `{type:'result',result:{text}}`。可有 started，失败只传既有受控原因。复用隔离的 runCodex 配置，单次调用、纯文本、无工具、无外部数据。绝不把身份、其他项目或应用状态自动拼入。
+- Web 到 bridge 复用既有协议头、私有 Unix Socket、协议 7 和 NDJSON。 `POST /content` 仅接收 `ContentBrief`，即 `{instruction,input}`。仅 local 模式允许，成功返回一条 result，内容为 `{type:'result',result:{text}}`。可有 started，失败只传既有受控原因。复用隔离的 runCodex 配置，单次调用、纯文本、无工具、无外部数据。绝不把身份、其他项目或应用状态自动拼入。
 
 ## 复查
 
