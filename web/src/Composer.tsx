@@ -7,6 +7,19 @@ import { MAX_PROMPT } from '../../shared/limits.ts'
 import { api, explain, projectURL, recall, remember } from './client.ts'
 import { ModeMenu } from './ModeMenu.tsx'
 import type { Theme } from './Styles.tsx'
+import './propose.css'
+
+// A timeout leaves the server outcome unknown. Keep the draft IDs for replay.
+async function within<T>(request: Promise<T>, ms = 6000) {
+  let timer: number | undefined
+  try {
+    return await Promise.race([request, new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => reject(new Error('timeout')), ms)
+    })])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
 
 const guides = [
   { label: '使用人群', prefix: '谁会使用它：', icon: UsersRound },
@@ -30,7 +43,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
   const submitting = useRef(false)
   const value = draft.prompt.trim() + (theme ? '\n视觉风格：' + theme.prompt : '')
   const disabled = !!pending || !ready || !draft.prompt.trim()
-  const label = mode === 'build' ? '开始构建' : '生成计划'
+  const label = mode === 'build' ? '先看方案' : '生成计划'
   useEffect(() => {
     if (location.hash === '#new' || theme) field.current?.focus({ preventScroll: true })
   }, [theme])
@@ -88,12 +101,12 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
       const next = { ...draft, id, sent: value, requestId, kind: kind === 'draft' ? undefined : kind }
       setDraft(next)
       remember('new', next)
-      const p = await api.create({ id, prompt: value })
+      const p = await within(api.create({ id, prompt: value }))
       setCreated(true)
       if (kind !== 'draft') {
-        try { await api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision }) }
+        try { await within(api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision })) }
         catch (error) {
-          const state = await api.workspace(id).catch(() => null)
+          const state = await within(api.workspace(id), 2000).catch(() => null)
           if (!state?.jobs.some(j => j.id === requestId)) throw error
         }
       }
@@ -111,7 +124,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
   return <section className="hero" aria-labelledby="hero-title">
     <img className="art" src="/workbench.svg" width="256" height="117" alt=""/>
     <h1 id="hero-title">今天想做什么应用？</h1>
-    <form className="composer" onSubmit={e => create(mode, e)} onKeyDown={e => onSaveKey(e, () => create(mode))}>
+    <form className="composer" onSubmit={e => create('plan', e)} onKeyDown={e => onSaveKey(e, () => create('plan'))}>
       <div className="input-panel" onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault()
         if (!pending) void importFile(e.dataTransfer.files[0])
@@ -121,7 +134,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <button type="button" aria-label="移除风格" onClick={remove}><X size={15}/></button>
         </div>}
         <textarea ref={field} aria-label="描述你的想法" id="new" rows={3} maxLength={MAX_PROMPT}
-          placeholder={mode === 'build' ? '描述你的想法，交给 AI 来构建…' : '告诉我目标，我会先拟一份可修改的计划…'}
+          placeholder={mode === 'build' ? '描述你的想法，先一起确定方案…' : '告诉我目标，我会先拟一份可修改的计划…'}
           value={draft.prompt} onChange={e => change(e.target.value)} readOnly={!!pending}/>
         <div className="composer-bar">
           <input ref={file} type="file" accept=".txt,.md" hidden onChange={e => importFile(e.target.files?.[0])}/>
@@ -131,15 +144,20 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <div className="create">
             <button className="tool as-draft" type="button" disabled={disabled} onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
               {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={15}/>}存为草稿</button>
+            <button type="button" className="tool direct-build" aria-label="开始构建"
+              disabled={disabled || !connected} onClick={() => create('build')}>
+              {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
+            </button>
             <button type="submit" disabled={disabled || !connected} className="submit" aria-label={label} title={label + ' (' + saveKey + ' + Enter)'}>
-              <strong>{label}</strong><span>{pending && pending !== 'draft' ? <LoaderCircle className="spin" size={18}/> : <ArrowUp size={19} strokeWidth={2.3}/>}</span>
+              <strong>{label}</strong><span>{pending === 'plan' ? <LoaderCircle className="spin" size={18}/> : <ArrowUp size={19} strokeWidth={2.3}/>}</span>
             </button>
           </div>
         </div>
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
-      {pending && <p role="status" className="small">{created ? pending === 'draft' ? '草稿已保存' : '项目已保存，正在启动 Codex…' : '正在保存项目…'}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
+      {(!pending || pending === 'plan') && <p className="small proposal-note">收到方案后可以先修改，批准后才开始构建。</p>}
+      {pending && <p role="status" className="small">{created ? pending === 'draft' ? '草稿已保存' : pending === 'plan' ? '项目已保存，正在请求方案…' : '项目已保存，正在启动构建…' : '正在保存项目…'}</p>}
+      {error && <p role="alert" className="error">{error}{created && draft.id && <> <a href={projectURL(draft.id)}>打开已保存的项目查看进度</a></>}</p>}
       {ready && !connected && !error && <p className="connection-warning">生成服务{service}。可以先存为草稿，稍后再构建。</p>}
       <div className="guides" role="group" aria-label="补充需求">
         {guides.map(({ label, prefix, icon: Icon }) =>
