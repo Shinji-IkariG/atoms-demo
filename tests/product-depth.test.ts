@@ -52,3 +52,26 @@ test('local edits stay focused even on a complex project, explicit expansion can
   })), 'focused')
   assert.equal(productDepth(brief('扩展为' + shop, { current })), 'platform')
 })
+
+test('linked service operations and multi-format editorial work require distinct workspaces', () => {
+  for (const request of [
+    '维修工作台报修派单领料维修和验收联动',
+    '服务不同客户的长文/图文/短视频口播/内容排期和待办',
+    '品牌 GEO 系统多类文案和日历定时任务',
+  ]) assert.equal(productDepth(brief(request)), 'platform')
+  for (const request of ['品牌 GEO 平台，多类文案', '维修工作台，登记报修', '个人待办工具，验收时能删除任务']) {
+    assert.equal(productDepth(brief(request)), 'focused')
+  }
+})
+
+test('final feedback removes responsibilities across repeated plan mentions', () => {
+  const base = '店铺管理商品库存订单，验收时订单和库存联动\n请优先采纳我的反馈：'
+  for (const [feedback, expected] of [
+    ['删除库存和订单保留商品列表', 'focused'],
+    ['只要把导航改为暖色其他保留', 'platform'],
+    ['去掉库存和订单\n请优先采纳我的反馈：只要把导航改为暖色', 'focused'],
+  ] as const) {
+    assert.equal(productDepth(brief(shop, { plan: base + feedback })), expected)
+    assert.equal(productDepth(brief(base + feedback, { kind: 'plan' })), expected)
+  }
+})
