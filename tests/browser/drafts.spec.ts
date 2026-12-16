@@ -1,0 +1,201 @@
+import { test as base, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const test = base.extend<{ watch: void }>({
+  watch: [async ({ context }, use, info) => {
+    const errors: string[] = []
+    context.on('page', page => page.on('pageerror', error => errors.push(error.message)))
+    context.on('console', msg => {
+      if (msg.type() !== 'error') return
+      if (info.title.includes('冲突') && /409/.test(msg.text())) return
+      if (info.title.includes('重试') && /net::ERR_FAILED/.test(msg.text())) return
+      errors.push(msg.text())
+    })
+    context.on('request', req => {
+      if (new URL(req.url()).hostname !== '127.0.0.1') errors.push('Unexpected external request')
+    })
+    await use()
+    expect(errors).toEqual([])
+  }, { auto: true }],
+})
+
+const compose = (page: Page) => page.getByRole('textbox', { name: '描述你的想法' })
+const create = (page: Page) => page.getByRole('button', { name: '创建草稿' })
+const description = (page: Page) => page.getByRole('textbox', { name: '需求描述' })
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}
+async function createDraft(page: Page, text: string) {
+  await page.goto('/')
+  await compose(page).fill(text)
+  await create(page).click()
+  await expect(description(page)).toHaveValue(text)
+}
+
+test('草稿可创建、改名、修改、重载并通过不同入口找回', async ({ page }, info) => {
+  await createDraft(page, '第一份需求\n仅供测试')
+  const url = page.url()
+  await noOverflow(page)
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '应用预览' })).toContainText('尚未接入 AI')
+  await page.getByLabel('项目名称').fill('已修改的名称')
+  await description(page).fill('修改后的内容')
+  await page.reload()
+  await expect(description(page)).toHaveValue('修改后的内容')
+  await expect(page.getByRole('status')).toHaveText('未保存')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('status')).toHaveText('已保存')
+  await page.reload()
+  await expect(description(page)).toHaveValue('修改后的内容')
+  await page.getByRole('link', { name: '项目', exact: true }).click()
+  await noOverflow(page)
+  await expect(page.getByRole('link', { name: '打开项目 已修改的名称' })).toHaveAttribute('href', new URL(url).pathname)
+  await page.getByRole('button', { name: '收藏项目', exact: true }).click()
+  await expect(page.getByRole('button', { name: '取消收藏' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: '已收藏' }).click()
+  await expect(page.getByRole('button', { name: '取消收藏' })).toBeVisible()
+  await page.getByRole('textbox', { name: '搜索项目' }).fill('无匹配结果')
+  await expect(page.getByText('没有匹配的项目')).toBeVisible()
+  await page.getByRole('textbox', { name: '搜索项目' }).fill('修改后')
+  await expect(page.getByRole('link', { name: '打开项目 已修改的名称' })).toBeVisible()
+  await page.getByRole('link', { name: 'Atoms Demo 首页' }).click()
+  await expect(compose(page)).toHaveValue('')
+  await page.getByRole('link', { name: '查看全部' }).click()
+  await page.getByRole('link', { name: '打开项目 已修改的名称' }).click()
+  await expect(page).toHaveURL(url)
+  await expect(description(page)).toHaveValue('修改后的内容')
+  await page.goto('/')
+  if (info.project.name === 'mobile') await page.getByRole('button', { name: '打开菜单' }).click()
+  await page.getByRole('link', { name: '已修改的名称', exact: true }).click()
+  await expect(page).toHaveURL(url)
+})
+
+test('首页保留本标签页输入，支持需求提示、UTF-8 导入与中文输入法', async ({ page }) => {
+  await page.goto('/')
+  await noOverflow(page)
+  await expect(create(page)).toBeDisabled()
+  await compose(page).fill('   ')
+  await expect(create(page)).toBeDisabled()
+  await compose(page).fill('中文输入')
+  await compose(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true, ctrlKey: true })
+  await compose(page).press('Enter')
+  await page.getByRole('button', { name: '核心功能' }).click()
+  await page.getByRole('button', { name: '核心功能' }).click()
+  const demand = '中文输入\n需要实现的功能：'
+  await expect(compose(page)).toHaveValue(demand)
+  await page.reload()
+  await expect(compose(page)).toHaveValue(demand)
+  const input = page.locator('input[type=file]')
+  await input.setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from([0xff]) })
+  await expect(page.getByRole('alert')).toContainText('UTF-8')
+  await input.setInputFiles({ name: '测试.md', mimeType: 'text/markdown', buffer: Buffer.from('补充内容') })
+  await expect(compose(page)).toHaveValue(demand + '\n补充内容')
+  await compose(page).press('Control+Enter')
+  await expect(description(page)).toHaveValue(demand + '\n补充内容')
+  await expect(page.getByLabel('项目名称')).toHaveValue('中文输入')
+})
+
+test('冲突时保留输入，可另存一份且不改变原始项目', async ({ page, context }) => {
+  await createDraft(page, '初始内容')
+  const original = page.url()
+  const other = await context.newPage()
+  await other.goto(original)
+  await description(other).fill('第二个页面的内容')
+  await description(page).fill('第一个页面的内容')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('status')).toHaveText('已保存')
+  await other.getByRole('button', { name: '保存更改' }).click()
+  await expect(other.getByRole('alert')).toContainText('其他页面')
+  await expect(description(other)).toHaveValue('第二个页面的内容')
+  await other.reload()
+  await other.getByRole('button', { name: '另存为新项目' }).click()
+  await expect(other).not.toHaveURL(original)
+  await expect(description(other)).toHaveValue('第二个页面的内容')
+  await page.reload()
+  await expect(description(page)).toHaveValue('第一个页面的内容')
+  await page.goto('/projects')
+  await expect(page.getByRole('link', { name: /^打开项目/ })).toHaveCount(2)
+})
+
+test('响应丢失后重试不会创建重复草稿', async ({ page }) => {
+  await page.route('**/api/projects', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await route.fetch()
+    await route.abort('failed')
+  })
+  await page.goto('/')
+  await compose(page).fill('网络重试验收')
+  await create(page).click()
+  await expect(page.getByRole('alert')).toContainText('重试')
+  await page.unroute('**/api/projects')
+  await page.reload()
+  await expect(compose(page)).toHaveValue('网络重试验收')
+  await create(page).click()
+  await expect(description(page)).toHaveValue('网络重试验收')
+  await page.route('**/api/projects/*', async route => {
+    if (route.request().method() !== 'PATCH') return route.continue()
+    await route.fetch()
+    await route.abort('failed')
+  })
+  await description(page).fill('修改时丢失响应')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('alert')).toContainText('重试')
+  await page.unroute('**/api/projects/*')
+  await page.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('status')).toHaveText('已保存')
+  await page.reload()
+  await expect(description(page)).toHaveValue('修改时丢失响应')
+  await page.goto('/projects')
+  await expect(page.getByRole('link', { name: /^打开项目/ })).toHaveCount(1)
+})
+
+test('同时首次打开两个标签页只创建一个匿名工作区', async ({ page, context }) => {
+  const other = await context.newPage()
+  const cookies: boolean[] = []
+  await context.route('**/api/projects', async route => {
+    if (route.request().method() === 'GET') {
+      cookies.push(Boolean(await route.request().headerValue('cookie')))
+    }
+    await route.continue()
+  })
+  await Promise.all([page.goto('/'), other.goto('/')])
+  await Promise.all([page, other].map(p => expect(p.getByText('还没有项目')).toBeVisible()))
+  expect(cookies).toEqual([false, true])
+  await compose(page).fill('同一工作区')
+  await create(page).click()
+  await expect(description(page)).toHaveValue('同一工作区')
+  await other.reload()
+  await expect(other.getByRole('link', { name: '打开项目 同一工作区' })).toBeVisible()
+})
+
+test('长文本、窄屏、空态与键盘菜单', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  if (info.project.name === 'mobile') {
+    await page.getByRole('button', { name: '打开菜单' }).click()
+  } else {
+    await page.getByRole('button', { name: '收起侧栏' }).click()
+    await page.reload()
+    await page.getByRole('button', { name: '展开侧栏' }).click()
+  }
+  await page.getByRole('button', { name: '使用帮助' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  if (await page.getByRole('button', { name: '关闭菜单' }).isVisible()) await page.getByRole('button', { name: '关闭菜单' }).click()
+  await compose(page).fill('X'.repeat(6000))
+  await page.getByRole('button', { name: '界面风格' }).click()
+  await expect(page.getByRole('alert')).toContainText('超过')
+  await noOverflow(page)
+  await create(page).click()
+  await expect(description(page)).toHaveValue('X'.repeat(6000))
+  await noOverflow(page)
+  await page.goto('/projects')
+  await expect(page.getByRole('link', { name: /^打开项目/ })).toBeVisible()
+  await noOverflow(page)
+  await page.getByRole('button', { name: '已收藏' }).click()
+  await expect(page.getByText('还没有收藏')).toBeVisible()
+  await page.getByRole('link', { name: '新建草稿' }).click()
+  await expect(compose(page)).toHaveValue('')
+})

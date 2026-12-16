@@ -26,3 +26,7 @@ playwright-report/
 __pycache__/
 .venv/
 .DS_Store
+
+# 本地项目与浏览器测试
+.local/
+.playwright/
