@@ -6,9 +6,11 @@ import { ApiError } from './problem.ts'
 import type { Generator } from './provider.ts'
 import { validateFiles } from './validate.ts'
 
-export function createRunner(store: Store, generator: Generator) {
+export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress' | 'heartbeat'>, generator: Generator) {
   const events = new EventEmitter()
   const tasks = new Map<string, { ctrl: AbortController, done: Promise<void> }>()
+  const submitting = new Set<Promise<void>>()
+  let closing: Promise<void> | undefined
   async function run(owner: string, id: string, jobId: string, brief: AgentBrief, ctrl: AbortController) {
     const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(JOB_TIMEOUT)])
     // A lost worker expires without automatically spending a second model turn.
@@ -42,13 +44,27 @@ export function createRunner(store: Store, generator: Generator) {
     generator, events,
     async start(owner: string, id: string, input: StartJob) {
       if (generator.mode === 'disabled') throw new ApiError(503, 'UNAVAILABLE', '没有连接生成服务。你仍可保存项目需求。')
-      const { job, brief } = await store.submit(owner, id, input)
-      if (brief) {
+      if (closing) throw new ApiError(503, 'UNAVAILABLE', '生成服务正在关闭。')
+      const pending = Promise.withResolvers<void>()
+      submitting.add(pending.promise)
+      try {
+        const { job, brief } = await store.submit(owner, id, input)
+        // Replays have no brief and do not own the original job.
+        if (!brief) return job
+        if (closing) {
+          const interrupted = await store.finish(owner, id, job.id, { status: 'failed', message: '生成已中断，可以重新发送。' })
+          events.emit(job.id)
+          return interrupted
+        }
         const ctrl = new AbortController()
-        const done = run(owner, id, job.id, brief, ctrl)
-        tasks.set(job.id, { ctrl, done })
+        const done = Promise.withResolvers<void>()
+        tasks.set(job.id, { ctrl, done: done.promise })
+        done.resolve(run(owner, id, job.id, brief, ctrl))
+        return job
+      } finally {
+        submitting.delete(pending.promise)
+        pending.resolve()
       }
-      return job
     },
     async stop(owner: string, id: string, jobId: string) {
       const job = await store.finish(owner, id, jobId, { status: 'stopped', message: '已停止生成。' })
@@ -56,9 +72,11 @@ export function createRunner(store: Store, generator: Generator) {
       events.emit(jobId)
       return job
     },
-    async close() {
+    close() {
+      if (closing) return closing
+      closing = Promise.allSettled([...submitting, ...Array.from(tasks.values(), item => item.done)]).then(() => {})
       for (const { ctrl } of tasks.values()) ctrl.abort()
-      await Promise.allSettled(Array.from(tasks.values(), item => item.done))
+      return closing
     },
   }
 }
