@@ -4,6 +4,7 @@ import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '
 import { normalizeDecision } from './decision.ts'
 import { designProduct, scopeShape, type Ask, type Checkpoint } from './product-design.ts'
 import { needsProductReview } from './product-depth.ts'
+import { needsRevisionReview } from './revision-risk.ts'
 import { chooseStudio, couldCompose, needsEditorialWorkflow } from './studio/selection.ts'
 import { studioBuild, isLargeEdit } from './studio/delivery.ts'
 import { readComposition } from './studio/compile.ts'
@@ -179,5 +180,6 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   const built=agentBuild.parse(result)
   const pause=executionPause(brief,built.blueprint)
   if (pause) return pause
-  return deep || needsProductReview(brief,built.blueprint) ? improve(brief,built,ask,signal,remaining) : validate(built)
+  const review = deep || needsProductReview(brief,built.blueprint) || needsRevisionReview(brief)
+  return review ? improve(brief,built,ask,signal,remaining) : validate(built)
 }
