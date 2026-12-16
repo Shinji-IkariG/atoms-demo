@@ -206,11 +206,13 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
               <p className="job-context">{waitingHint}</p>
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
+              {isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
               {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
                 onClick={() => send({ kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?
               <PlanCard state={plan} disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
+                replan={instruction => send({ kind:'plan', instruction, selection:job.selection ?? undefined })}
                 start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
               isProposal(job) ? <>
                 {job === last && job.baseId !== project.activeId && <p>当前版本已变化，计划已失效，请重新发起。</p>}

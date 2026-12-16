@@ -61,8 +61,8 @@ export function usePlan(job?: Job) {
   return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, questions, answers, final, appended, overflow, error:saved?.key === key && saved.error }
 }
 
-export function PlanCard({ state, disabled, conflict, start, bringDraft }: {
-  conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
+export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
+  replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
 }) {
   const { draft, update, questions, answers, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
@@ -73,13 +73,26 @@ export function PlanCard({ state, disabled, conflict, start, bringDraft }: {
   const original = state.proposal ? outline(state.proposal) : ''
   const item = (value:string) => ({ value, included:true })
   const scope = draft.scope ?? { steps:brief?.steps.map(item) ?? [], checks:brief?.checks.map(item) ?? [] }
+  const revised = (rows:Scope) => !!brief && (['steps','checks'] as const).some(group =>
+    rows[group].some((row,i) => !row.included || row.value !== brief[group][i]))
   function renderScope(rows:Scope) {
     const selected = (items:Item[]) => items.filter(row => row.included && row.value.trim()).map(row => row.value.trim())
-    return brief ? planText({ ...brief, steps:selected(rows.steps), checks:selected(rows.checks) }) : ''
+    if (!brief || !revised(rows)) return original
+    return [
+      '仅以以下范围为准，未保留的要求已取消，改写项替代原要求。',
+      ...selected(rows.steps).map((step,i) => (i+1) + '. ' + step),
+      ...selected(rows.checks).map(check => '验收 · ' + check),
+    ].join('\n')
   }
   // Only replace a known structured prefix. Appended user text is independent.
   const prefix = renderScope(scope)
   const structured = brief && (draft.plan === prefix || draft.plan.startsWith(prefix + '\n'))
+  const changed = structured && revised(scope)
+  const empty = !draft.plan.trim() || (changed && draft.plan === prefix && !prefix.includes('\n'))
+  const instruction = ['请按以下正文和已答内容重新拟定计划。', draft.plan.trim(),
+    ...questions.flatMap((q,i) => answers[i] ? [q.question + '：' + answers[i]] : []),
+  ].join('\n')
+  const blocked = !!conflict || empty || disabled || !!draft.extra.trim()
   function changeRow(group:keyof Scope, index:number, patch:Partial<Item>) {
     if (!structured) return
     const next = { ...scope, [group]:scope[group].map((row,i) => i === index ? { ...row, ...patch } : row) }
@@ -101,7 +114,7 @@ export function PlanCard({ state, disabled, conflict, start, bringDraft }: {
       <span>有未发送的草稿</span>
       <button className="link" disabled={disabled} onClick={bringDraft}>带入草稿</button>
     </div>}
-    {structured && <>
+    {changed ? <p>范围已调整，旧目标、设计和数据说明已移除。请核对保留项和答案，建议重新拟定计划。</p> : structured && <>
       <p><strong>{brief.goal}</strong></p>
       <p>数据保存 · {brief.storage}</p>
       {brief.architecture && <p>{brief.architecture.ai
@@ -166,9 +179,14 @@ export function PlanCard({ state, disabled, conflict, start, bringDraft }: {
     {overflow ? <p role="alert">计划、答案和补充合计超过 {MAX_PROMPT} 字，请精简。</p>
       : draft.extra.trim() ? <p>请先补充到计划，或清空下方输入。</p>
       : missing ? <button className="link" onClick={locate}>请回答所有问题后确认。前往第 {first+1} 题</button> : null}
+    <p>重新拟定会调用一次模型，发送当前正文和已答内容。旧计划可回看，新计划需确认后才构建。</p>
+    {empty && <p>请先填写计划内容。</p>}
+    {instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
     <div className="plan-actions">
+      <button className="link" disabled={blocked || error || instruction.length > MAX_PROMPT}
+        onClick={() => replan(instruction)}>重新拟定</button>
       <button className="link" disabled={disabled} onClick={() => update({ dismissed:true })}>放弃计划</button>
-      <button disabled={!!conflict || !draft.plan.trim() || disabled || overflow || missing || !!draft.extra.trim()}
+      <button disabled={blocked || overflow || missing}
         className="primary" onClick={() => start(final)}><Hammer size={15}/>确认构建</button>
     </div>
   </div>
