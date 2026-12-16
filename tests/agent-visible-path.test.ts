@@ -112,7 +112,7 @@ test('修订预算差一毫秒时即使已通知修订阶段也不调用模型',
   assert.match(result.notes,/时间不足/)
 })
 
-test('选型不得用旧渠道替换批准方案中的唯一渠道', { todo:'选型目前未核对渠道名称' }, async () => {
+test('选型不得用旧渠道替换批准方案中的唯一渠道', async () => {
   const selection = { topicsDesk:false,studio:{
     title:'编辑室',subtitle:'手写',entity:'客户',focus:'内容管理',topics:['读者提问'],channels:['月刊'],
     formats:[{id:'article',label:'文章',hint:'正文',instruction:'写文章'},
