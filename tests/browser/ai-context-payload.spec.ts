@@ -87,7 +87,12 @@ test('同题改写与跨品牌再创作只向模型发送逐次确认的资料',
       expected.push({ instruction, input })
       await expect(app.getByLabel(/^候选稿（可编辑）/)).toHaveValue('改写结果' + expected.length)
       expect(calls).toStrictEqual(expected)
-      await click('采纳并替换正文')
+      await expect(dialog).toBeHidden()
+      const adopt = app.getByRole('button', { name:'采纳并替换正文', exact:true })
+      // Chrome can expose the candidate before it composites the scrolled preview.
+      await adopt.scrollIntoViewIfNeeded()
+      await previewPainted(page)
+      await adopt.click()
       await click('确定')
       await expect(field('正文')).toHaveValue('改写结果' + expected.length)
       await click('保存草稿')
