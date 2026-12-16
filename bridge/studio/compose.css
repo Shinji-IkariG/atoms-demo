@@ -36,3 +36,14 @@
   border-inline-start: 3px solid currentColor;
   line-height: 1.7;
 }
+.st-compose .source-options {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,204px),1fr));
+  gap:6px 12px;
+  padding:12px;
+  background:var(--soft);
+  border-radius:10px;
+}
+.st-compose .source-options label {display:flex;gap:9px;align-items:center;min-height:32px;cursor:pointer}
+.st-compose .source-options input {order:-1;flex:none;margin:0}
+.st-compose .source-options small {grid-column:1/-1}

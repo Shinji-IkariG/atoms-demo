@@ -79,6 +79,16 @@ function studioMount(cfg, routes, preview, assistant) {
     const d = new Date()
     return [d.getFullYear(), ('0'+(d.getMonth()+1)).slice(-2), ('0'+d.getDate()).slice(-2)].join('-')
   }
+  // A top-level label is the legacy field. Pasted text in another field is indented.
+  function targetChannel(doc) {
+    if (typeof doc?.channel === 'string') return doc.channel.trim()
+    return /^目标渠道：([^\r\n]*)$/m.exec(doc?.brief || '')?.[1].trim() || ''
+  }
+  function signalText(item) {
+    return [item.question, '回答来源：' + item.source + '（' + item.date + '）',
+      '手工记录：' + (item.mentioned ? '已提及' : '未提及'),
+      item.note && '引用备注（待核对）：' + item.note].filter(Boolean).join('\n')
+  }
   let dirty = false, generation = 0, cleanup = [], location = 'overview', context = {}
   const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('')
   function render(page, params={}) {
@@ -108,6 +118,8 @@ function studioMount(cfg, routes, preview, assistant) {
     const s = {cfg, main, brand, page:target, params, get db(){return db},
       get docs(){return db.docs.filter(mine)}, get tasks(){return db.tasks.filter(mine)},
       get signals(){return db.signals.filter(mine)}, live, el,btn,field,empty,uid,today,share,confirm,
+      targetChannel, signalText,
+      signal:id=>cfg.insights && id && db.signals.find(x=>mine(x) && x.id===id),
       fmt:id=>cfg.formats.find(item=>item.id===id) || (id ? {id,label:'已停用格式 · '+id,hint:''} : cfg.formats[0]),
       onLeave:fn=>live() && cleanup.push(fn),
       markDirty:value=>{ if(live()) dirty = !!value },

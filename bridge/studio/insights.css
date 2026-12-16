@@ -53,3 +53,4 @@
   .st-insights .week-rate .stat {font-size:18px}
   .st-insights .week-rate small {display:inline;margin-left:8px;font-size:12px}
 }
+.st-insights .signal-focus {border-color:var(--action);box-shadow:inset 3px 0 var(--action)}

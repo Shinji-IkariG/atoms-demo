@@ -40,6 +40,29 @@ function library(s) {
       )));
   }
 
+  function evidence(doc) {
+    if (!cfg.insights || !doc.signalId) return null;
+    const item = s.signal(doc.signalId);
+    function detach() {
+      s.confirm('仅解除这篇稿件与原始回答的关联？回答和其他稿件仍保留。已写入标题、要求和正文的文字不会移除。', () => {
+        if (!s.live()) return;
+        const next = s.db.docs.map(d => {
+          if (d.brandId !== brand.id || d.id !== doc.id || d.signalId !== doc.signalId) return d;
+          // Old manuscripts can contain quoted material after the link is gone.
+          const copy = { ...d, privateDraft: true };
+          delete copy.signalId;
+          return copy;
+        });
+        if (s.commit({ ...s.db, docs: next }, '已解除当前稿件的引用')) s.refresh();
+      });
+    }
+    return box('card stack',
+      item ? el('details', {}, el('summary', {}, '引用回答 · ' + item.source + ' · ' + item.date),
+        box('lib-text', s.signalText(item))) : muted('未找到当前' + cfg.entity + '的原始回答。'),
+      box('row', item && btn('查看原始记录', () => s.go('insights', { signalId: item.id })),
+        btn('解除引用', detach)));
+  }
+
   function detail(doc) {
     const active = current(doc.format);
     const target = el('select', { value: active ? doc.format : '' },
@@ -67,6 +90,7 @@ function library(s) {
         active && doc.format==='script' && current('video') && btn('从脚本制作分镜',()=>s.go('compose',{
           format:'video',title:doc.title+' · 分镜',parentId:doc.id
         })) ,
+        evidence(doc),
         doc.brief.trim() && box('stack', el('strong', {}, '创作要求'), box('lib-text', doc.brief)),
         box('row',
           active && btn('打开编辑', () => s.go('compose', { docId }), 'primary'),
