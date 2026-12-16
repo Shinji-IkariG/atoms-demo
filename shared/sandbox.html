@@ -189,6 +189,32 @@ async function initialize(e) {
   }) : checking ? {} : values
   const data = Object.assign(Object.create(null), seed)
   let selecting = !!inspect
+  // Online versions share the same store. Before the first user action, allow
+  // new keys and equivalent writes, but never replace the records we loaded.
+  // Verification must still observe what the app does to its disposable copy.
+  let protecting = !checking && !e.data.historical && Object.keys(data).length > 0
+  let warned = false
+  if (protecting) {
+    const interact = event => {
+      if (!event.isTrusted || selecting) return
+      if (event.type === 'keydown' && ['Tab','Escape','Control','Shift','Alt','Meta'].includes(event.key)) return
+      protecting = false
+    }
+    for (const type of ['pointerdown','click','input','keydown']) addEventListener(type, interact, true)
+  }
+  // JSONB can return object members in a different order. Arrays stay ordered.
+  const own = Object.hasOwn
+  const fields = Object.keys
+  const array = Array.isArray
+  const clone = structuredClone
+  function equivalent(a, b) {
+    if (a === b) return true
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || array(a) !== array(b)) return false
+    const names = fields(a)
+    if (names.length !== fields(b).length) return false
+    for (const name of names) if (!own(b, name) || !equivalent(a[name], b[name])) return false
+    return true
+  }
   let reported = false
   function problem() {
     if (!checking && !reported) send({type: 'runtime-error'})
@@ -249,15 +275,21 @@ async function initialize(e) {
   if (checking) addEventListener('securitypolicyviolation', problem)
   Object.defineProperty(window, 'appStore', {value: Object.freeze({
     get(key, fallback) {
-      if (!Object.hasOwn(data, key)) return fallback
+      if (!own(data, key)) return fallback
       if (reading && !changed.has(String(key)) && includesMarker(data[key])) markerKeys.add(String(key))
-      return structuredClone(data[key])
+      return clone(data[key])
     },
     set(key, value) {
       const attempt = submission && currentEvent?.() === submission.event ? submission : null
       if (attempt) attempt.started++
       if (typeof key !== 'string' || !key || key.length > 120 || ['__proto__','constructor','prototype'].includes(key)) throw Error('Invalid appStore key')
       const clean = JSON.parse(JSON.stringify(value))
+      if (protecting && own(seed, key)) {
+        if (equivalent(seed[key], clean)) return true
+        if (!warned) send({type:'storage-protected'})
+        warned = true
+        return false
+      }
       const next = {...data, [key]:clean}
       if (new TextEncoder().encode(JSON.stringify(next)).length > 100000) {
         exceeded = true
@@ -270,7 +302,7 @@ async function initialize(e) {
       }
       data[key] = clean
       wrote = true
-      if (!checking) send({type:'save', values: next})
+      if (!checking) send({type:'save', values: next, initializing:protecting})
       if (attempt) attempt.accepted++
       return true
     }
@@ -348,7 +380,6 @@ async function initialize(e) {
   // Capture browser primitives before the application can replace them.
   const currentEvent = Object.getOwnPropertyDescriptor(window, 'event')?.get?.bind(window)
   const messageData = Function.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data').get)
-  const own = Object.hasOwn
   const keys = Reflect.ownKeys
   const trim = Function.call.bind(String.prototype.trim)
   const wellFormed = Function.call.bind(String.prototype.isWellFormed)
