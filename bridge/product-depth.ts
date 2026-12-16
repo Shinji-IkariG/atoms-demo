@@ -1,6 +1,6 @@
 import type { AgentBrief } from '../shared/contracts.ts'
 import type { Blueprint } from '../shared/intent.ts'
-import { resolvedScope } from './resolved-scope.ts'
+import { resolvedScope, scopeClauses } from './resolved-scope.ts'
 
 // Count distinct responsibilities once, even when a plan repeats them in acceptance checks.
 const responsibilities = [
@@ -40,7 +40,25 @@ const publicSite = /官网|\b(?:official (?:web)?site|official web site|public w
 const administration = /后台|管理端|运营端|\b(?:admin(?:istration)?|back[ -]?office|backend)\b/
 const showcase = /介绍|展示|宣传|讲解|\b(?:showcas\w*|describ\w*|highlight\w*|promot\w*|explaining|about)\b/
 const separateAdmin = /(?:和|与|另建|配套|同时|提供|搭建|开发|\s)(?:运营|管理)?后台(?:负责|管理|处理|接收|同步|维护|联动)|\b(?:and|with|plus) (?:an? )?(?:admin|back office)\b/
-const narrow = /小游戏|单个工具|只改|仅修改|仅调整|只用来|不涉及后台|不做后台|不含后台|\b(?:mini[ -]?game|platformer|game|(?:no|not|no need for) (?:an? )?(?:admin|backend|platform)|only (?:change|edit|fix)|just (?:change|fix))\b/
+const narrow = /单个工具|不涉及后台|不做后台|不含后台|\b(?:no|not|no need for) (?:an? )?(?:admin|backend|platform)\b/
+const edit = /^(?:(?:请|本次|本轮|这次|现在|先|帮我)\s*)*(?:只改|仅修改|仅调整|只用来|(?:please )?(?:only|just) (?:change|edit|fix)\b)/
+const ownership = /自己|本人|名下|负责的|分配给|\b(?:their own|assigned to them)\b/
+
+// resolvedScope joins clauses, losing the subject boundary of an edit command.
+function targetedEdit(brief: AgentBrief) {
+  const source = (brief.plan ?? brief.instruction).normalize('NFKC').toLowerCase()
+  let targeted = false
+  for (const { clause, resets } of scopeClauses(source)) {
+    if (resets) targeted = false
+    for (const sentence of clause.split(/\.\s+/)) {
+      if (edit.test(sentence) && !ownership.test(sentence)) targeted = true
+    }
+  }
+  return targeted
+}
+
+// A game may be the merchandise or the subject of an operations dashboard.
+const gameTask = /小游戏(?=$|[\s、:,.!?]|玩法|玩家|模拟|包含|支持|要求|里|中)|\b(?:mini[ -]?game|platformer|game)\b(?=$|[.:,!?]|\s+(?:with|where|in|about|that|featuring|based|for|to|using|on|of|simulating)\b)/
 
 // Look for a journey across records, not a list of controls on one record.
 function lifecycle(text: string) {
@@ -56,6 +74,7 @@ function lifecycle(text: string) {
 function reviewScope(brief: AgentBrief) {
   const { text, focused } = resolvedScope(brief)
   if (focused || brief.selection || narrow.test(text) || staticPage.test(text)) return null
+  if (gameTask.test(text) || targetedEdit(brief)) return null
   const journey = lifecycle(text)
   const connected = linked.test(text)
   const count = responsibilities.filter(pattern => pattern.test(text)).length
