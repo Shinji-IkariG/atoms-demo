@@ -28,7 +28,18 @@ for (const kind of ['build','plan','legacy']) {
       })
       await route.fulfill({ response, json })
     })
-    await page.reload()
+    async function reloadPlan() {
+      await page.reload()
+      if (kind === 'build') {
+        const dialog = page.getByRole('dialog', { name:'确认初步方案' })
+        await expect(dialog).toBeVisible()
+        await expect(dialog.locator('legend')).toHaveText(['排序', '分类'])
+        await dialog.getByRole('button', { name:'稍后' }).click()
+        await expect(dialog).toBeHidden()
+        expect(posts).toHaveLength(0)
+      }
+    }
+    await reloadPlan()
     const editor = page.getByLabel('编辑计划')
     const confirm = page.getByRole('button', { name:'确认构建' })
     const extra = page.getByLabel('继续描述需求')
@@ -50,7 +61,7 @@ for (const kind of ['build','plan','legacy']) {
       await expect(extra).toHaveValue('长'.repeat(6001))
     }
     await extra.fill('补充内容')
-    await page.reload()
+    await reloadPlan()
     await expect(extra).toHaveValue('补充内容')
     await expect(confirm).toBeDisabled()
     if (kind === 'build') {

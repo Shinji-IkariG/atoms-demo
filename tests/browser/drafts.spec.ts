@@ -73,11 +73,26 @@ test('首页保留本标签页输入，支持需求提示、UTF-8 导入与中�
   await expect(page.getByRole('alert')).toContainText('UTF-8')
   await input.setInputFiles({ name: '测试.md', mimeType: 'text/markdown', buffer: Buffer.from('补充内容') })
   await expect(compose(page)).toHaveValue(demand + '\n补充内容')
+  const jobs: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/jobs')) jobs.push(request.postDataJSON().kind)
+  })
   await compose(page).press('Control+Enter')
+  const dialog = page.getByRole('dialog', { name: '确认初步方案' })
+  await expect(dialog).toBeVisible()
+  const approve = dialog.getByRole('button', { name: '批准并构建' })
+  await expect(approve).toBeEnabled()
   await expect(page.locator('.request p')).toHaveText(demand + '\n补充内容')
+  const { projects } = await (await page.request.get('/api/projects')).json()
+  expect(projects).toHaveLength(1)
+  const workspace = await (await page.request.get('/api/projects/' + projects[0].id + '/workspace')).json()
+  expect(workspace.versions).toHaveLength(0)
+  expect(jobs).toEqual(['plan'])
+  await approve.click()
   await expect(page.locator('iframe[title=应用预览]')).toBeVisible()
   if (await page.locator('.mobile-modes').isVisible()) await page.getByRole('button',{name:'对话', exact:true}).click()
   await expect(page.locator('.version-card')).toBeVisible()
+  expect(jobs).toEqual(['plan', 'build'])
 })
 
 test('冲突时保留输入，可另存一份且不改变原始项目', async ({ page, context }) => {
