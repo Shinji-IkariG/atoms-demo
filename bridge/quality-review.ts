@@ -32,7 +32,7 @@ export function reviewEvidence(brief: AgentBrief, candidate: z.infer<typeof agen
   const design = blueprint?.architecture
   return {
     scope: '仅静态线索。蓝图与场景是声明和计划，无浏览器或真实模型观察记录，不得声称已测试或通过。缺少线索也不证明失败。',
-    structure: structureEvidence(files),
+    structure: structureEvidence(files, { blueprint, scenario }),
     coverage: blueprint ? featureCoverage(brief, blueprint) : null,
     blueprint: blueprint ? {
       modules: design?.modules.length ?? null,
