@@ -30,18 +30,62 @@ const upper = /最多|至多|上限|不超过|不得超过|限额|≤|<=|atmost/
 const lower = /至少|最少|下限|不低于|不得低于|≥|>=|atleast/
 const quantities = /\d+(?:\.\d+)?%?/g
 
+const acceptanceLabel = /验收(?:要求|标准|目标|[:·])|预期结果|acceptance criteria/
+const gate = /才能|才可以|才可|才允许|方可/
+
+// Bind a count to its counted object, even when other limits share the value.
+function counts(raw: string) {
+  const objects = Array.from(raw.matchAll(/(\d+(?:\.\d+)?)\s*([份条张件名个项次页人]\p{Script=Han}{2}|[a-z]+\b)/gu),
+    match => match[1]! + match[2]!)
+  for (const match of raw.matchAll(/(\p{Script=Han}{2}|[a-z]+)\s*(超过|低于|大于|小于|达到|[<>]=?|[≥≤])\s*(\d+(?:\.\d+)?%?)/gu)) {
+    const direction = /低于|小于|<|≤/.test(match[2]!) ? '<' : '>'
+    objects.push(match[1]! + direction + match[3]!)
+  }
+  return objects
+}
+
+// Separate checks for each prerequisite do not establish a joint gate.
+function missingGate(parts: string[], evidence: string[]) {
+  let pending: string[] = []
+  for (const part of parts) {
+    const clause = part.replace(acceptanceLabel, '').replace(/\s/g, '').replace(/^:/, '')
+    if (acceptanceLabel.test(part) || /^(?:只有|当|如果|若)/.test(clause)) pending = []
+    const [before, action] = clause.split(gate)
+    if (before) {
+      // A product introduction before the prerequisites is not a condition.
+      if (!action && /^(?:请)?(?:做|开发|创建|搭建)|(?:系统|平台|工作台|工具)$/.test(before)) pending = []
+      else pending.push(before)
+    }
+    if (!action) continue
+    const conditions = pending.join(',').split(/,|并且|且|同时|以及|或(?:者)?/)
+      .map(term => term.replace(/^(?:只有|当|如果|若)|时$/g, '')).filter(Boolean)
+    const alternative = pending.some(term => term.includes('或'))
+    pending = []
+    if (conditions.length < 2) continue
+    if (!evidence.some(line => {
+      const [setup, result] = line.split(gate)
+      return setup && result?.includes(action) && setup.includes('或') === alternative &&
+        conditions.every(term => setup.includes(term))
+    })) return true
+  }
+  return false
+}
+
 // Match within one step or check. A value on a different record, or a
 // verbatim copy in the goal, is weak evidence for an acceptance condition.
 export function dropsRequirement(instruction: string, effective: string, draft: Blueprint) {
   const a = draft.architecture
-  const evidence = [...draft.steps, ...draft.checks, draft.storage, a?.flow, a?.recovery, ...(a?.modules ?? [])]
-    .map(line => (line ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, ''))
+  const lines = [...draft.steps, ...draft.checks, draft.storage, a?.flow, a?.recovery, ...(a?.modules ?? [])]
+    .map(line => (line ?? '').normalize('NFKC').toLowerCase())
+  const evidence = lines.map(line => line.replace(/\s/g, ''))
+  const counted = lines.map(line => new Set(counts(line)))
   for (const sentence of instruction.split(/[。;!\n]/)) {
-    const acceptance = /验收(?:要求|标准|[:·])|预期结果|acceptance criteria/.test(sentence)
-    for (const raw of sentence.split(',')) {
-      // Scope resolution may have removed an earlier object or entire clause.
-      if (!raw.trim() || !effective.includes(raw.trim())) continue
-      const clause = raw.replace(/^\s*\d+[.)、]\s*|^.*?验收(?:要求|标准|[:·])[为:·]?/, '').replace(/\s/g, '')
+    const acceptance = acceptanceLabel.test(sentence)
+    // Scope resolution may have removed an earlier object or entire clause.
+    const parts = sentence.split(',').map(part => part.trim()).filter(part => part && effective.includes(part))
+    if (missingGate(parts, evidence)) return true
+    for (const raw of parts) {
+      const clause = raw.replace(/^\s*\d+[.)、]\s*|^.*?验收(?:要求|标准|目标|[:·])[为:·]?/, '').replace(/\s/g, '')
       if (!clause) continue
       const key = /(?:按|通过|以)([^,、并]{1,12}?)(?:关联|联动|绑定|匹配|同步)/.exec(clause)?.[1]
       if (key && !evidence.some(line => line.includes(key) &&
@@ -49,13 +93,15 @@ export function dropsRequirement(instruction: string, effective: string, draft: 
       const values = clause.match(quantities) ?? []
       const bound = values.length && [upper, lower].find(pattern => pattern.test(clause))
       const guarded = !bound && restriction.test(raw)
-      const threshold = values.length && /限|超过|低于|每|满|[<>]/.test(clause)
+      const threshold = values.length && /限|超过|低于|大于|小于|达到|每|满|[<>]/.test(clause)
       if (!guarded && !acceptance && !bound && !threshold && !/重复|冲突/.test(clause)) continue
       const anchors = Array.from(clause.matchAll(/(?=(\p{Script=Han}{2}))/gu), match => match[1]!)
-      if (!evidence.some(line => {
+      const objects = counts(raw)
+      if (!evidence.some((line, index) => {
         const numbers: string[] = line.match(quantities) ?? []
         return values.every(value => numbers.includes(value)) &&
-          (!bound || bound.test(line)) && (!guarded || restriction.test(line)) &&
+          objects.every(object => counted[index]!.has(object)) &&
+          (!bound || bound.test(line)) && (!guarded || restriction.test(lines[index]!)) &&
           anchors.filter(pair => line.includes(pair)).length >= Math.ceil(anchors.length / 3)
       })) return true
     }
