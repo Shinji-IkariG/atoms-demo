@@ -102,7 +102,10 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
   const submitted = remaining.length !== queue.length
   const { proposal, pendingPlan } = plan
   const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
-  const text = pendingPlan ? plan.cardDraft.extra : message
+  // Keep the IME range in the original draft until the candidate is committed.
+  const [composingDraft, setComposingDraft] = useState(false)
+  const editingPlan = pendingPlan && !composingDraft
+  const text = editingPlan ? plan.cardDraft.extra : message
   const placeholder = pendingPlan ? (message.trim() ? '可点「带入草稿」继续编辑，或另写补充…' : '补充计划细节…')
     : selection ? '想怎样修改这个元素？'
     : running && staged ? '继续写另一条草稿…'
@@ -115,7 +118,7 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
     ? active?.suggestions : null
   function type(next: string) { setIssue(''); setText(next); remember(key, next || null) }
   function compose(next:string) {
-    if (!pendingPlan) return type(next)
+    if (!editingPlan) return type(next)
     setIssue('')
     plan.updateCard({ extra:next })
   }
@@ -198,7 +201,7 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
     if (selection) field.current?.focus({ preventScroll:true })
   }, [selection])
   async function submit() {
-    if (!text.trim() || disabled) return
+    if (composingDraft || !text.trim() || disabled) return
     if (pendingPlan) {
       if (plan.overflow) return
       plan.updateCard({ merged:plan.draft.extra.trim(), extra:'' })
@@ -360,11 +363,13 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
         {(!pendingPlan || conflict) && selection && <div className="selection-chip"><MousePointer2 size={13}/>
           <span title={selection.selector} aria-live="polite">{inspecting ? '正在换选，暂用原元素' : '已选择 <' + selection.tag + '>'}</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
-        <textarea aria-label="继续描述需求" ref={field} maxLength={pendingPlan ? undefined : MAX_PROMPT} value={text}
-          readOnly={!!pendingPlan && disabled} placeholder={placeholder}
+        <textarea aria-label="继续描述需求" ref={field} maxLength={editingPlan ? undefined : MAX_PROMPT} value={text}
+          readOnly={editingPlan && disabled} placeholder={placeholder}
+          onCompositionStart={() => setComposingDraft(!pendingPlan)}
+          onCompositionEnd={() => setComposingDraft(false)}
           onChange={e => compose(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
         <div className="composer-bar">
-          {pendingPlan ? <button className="primary plan-add" disabled={!text.trim() || disabled || plan.overflow}
+          {pendingPlan ? <button className="primary plan-add" disabled={composingDraft || !text.trim() || disabled || plan.overflow}
             onClick={submit}>补充到计划</button> : <>
             <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
             {active && !running && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
