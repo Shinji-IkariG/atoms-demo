@@ -2,6 +2,7 @@ import { agentPlan, type AgentBrief, type BuildPhase } from '../shared/contracts
 import { normalizeDecision } from './decision.ts'
 import { productDepth } from './product-depth.ts'
 import { promptFor, schemaFor } from './prompt.ts'
+import { ReviewBudgetExceeded } from './review-budget.ts'
 import { reflectOnPlan } from './plan-reflection.ts'
 
 export type Ask = (prompt: string, schema: object, effort: 'low'|'medium'|'high', phase:BuildPhase) => Promise<string>
@@ -40,7 +41,12 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   const actionable=b?.architecture && b.architecture.modules.length>=3 && b.steps.length>=3 && b.checks.length>=2
   if ((!platform && shape==='focused') || actionable) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
-  const reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design')
+  let reviewed:string
+  try { reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design') }
+  catch (error) {
+    if (!(error instanceof ReviewBudgetExceeded)) throw error
+    return {...draft, notes:Array.from('时间不足，方案未完成二次复核。请核对后再批准。 '+draft.notes).slice(0,180).join('')}
+  }
   const result = agentPlan.parse(normalizeDecision({...brief,kind:'plan'},reviewed))
   // A reviewer can refine the proposal, never answer or narrow a pending choice.
   if (b?.questions.length && !b.questions.every(q =>
