@@ -101,14 +101,16 @@ export function exportPage(title: string, version: Version) {
         const raw=sessionStorage.getItem(reloadKey);
         if(raw===null)return;
         sessionStorage.removeItem(reloadKey);
-        if(blocked || performance.getEntriesByType("navigation")[0]?.type!=="reload")return;
+        if(performance.getEntriesByType("navigation")[0]?.type!=="reload")return;
         const record=JSON.parse(raw);
         if(record.key!==bundle.key || record.url!==location.href)return;
         const snapshot=record.snapshot;
         if(typeof snapshot!=="string" || snapshot===baseline || new TextEncoder().encode(snapshot).length>100000)return;
         const next=JSON.parse(snapshot);
         if(!next || typeof next!=="object" || Array.isArray(next))return;
-        if(record.baseline!==baseline){
+        if(record.baseline!==null && typeof record.baseline!=="string")return;
+        // An unreadable original permits recovery in memory only. Keep the write block.
+        if(!blocked && record.baseline!==baseline){
           blocked="本地数据已变更，已停止保存。";
         }else values=next;
         save(snapshot,false);
