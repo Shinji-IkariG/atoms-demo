@@ -4,21 +4,33 @@ import { compose, expect, test } from './session.ts'
 for (const kind of ['build','plan','legacy']) {
   test('确认前保留计划，确认后只传最终内容 ' + kind, async ({ page, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width:320, height:780 })
-    const posts:unknown[] = []
-    page.on('request', r => {
-      if (r.method() === 'POST' && r.url().endsWith('/jobs')) posts.push(r.postDataJSON())
-    })
     await page.goto('/')
     await compose(page).fill('测试计划')
     await page.getByRole('button', { name:'创建草稿' }).click()
     await expect(page.getByLabel('需求描述')).toBeVisible()
     const id = randomUUID()
+    const jobs = '/api' + new URL(page.url()).pathname + '/jobs'
+    const plan = await page.request.post(jobs, { data:{
+      id, kind:'plan', instruction:'调整列表', selection:'#list', baseId:null,
+    } })
+    expect(plan.ok()).toBe(true)
+    await expect.poll(async () => {
+      const response = await page.request.get(jobs + '/' + id)
+      expect(response.ok()).toBe(true)
+      return response.json()
+    }).toMatchObject({ id, kind:'plan', status:'complete' })
+
+    const posts:unknown[] = []
+    page.on('request', r => {
+      if (r.method() === 'POST' && r.url().endsWith('/jobs')) posts.push(r.postDataJSON())
+    })
     await page.route('**/api/projects/*/workspace', async route => {
       const response = await route.fetch()
       const json = await response.json()
-      if (!json.jobs.length) json.jobs.push({
-        id, kind:kind === 'legacy' ? 'plan' : kind, instruction:'调整列表', selection:'#list',
-        baseId:null, status:'complete', notes:'旧计划', createdAt:Date.now(), events:[], plan:null,
+      const source = json.jobs.find((job:{ id:string }) => job.id === id)
+      expect(source).toBeDefined()
+      Object.assign(source, {
+        kind:kind === 'legacy' ? 'plan' : kind, notes:'旧计划',
         blueprint:kind === 'legacy' ? null : {
           goal:'原目标', steps:['添加'], storage:'本地', limits:[], checks:['可添加'],
           questions:kind === 'build' ? [
@@ -58,6 +70,7 @@ for (const kind of ['build','plan','legacy']) {
       await page.getByRole('button', { name:'放弃计划' }).click()
       await extra.fill('独立草稿')
       await page.getByRole('button', { name:'恢复计划和补充' }).click()
+      await expect(page.getByRole('dialog', { name:'确认初步方案' })).toBeHidden()
       await expect(extra).toHaveValue('长'.repeat(6001))
     }
     await extra.fill('补充内容')
@@ -68,6 +81,7 @@ for (const kind of ['build','plan','legacy']) {
       await page.getByRole('button', { name:'放弃计划' }).click()
       await expect(extra).toHaveValue('独立草稿')
       await page.getByRole('button', { name:'恢复计划和补充' }).click()
+      await expect(page.getByRole('dialog', { name:'确认初步方案' })).toBeHidden()
       await expect(page.getByText('有未发送的草稿', { exact:true })).toBeVisible()
       const bring = page.getByRole('button', { name:'带入草稿' })
       await bring.click()
@@ -79,12 +93,14 @@ for (const kind of ['build','plan','legacy']) {
     await expect(editor).toHaveValue('新目标\n补充内容')
     expect(await page.locator('.thread').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(posts).toEqual([])
-    const accepted = page.waitForResponse('**/api/projects/*/jobs')
+    const accepted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(jobs))
     await confirm.click()
-    expect((await accepted).ok()).toBe(true)
+    const response = await accepted
+    expect(response.ok()).toBe(true)
+    expect(await response.json()).toMatchObject({ kind:'build', id:response.request().postDataJSON().id })
     if (isMobile) await expect(page.getByRole('button', { name:'对话', exact:true })).not.toContainText('待确认')
     expect(posts).toEqual([expect.objectContaining({
-      kind:'build', instruction:'调整列表', selection:'#list', baseId:null,
+      kind:'build', proposalId:id, instruction:'调整列表', selection:'#list', baseId:null,
       plan:'新目标\n补充内容' + (kind === 'build' ? '\n排序：时间\n分类：按颜色' : ''),
     })])
   })
