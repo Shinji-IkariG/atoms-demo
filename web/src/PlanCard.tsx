@@ -12,7 +12,7 @@ export function outline(job: Job) {
 
 type Item = { value:string, included:boolean }
 type Scope = { steps:Item[], checks:Item[] }
-type Draft = { scope?:Scope, plan:string, answers:string[], extra:string, dismissed:boolean }
+type Draft = { scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, dismissed:boolean }
 
 function readDraft(job: Job) {
   return recall<Draft>('proposal-' + job.id, {
@@ -20,22 +20,37 @@ function readDraft(job: Job) {
   })
 }
 
+// Appending a supplement leaves the original scope intact.
+function scopeEdited(job:Job, plan:string) {
+  const original = outline(job).trim()
+  const text = plan.trim()
+  return !!job.blueprint && text !== original && !text.startsWith(original + '\n')
+}
+
+function planAnswers(job:Job | undefined, draft:Draft) {
+  const questions = job?.blueprint?.questions ?? []
+  const editable = !!job && scopeEdited(job, draft.plan)
+  const omitted = questions.flatMap((_,i) => editable && draft.omitted?.includes(i) ? [i] : [])
+  const answers = questions.map((_,i) => omitted.includes(i) ? '' : draft.answers[i]?.trim() || '')
+  const decisions = questions.flatMap((q,i) => omitted.includes(i) ? [] : [q.question + '：' + answers[i]])
+  const answered = questions.flatMap((q,i) => answers[i] ? [q.question + '：' + answers[i]] : [])
+  return { questions, editable, omitted, answers, decisions, answered }
+}
+
 export function OldPlan({ job, disabled, bring }: {
   job:Job, disabled:boolean, bring:(input:string) => void,
 }) {
   const draft = readDraft(job)
-  const answers = job.blueprint?.questions.map((q,i) => {
-    const answer = draft.answers[i]?.trim()
-    return answer ? q.question + '：' + answer : ''
-  }) ?? []
-  const text = [draft.plan, ...answers, draft.extra].filter(Boolean).join('\n').trim()
+  const { answered, omitted } = planAnswers(job, draft)
+  const text = [draft.plan, ...answered, draft.extra].filter(Boolean).join('\n').trim()
   return <details className="old-plan">
     <summary>查看计划</summary>
     {job.selection && <p>原选元素 · {job.selection}</p>}
     <p>{outline(job)}</p>
     {job.blueprint?.questions.map(q => <p key={q.question}>{q.question}</p>)}
-    {(draft.plan !== outline(job) || answers.some(Boolean) || draft.extra) && <>
+    {(draft.plan !== outline(job) || answered.length > 0 || draft.extra) && <>
       <b>本标签页草稿</b>
+      {!!omitted.length && <p>草稿未包含 {omitted.length} 组问答</p>}
       <p>{text}</p>
       <button className="link" disabled={disabled || !text} onClick={() => bring(text)}>带回输入框</button>
     </>}
@@ -45,29 +60,29 @@ export function OldPlan({ job, disabled, bring }: {
 export function usePlan(job?: Job) {
   const key = 'proposal-' + job?.id
   const [saved, setSaved] = useState<{ key:string, draft:Draft, error:boolean }>()
-  const draft = saved?.key === key ? saved.draft : job ? readDraft(job) : {
+  const draft:Draft = saved?.key === key ? saved.draft : job ? readDraft(job) : {
     plan:'', answers:[], extra:'', dismissed:false,
   }
   function update(change: Partial<Draft>) {
     const next = { ...draft, ...change }
+    if (job && next.omitted?.length && !scopeEdited(job, next.plan)) next.omitted = []
     setSaved({ key, draft:next, error:!remember(key, next) })
   }
-  const questions = job?.blueprint?.questions ?? []
-  const answers = questions.map((_,i) => draft.answers[i]?.trim() || '')
-  const decisions = questions.map((q,i) => q.question + '：' + answers[i])
+  const rules = planAnswers(job, draft)
+  const { decisions } = rules
   const final = [draft.plan.trim(), ...decisions].join('\n')
   const appended = [draft.plan.trimEnd(), draft.extra.trim()].filter(Boolean).join('\n')
   const overflow = [appended.trim(), ...decisions].join('\n').length > MAX_PROMPT
-  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, questions, answers, final, appended, overflow, error:saved?.key === key && saved.error }
+  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, final, appended, overflow, error:saved?.key === key && saved.error }
 }
 
 export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
   replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
 }) {
-  const { draft, update, questions, answers, final, overflow, error } = state
+  const { draft, update, questions, answers, editable, omitted, answered, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
-  const first = answers.indexOf('')
+  const first = answers.findIndex((answer,i) => !answer && !omitted.includes(i))
   const missing = first >= 0
   const brief = state.proposal?.blueprint
   const original = state.proposal ? outline(state.proposal) : ''
@@ -90,7 +105,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const changed = structured && revised(scope)
   const empty = !draft.plan.trim() || (changed && draft.plan === prefix && !prefix.includes('\n'))
   const instruction = ['请按以下正文和已答内容重新拟定计划。', draft.plan.trim(),
-    ...questions.flatMap((q,i) => answers[i] ? [q.question + '：' + answers[i]] : []),
+    ...answered,
   ].join('\n')
   const blocked = !!conflict || empty || disabled || !!draft.extra.trim()
   function changeRow(group:keyof Scope, index:number, patch:Partial<Item>) {
@@ -122,10 +137,12 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
         : '按本地规则处理，无需每次生成。'}</p>}
     </>}
     {!!questions.length && <div className="plan-actions">
-      <strong>关键规则 · {answers.filter(Boolean).length}/{questions.length}</strong>
+      <strong>关键规则 · {answered.length}/{questions.length - omitted.length}</strong>
+      {!!omitted.length && <span className="plan-badge">本次未包含 {omitted.length} 组问答</span>}
       {missing && <button className="link" onClick={locate}>去回答第 {first+1} 题</button>}
     </div>}
     {questions.map(({ question, choices }, i) => {
+      const excluded = omitted.includes(i)
       function answer(value:string) {
         const next = [...draft.answers]
         next[i] = value
@@ -133,10 +150,17 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       }
       return <fieldset key={question} tabIndex={-1} ref={el => { fields.current[i] = el }} disabled={disabled}>
         <legend>{i+1}. {question}</legend>
-        {choices.map(choice => <button key={choice} aria-pressed={answers[i] === choice}
-          onClick={() => answer(choice)}>{choice}</button>)}
-        <textarea rows={1} aria-label={'自定义答案 ' + (i+1)} placeholder="选择上方选项或自行填写"
-          value={draft.answers[i] ?? ''} onChange={e => answer(e.target.value)}/>
+        {editable && <label className="plan-include">
+          <input type="checkbox" checked={!excluded} aria-label={'保留第 ' + (i+1) + ' 题及答案'}
+            onChange={e => update({ omitted:e.target.checked ? omitted.filter(n => n !== i) : [...omitted,i] })}/>
+          {excluded ? '已移除，勾选找回问答' : '保留此题及答案'}
+        </label>}
+        {!excluded && <>
+          {choices.map(choice => <button key={choice} aria-pressed={answers[i] === choice}
+            onClick={() => answer(choice)}>{choice}</button>)}
+          <textarea rows={1} aria-label={'自定义答案 ' + (i+1)} placeholder="选择上方选项或自行填写"
+            value={draft.answers[i] ?? ''} onChange={e => answer(e.target.value)}/>
+        </>}
       </fieldset>
     })}
     {structured && <div className="plan-scope">
@@ -158,7 +182,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <strong>最终正文</strong>
       <button className="link" onClick={() => dialog.current?.showModal()}>大屏编辑</button>
       {draft.plan !== original && <button className="link" disabled={disabled} onClick={() => {
-        if (window.confirm('恢复将替换当前正文，包括已合入的补充和逐条修改。答案和未合入的补充会保留。确定恢复？')) edit(original)
+        if (window.confirm('恢复将替换当前正文，包括已合入的补充和逐条修改。答案和未合入的补充会保留。所有问题将恢复为必答。确定恢复？')) edit(original)
       }}>恢复原计划</button>}
     </div>
     <textarea aria-label="编辑计划" value={draft.plan} readOnly={disabled}
@@ -178,7 +202,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     {error && <p role="alert">暂存失败，请先复制内容再刷新。</p>}
     {overflow ? <p role="alert">计划、答案和补充合计超过 {MAX_PROMPT} 字，请精简。</p>
       : draft.extra.trim() ? <p>请先补充到计划，或清空下方输入。</p>
-      : missing ? <button className="link" onClick={locate}>请回答所有问题后确认。前往第 {first+1} 题</button> : null}
+      : missing ? <button className="link" onClick={locate}>请回答{omitted.length ? '保留的' : '所有'}问题后确认。前往第 {first+1} 题</button> : null}
     <p>重新拟定会调用一次模型，发送当前正文和已答内容。旧计划可回看，新计划需确认后才构建。</p>
     {empty && <p>请先填写计划内容。</p>}
     {instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
