@@ -1,41 +1,15 @@
-.planning-now {
-  width: min(100%, 36rem);
-  min-width: 0;
-  margin-inline: auto;
-  padding: clamp(16px, 4vw, 28px);
-  background: white;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  font-size: 15px;
-  line-height: 1.65;
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.planning-now { min-width:0; color:var(--ink); text-align:start; overflow-wrap:anywhere; }
+.planning-now-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.planning-now-heading svg { color:var(--purple); }
+@media (prefers-reduced-motion:no-preference) {
+  .planning-now-heading svg { animation:planning-turn 1.25s linear infinite; }
+  @keyframes planning-turn { to { transform:rotate(360deg); } }
 }
-.planning-now-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.planning-now h2 { font-size: 18px; }
-.planning-now-heading > span {
-  color: var(--purple);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.planning-now h3 { font-size: 14px; margin-bottom: 6px; }
-.planning-now-original {
-  margin-block: 18px;
-  padding: 14px;
-  background: #f6f5fc;
-  border-radius: 12px;
-}
-.planning-now-original p { white-space: pre-wrap; }
-.planning-now-short { max-height: 8.25em; overflow: hidden; }
-.planning-now-original button { color: var(--purple); min-height: 44px; }
-.planning-now ol { margin: 0; padding-inline-start: 1.5em; }
-.planning-now li::marker { color: var(--purple); font-weight: 600; }
-.planning-now li + li { margin-top: 6px; }
+.planning-now-heading span { margin-left:auto; color:var(--sub); font-size:13px; font-variant-numeric:tabular-nums; }
+.planning-now-original { margin-block:18px; padding:16px; background:var(--mist); border-radius:12px; }
+.planning-now .planning-now-original h3 { color:var(--sub); font-size:13px; }
+.planning-now-original p { margin:6px 0 0; white-space:pre-wrap; }
+.planning-now-short { max-height:8em; overflow:hidden; }
+.planning-now .planning-now-original button { background:none; color:var(--purple); padding:0; min-height:40px; font-size:13px; }
+.planning-now > p { color:var(--sub); font-size:13px; }
+.planning-now strong { color:var(--ink); font-weight:600; }
