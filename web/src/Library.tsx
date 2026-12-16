@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { stamp } from './ui.ts'
 import { ArrowUpRight, AppWindow, FileText, FolderOpen, Plus, Search, Star, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
-import { api, explain, projectURL } from './client.ts'
+import { api, explain, projectURL, remember } from './client.ts'
 
 const formatter = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -11,10 +11,13 @@ function excerpt({ title, prompt }: Project) {
   return first?.trim() === title ? rest.join(' ').trim() : prompt
 }
 
-type Props = { projects: Project[], home: boolean, onChange: (project: Project) => void }
-export function Library({ projects, home, onChange }: Props) {
-  const [favorites, setFavorites] = useState(location.search.includes('favorites=1'))
-  const [query, setQuery] = useState('')
+type Props = { favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, onChange: (project: Project) => void }
+export function Library({ projects, home, favorites, setFavorites, onChange }: Props) {
+  const [query, updateQuery] = useState<string>(() => history.state?.query ?? '')
+  function setQuery(value: string) {
+    history.replaceState({ ...history.state, query: value }, '')
+    updateQuery(value)
+  }
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const normalized = query.trim().toLowerCase()
@@ -53,7 +56,8 @@ export function Library({ projects, home, onChange }: Props) {
     {error && <p className="error" role="alert">{error} <button className="link" onClick={() => location.reload()}>刷新列表</button></p>}
     {results.length ? <ul className="grid">
       {results.map(p => <li className="card" key={p.id}>
-        <a href={projectURL(p.id)} aria-label={'打开项目 ' + p.title}>
+        <a href={projectURL(p.id)} aria-label={'打开项目 ' + p.title}
+          onClick={() => { if (!home) remember('library', { id: p.id, favorites, query }) }}>
           <span className={'stamp ' + stamp(p.id)}>{p.activeId ? <AppWindow size={20}/> : <FileText size={20}/>}</span>
           <h3>{p.title}</h3>
           <p>{excerpt(p)}</p>

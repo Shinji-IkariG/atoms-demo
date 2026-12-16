@@ -15,6 +15,15 @@ const home = page === '/'
 const detail = page.match(/^\/projects\/([a-f\d-]+)(?:\/preview)?$/i)?.[1]
 const unknown = !home && page !== '/projects' && !detail
 
+const libraryURL = (favorites: boolean) => favorites ? '/projects?favorites=1' : '/projects'
+if (!detail) {
+  const previous = recall<{ id: string, favorites: boolean, query: string } | null>('library', null)
+  if (page === '/projects' && previous && location.hash === '#return-' + previous.id) {
+    history.replaceState({ query: previous.query }, '', libraryURL(previous.favorites))
+  }
+  remember('library', null)
+}
+
 function useResource<T>(fetchResource: () => Promise<T>) {
   const [data, setData] = useState<T>()
   const [error, setError] = useState('')
@@ -57,7 +66,7 @@ function Help() {
   </>
 }
 
-function Sidebar({ projects, health, refresh }: { projects: Project[], health?: Health, refresh: () => void }) {
+function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean, projects: Project[], health?: Health, refresh: () => void }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('sidebar') === 'closed' } catch { return false }
   })
@@ -81,14 +90,14 @@ function Sidebar({ projects, health, refresh }: { projects: Project[], health?: 
     <div className="nav-body">
       <nav aria-label="工作区">
         <a className="nav-item new-project" title="新建项目" href="/#new" onClick={() => setMobileMenu(false)}><Plus size={18}/><span>新建项目</span></a>
-        <Command projects={projects}/>
+        <Command projects={projects} closeMenu={() => setMobileMenu(false)}/>
         <a className="nav-item" title="首页" href="/" aria-current={home ? 'page' : undefined}>
           <House size={18}/><span>首页</span>
         </a>
-        <a className="nav-item" title="项目" href="/projects" aria-current={!home && !location.search.includes('favorites=1') ? 'page' : undefined}>
+        <a className="nav-item" title="项目" href="/projects" aria-current={!home && !favorites ? 'page' : undefined}>
           <FolderClosed size={18}/><span>项目</span>
         </a>
-        <a href="/projects?favorites=1" className="nav-item" title="收藏" aria-current={!home && location.search.includes('favorites=1') ? 'page' : undefined}>
+        <a href="/projects?favorites=1" className="nav-item" title="收藏" aria-current={!home && favorites ? 'page' : undefined}>
           <Star size={18}/><span>收藏</span>
         </a>
         <a className="nav-item" title="风格库" href="/?styles=all#styles" onClick={() => setMobileMenu(false)}>
@@ -122,6 +131,11 @@ function Status({ error, retry }: { error: string, retry: () => void }) {
 
 function Dashboard() {
   const state = useResource(api.list)
+  const [favorites, setFavorites] = useState(() => new URLSearchParams(location.search).get('favorites') === '1')
+  function filter(value: boolean) {
+    history.replaceState(history.state, '', libraryURL(value))
+    setFavorites(value)
+  }
   const health = useResource(api.health)
   const projects = state.data ?? []
   const openStyles = location.search.includes('styles=all')
@@ -154,7 +168,7 @@ function Dashboard() {
     state.setData([project, ...projects.filter(p => p.id !== project.id)])
   }
   return <div className="app">
-    <Sidebar projects={projects} health={health.data} refresh={health.retry}/>
+    <Sidebar favorites={favorites} projects={projects} health={health.data} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
         connected={Boolean(health.data?.generation)}/>}
@@ -170,7 +184,7 @@ function Dashboard() {
           </div>
           {styles && <Styles choose={t => pick(t.id)} selected={themeId} all={all}/>}
         </div>}
-        {(!home || !styles) && <Library projects={projects} home={home} onChange={update}/>}
+        {(!home || !styles) && <Library favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update}/>}
       </> : <Status {...state}/>}
     </main>
   </div>

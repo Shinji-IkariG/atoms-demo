@@ -109,7 +109,7 @@ export function Editor({ initial, standalone }: Props) {
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
-      <a href="/projects" className="text-link" aria-label="项目"><ArrowLeft size={17}/><span>项目</span></a>
+      <a href={recall<{ id?: string }>('library', {}).id === initial.project.id ? '/projects#return-' + initial.project.id : '/projects'} className="text-link" aria-label="项目"><ArrowLeft size={17}/><span>项目</span></a>
       <span className="rule"/>
       <button className="project-name" onClick={() => details.current?.showModal()} title="项目设置" disabled={draft}>
         <h1>{title}</h1>{!draft && <ChevronDown size={14}/>}

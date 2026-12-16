@@ -4,7 +4,7 @@ import type { Project } from '../../shared/contracts.ts'
 import { projectURL } from './client.ts'
 import { saveKey } from './ui.ts'
 
-export function Command({ projects }: { projects: Project[] }) {
+export function Command({ projects, closeMenu }: { projects: Project[], closeMenu: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [term, setTerm] = useState('')
   const [index, setIndex] = useState(0)
@@ -15,6 +15,11 @@ export function Command({ projects }: { projects: Project[] }) {
     { name: '浏览风格', href: '/?styles=all#styles', icon: Palette },
     ...projects.map(p => ({ name: p.title, href: projectURL(p.id), icon: Folder })),
   ].filter(item => item.name.toLowerCase().includes(term.trim().toLowerCase()))
+  function select(href: string) {
+    ref.current?.close()
+    closeMenu()
+    if (href === '/#new') document.getElementById('new')?.focus()
+  }
   function show() { setTerm(''); setIndex(0); ref.current?.showModal() }
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -39,8 +44,10 @@ export function Command({ projects }: { projects: Project[] }) {
         <input placeholder="查找项目或操作…" aria-label="搜索操作与项目" value={term} onKeyDown={e => {
           if (e.nativeEvent.isComposing || !actions.length) return
           if (e.key === 'Enter') {
-            e.preventDefault(); ref.current?.close()
-            location.assign(actions[index]!.href)
+            e.preventDefault()
+            const href = actions[index]!.href
+            select(href)
+            location.assign(href)
           } else if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
             e.preventDefault()
             setIndex((index + actions.length + (e.key === 'ArrowDown' ? 1 : -1)) % actions.length)
@@ -48,7 +55,7 @@ export function Command({ projects }: { projects: Project[] }) {
         }} onChange={e => { setTerm(e.target.value); setIndex(0) }}/><kbd>Esc</kbd>
       </label>
       <div>{actions.map(({ name, icon: Icon, href }, i) =>
-        <a key={href} href={href} onClick={() => ref.current?.close()} onMouseMove={() => setIndex(i)} aria-current={index === i || undefined}>
+        <a key={href} href={href} onClick={() => select(href)} onMouseMove={() => setIndex(i)} aria-current={index === i || undefined}>
           <Icon size={16}/><span>{name}</span>{index === i && <CornerDownLeft size={15}/>}
         </a>)}
         {!actions.length && <p>没有匹配的项目或操作</p>}
