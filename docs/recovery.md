@@ -48,6 +48,7 @@ check_rollback() {
 }
 check_rollback
 readonly -f instance_compose check_owner check_instance check_rollback
+set +eu
 printf '%s %s\n' "$previous" "$backup_image"
 ```
 
@@ -55,16 +56,67 @@ printf '%s %s\n' "$previous" "$backup_image"
 
 ## 第二步，另开干净的 Bash 演练还原
 
-在专用验收环境用合成数据。准备全新的隔离源码目录，安装锁定依赖，按 README 导出 UID/GID 对应变量和全新的 COMPOSE_PROJECT_NAME、PORT、PG_LOCAL_PORT，确认与原实例及其他实例均不冲突。使用独立密码、容器和命名卷。仅在新目录执行以下命令，DUMP 指向私有备份的绝对路径。
+仅在专用验收环境用合成数据。另开干净终端，确认 Docker 指向本机，以下命令只保留 HOME 和可信 PATH。不要加载旧环境文件或复用旧目录。先单独启动新 Bash：
+
+```bash
+env -i HOME="$HOME" PATH="$PATH" bash --noprofile --norc
+```
+
+在新 Bash 中用 `export` 设置 ARCHIVE（按[验收封包](release.md)核验过的源码 tar.gz 绝对路径）、DUMP（私有备份绝对路径）、COMPOSE_PROJECT_NAME（全新 `rehearsal-` 加小写字母或数字）、PORT 和 PG_LOCAL_PORT（两个独占的非默认空闲端口）。确认与原实例及其他实例均不冲突，禁止并发创建资源。整段执行，失败即停止，重新演练须另开终端、换名并重新解包。
 
 ```bash
 set -eu
 umask 077
-: "${DUMP:?备份文件的绝对路径}"
-: "${COMPOSE_PROJECT_NAME:?新建的隔离项目名}"
-: "${PORT:?单独的环回端口}"
-: "${PG_LOCAL_PORT:?单独的数据库端口}"
-test -s "$DUMP"
+export LC_ALL=C
+[[ ${ARCHIVE:?} = /* && ${DUMP:?} = /* && -s $ARCHIVE && -s $DUMP ]]
+project=${COMPOSE_PROJECT_NAME:?}
+[[ $project =~ ^rehearsal-[a-z0-9]+$ ]]
+for key in COMPOSE_PROJECT_NAME PORT PG_LOCAL_PORT; do
+  value=$(printenv "$key")
+  test "$value" = "${!key}"
+done
+for port in "$PORT" "$PG_LOCAL_PORT"; do
+  [[ $port =~ ^[1-9][0-9]{3,4}$ ]]
+  (( port >= 1024 && port <= 65535 && port != 5173 && port != 55432 ))
+done
+test "$PORT" != "$PG_LOCAL_PORT"
+export ATOMS_UID="$UID" ATOMS_GID="$(id -g)"
+dir=$(mktemp -d /tmp/atoms-rehearsal-XXXXXXXX)
+cd "$dir"
+tar -xzf "$ARCHIVE"
+test -f compose.yaml
+check_clean() {
+  test "$(pwd -P)" = "$dir"
+  local key path
+  for key in ${!COMPOSE_@} ${!PG@} ${!DOCKER_@} DATABASE_URL BRIDGE_SOCKET GENERATION_MODE; do
+    case $key in
+      COMPOSE_PROJECT_NAME|PG_LOCAL_PORT) continue ;;
+    esac
+    [[ ! -v $key ]]
+  done
+  for path in .git .local .env .env.*; do
+    if [[ $path == .env.example && -f $path && ! -L $path ]]; then continue; fi
+    [[ ! -e $path && ! -L $path ]]
+  done
+}
+check_clean
+pnpm install --frozen-lockfile
+check_clean
+projects=$(docker compose ls --all --format json)
+node -e 'if (JSON.parse(require("fs").readFileSync(0, "utf8")).some(
+  p => p.Name === process.env.COMPOSE_PROJECT_NAME)) process.exit(1)' <<< "$projects"
+for kind in container network volume image; do
+  args=("$kind" ls)
+  case $kind in
+    container) args+=(-a); field=Names ;;
+    image) args+=(-a); field=Repository ;;
+    *) field=Name ;;
+  esac
+  hits=$(docker "${args[@]}" --filter "label=com.docker.compose.project=$project" -q)
+  test -z "$hits"
+  names=$(docker "${args[@]}" --format "{{.$field}}")
+  [[ ! $names =~ (^|[[:space:]])$project([-_.[:space:]]|$) ]]
+done
 pnpm workspace:up
 rehearsal_compose() { docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml "$@"; }
 rehearsal_compose exec -T db pg_restore -l < "$DUMP" >/dev/null
@@ -81,7 +133,37 @@ node scripts/doctor.ts --basic
 
 ## 第三步，回到第一步的原 Bash 发布
 
-演练通过后关闭演练终端。在原终端单独执行 `check_rollback`，确认仍无写入。按 README 配套升级 bridge 和 Web，用 `node scripts/doctor.ts --compose` 检查。真实模型请求仅在专用验收实例验证。失败时暂停变更并保留现场。
+第一步成功后原终端已用 `set +eu` 关闭严格模式。第三、四步的每个括号块都要作为独立命令执行。禁止裸调核验函数，禁止用 `if`、`&&`、`||` 或 `!` 包裹整个函数调用或括号块，否则 Bash 可能忽略内部失败。
+
+演练通过后关闭演练终端，回原终端先核对停写状态：
+
+```bash
+(
+  set -eu
+  check_rollback
+)
+```
+
+通过后按 README 停旧 bridge，在原目录更新配套源码和锁定依赖，在独立终端重启 bridge 并核对就绪与协议。回原终端升级 Web：
+
+```bash
+(
+  set -eu
+  check_rollback
+  pnpm local:up
+  node scripts/doctor.ts --compose
+)
+```
+
+真实模型请求仅在专用验收实例验证。升级失败时保持停写，保留现场和原终端，不要重跑第一步。仅在原终端独立执行以下检查，核验失败就停止自动操作：
+
+```bash
+(
+  set -eu
+  check_rollback
+  instance_compose ps -a
+)
+```
 
 ## 第四步，仅在需要时回退程序
 
