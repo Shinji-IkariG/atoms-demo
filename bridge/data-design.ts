@@ -1,0 +1,7 @@
+export function dataDesignGuide(): string {
+  return `For persistent workflows, model only requested relationships. Keep single tasks simple. Real project data is not injected into generation. Never seed invented user records or imply external actions occurred.
+Give each entity a stable unique ID. Link views and related records by ID, never by name or position. Keep one source of truth per fact. Let users reopen a saved item and take the next step without retyping. Give independent follow-ups their own status and due date where relevant. Keep local calendar dates as YYYY-MM-DD without UTC shifts.
+Exclude archived items from active lists and totals. Block deletion of referenced records or explicitly resolve links in the same commit.
+On open and before each explicit commit, read window.appStore.get(key, fallback). Preserve existing keys and unknown fields on both state and records. Validate references and stage related changes together. Use the same key for window.appStore.set(key, next) in try/catch. Only on true adopt next and refresh all affected views. On every render derive filtered counts and totals from committed records. On false or throw show an error and keep edits and prior data for retry.
+If using appAI, send only user-selected input on request when window.appAI.available. Keep output editable and separate until reviewed and explicitly saved. Keep manual editing available.`
+}
