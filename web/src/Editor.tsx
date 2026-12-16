@@ -32,6 +32,7 @@ import { useWorkspace } from './useWorkspace.ts'
 import './follow-work.css'
 import './workspace-finish.css'
 import './manual-workspace.css'
+import './compact-preview.css'
 
 const LiteralEdit = lazy(() => import('./LiteralEdit.tsx').then(module => ({ default:module.LiteralEdit })))
 const Code = lazy(() => import('./Code.tsx'))

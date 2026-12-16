@@ -1,0 +1,13 @@
+@media (min-width:540px) and (max-width:760px) and (max-height:450px) {
+  /* Keep the stacked layout when notices or progress insert extra rows. */
+  .studio:not(.expanded):has(> .studio-nav + .mobile-modes + .studio-body) {
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) auto;
+    grid-template-rows:auto minmax(0, 1fr);
+  }
+  .studio .studio-body { grid-column:1 / -1; }
+  .studio .studio-nav { min-height:42px; padding:4px 8px; }
+  .studio .mobile-modes { min-height:38px; height:auto; gap:4px; padding-inline:4px; }
+  .studio .mobile-modes button { min-width:72px; }
+  .studio .stage-nav { min-height:38px; padding-block:3px; }
+}
