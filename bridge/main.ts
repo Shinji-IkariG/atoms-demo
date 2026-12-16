@@ -101,15 +101,15 @@ const server = createServer(async (req, res) => {
     res.flushHeaders()
     let started=false
     let initialPhase:string|undefined
-    const result = await createProduct(input, (prompt,schema,effort,phase) =>
-      budget.run(phase, turn => runCodex(productPrompt(credential, prompt), schema, turn, () => {
+    const result = await createProduct(input, (prompt,schema,effort,_phase,turn) =>
+      runCodex(productPrompt(credential, prompt), schema, turn, () => {
         if (!started && !turn.aborted) {
           started=true
           send({ type:'started' })
           if (initialPhase) send({ type:'phase',phase:initialPhase })
         }
-      }, credential, effort)),
-    signal, phase => {
+      }, credential, effort),
+    budget, phase => {
       if (started) send({type:'phase',phase})
       else initialPhase=phase
     })

@@ -25,11 +25,10 @@ function fixture(t: TestContext) {
   const budget = generationBudget(ctrl.signal, () => Date.now())
   const calls: BuildPhase[] = []
   async function generate(reply:(index:number, signal:AbortSignal)=>unknown, input=brief) {
-    const result = await createProduct(input, (_prompt,_schema,_effort,phase) =>
-      budget.run(phase, async signal => {
-        calls.push(phase)
-        return JSON.stringify(await reply(calls.length-1, signal))
-      }), budget.signal)
+    const result = await createProduct(input, async (_prompt,_schema,_effort,phase,signal) => {
+      calls.push(phase)
+      return JSON.stringify(await reply(calls.length-1, signal))
+    }, budget)
     budget.check()
     return result
   }
