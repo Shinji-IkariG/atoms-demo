@@ -34,16 +34,21 @@ export function generationBudget(parent: AbortSignal, now = () => performance.no
       return result
     }
 
-    const remaining = Math.floor(reviewAt - now())
-    // A critic's correction needs a fresh review. Check both slots up front,
-    // then check the actual time left again when the review starts.
-    if (remaining < MIN_TURN * (correction ? 2 : 1)) throw new ReviewBudgetExceeded()
+    // Reserve a full independent review even if the correction stalls.
+    const turnAt = correction ? reviewAt - MIN_TURN : reviewAt
+    const remaining = Math.floor(turnAt - now())
+    if (remaining < MIN_TURN) throw new ReviewBudgetExceeded()
     const timeout = new AbortController()
     const timer = setTimeout(() => timeout.abort(new ReviewBudgetExceeded()), remaining)
     const turn = AbortSignal.any([signal, timeout.signal])
     const checkTurn = () => {
       check()
-      if (timeout.signal.aborted || now() >= reviewAt) throw new ReviewBudgetExceeded()
+      // A completed correction exactly on the boundary still leaves a full
+      // review turn, but once the timer fires even late SDK success is discarded.
+      const finishedAt = now()
+      if (timeout.signal.aborted || (correction ? finishedAt > turnAt : finishedAt >= turnAt)) {
+        throw new ReviewBudgetExceeded()
+      }
     }
     let result: string
     try {

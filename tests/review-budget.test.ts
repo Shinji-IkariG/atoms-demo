@@ -73,7 +73,8 @@ for (const [index,label] of ['review','correction','reassessment'].entries()) {
       return repaired[i]
     }).finally(() => { settled = true })
     const signal = await entered.promise
-    f.tick(cutoff - Date.now() - 1)
+    const deadline = label === 'correction' ? cutoff - 10_000 : cutoff
+    f.tick(deadline - Date.now() - 1)
     assert.equal(signal.aborted, false)
     f.tick(1)
     assert.equal(signal.aborted, true)
