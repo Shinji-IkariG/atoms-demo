@@ -22,3 +22,34 @@
 @media (max-width: 540px) {
   .st-insights .grid { grid-template-columns: minmax(0, 1fr); }
 }
+.st-insights label {gap:3px}
+.st-insights textarea {min-height:4em}
+.st-insights .signal-filters,.st-insights .week-rates {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.st-insights .signal-filters label {min-width:0}
+.st-insights .signal-filters input,.st-insights .signal-filters select {margin-block-start:0}
+.st-insights .week-rate {
+  padding:14px;
+  border-radius:12px;
+  background:#f4f6f8;
+  font-variant-numeric:tabular-nums;
+}
+.st-insights .week-rate:last-child {background:var(--soft)}
+.st-insights .week-rate small {display:block}
+.st-insights .week-rate .stat {font-size:22px}
+.st-insights .week-delta {color:var(--action);font-size:16px}
+.st-insights [role=alert] {color:#a02d24}
+.st-insights [role=status] {border-top:1px solid var(--line);padding-top:16px}
+.st-insights [tabindex]:empty {display:none}
+@media(min-width:1170px) {
+  .st-insights .signal-filters {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:510px) {
+  .st-insights .signal-filters,.st-insights .week-rates {grid-template-columns:minmax(0,1fr);gap:8px}
+  .st-insights .week-rate {padding:10px 12px}
+  .st-insights .week-rate .stat {font-size:18px}
+  .st-insights .week-rate small {display:inline;margin-left:8px;font-size:12px}
+}

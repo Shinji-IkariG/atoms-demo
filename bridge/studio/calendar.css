@@ -21,3 +21,9 @@
 .st-calendar summary {cursor:pointer}
 .st-calendar .pill.due {color:#923509;background:#ffedd5}
 .st-calendar .card.highlighted {outline:2px solid var(--accent,currentColor);outline-offset:2px}
+.st-calendar > * + * {margin-top:16px}
+.st-calendar > [role=group] button {min-width:76px}
+.st-calendar .days [aria-pressed=true] small {color:inherit}
+@media(min-width:701px) {
+  .st-calendar .split {grid-template-columns:minmax(274px,2fr) minmax(0,3fr)}
+}
