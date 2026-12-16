@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { CSSProperties } from 'react'
 import {
   ArrowLeft, ArrowUpRight, ChevronDown, CircleAlert, CodeXml, Database, Download,
@@ -69,6 +70,14 @@ export function Editor({ initial, standalone }: Props) {
   const [download, setDownload] = useState<string>()
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
+  const [restoring, setRestoring] = useState(false)
+  async function confirmRestore() {
+    // Lock the frame before closing the modal can restore focus to the page.
+    flushSync(() => setRestoring(true))
+    restore.current?.close()
+    try { await state.restore() }
+    finally { setRestoring(false) }
+  }
   function switchToPreview(target: 'preview' | 'checks' | 'intent' = 'preview', completed = false) {
     setDesign(false)
     setTab(target)
@@ -220,7 +229,7 @@ export function Editor({ initial, standalone }: Props) {
   function canvas() {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
-      stylePreview={editableTarget ? stylePreview : ''}
+      restoring={restoring} stylePreview={editableTarget ? stylePreview : ''}
       projectId={id} projectTitle={title} revision={project.revision} manual={manual}
       contentGrant={!manual && workspace.contentEnabled === true && project.activeId === version.id && !past}
       contentEnabled={!past && !running && !pending && !changed && !history && !rethink && tab === 'preview' &&
@@ -322,7 +331,7 @@ export function Editor({ initial, standalone }: Props) {
       </> : <span>后台{running.kind === 'plan' ? '规划' : '构建'}中 · 保持当前视图</span>}
     </div>}
     {warnings}
-        {past && active && <div className="past-note"><span>回看 v{past.number} · 操作不会保存</span>
+        {past && active && <div className="past-note"><span>{restoring ? '正在恢复版本…' : `回看 v${past.number} · 操作不会保存`}</span>
           <button className="link" disabled={pending} onClick={() => view(active)}>返回当前</button>
           <button className="primary" disabled={!!running || busy} onClick={() => restore.current?.showModal()}>恢复此版</button>
         </div>}
@@ -432,7 +441,7 @@ export function Editor({ initial, standalone }: Props) {
       <ExportCurrentData key={id} id={id} label="导出当前数据"/>
       <div className="editor-bar">
         <button className="tool" onClick={() => restore.current?.close()}>取消</button>
-        <button className="primary" onClick={() => { restore.current?.close(); void state.restore() }}><RotateCcw size={15}/>确认恢复</button>
+        <button className="primary" onClick={confirmRestore}><RotateCcw size={15}/>确认恢复</button>
       </div>
     </dialog>
   </main>
