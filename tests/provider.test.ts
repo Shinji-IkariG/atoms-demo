@@ -6,11 +6,12 @@ import { createServer, type RequestListener, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 import { provider } from '../server/provider.ts'
 import type { AgentBrief, Job } from '../shared/contracts.ts'
 import { setup } from './support/db.ts'
 
-const protocol = { 'x-atoms-protocol': '2' }
+const protocol = { 'x-atoms-protocol': BRIDGE_PROTOCOL }
 const prompt = '制作计数器'
 const input: AgentBrief = { kind: 'plan', instruction: prompt, original: prompt, current: null }
 const plan = { title: '计数器', notes: '点击增加计数' }
@@ -47,13 +48,14 @@ test('missing bridge socket is offline', async t => {
 })
 
 for (const [version, mode, state, expected] of [
-  ['2', 'local', 'ready', 'ready'],
-  ['2', 'local', 'busy', 'busy'],
-  ['2', 'local', 'login', 'login'],
-  ['2', 'local', 'limit', 'limit'],
+  [BRIDGE_PROTOCOL, 'local', 'ready', 'ready'],
+  [BRIDGE_PROTOCOL, 'local', 'busy', 'busy'],
+  [BRIDGE_PROTOCOL, 'local', 'login', 'login'],
+  [BRIDGE_PROTOCOL, 'local', 'limit', 'limit'],
   ['1', 'local', 'ready', 'incompatible'],
-  ['2', 'service', 'ready', 'incompatible'],
-  ['2', 'local', 'unknown', 'incompatible'],
+  ['2', 'local', 'ready', 'incompatible'],
+  [BRIDGE_PROTOCOL, 'service', 'ready', 'incompatible'],
+  [BRIDGE_PROTOCOL, 'local', 'unknown', 'incompatible'],
 ] as const) {
   test('GET /ready v' + version + ' ' + mode + ' ' + state, async t => {
     const requests: string[] = []
@@ -87,20 +89,20 @@ test('POST /generate sends v2 brief and preserves split UTF-8 across started', {
     // Wait for the client to consume the first chunk before completing the Chinese character.
     response.end(bytes.subarray(split))
   })
-  assert.deepEqual(request, ['POST', '/generate', 'local', '2', 'application/json', JSON.stringify(input)])
+  assert.deepEqual(request, ['POST', '/generate', 'local', BRIDGE_PROTOCOL, 'application/json', JSON.stringify(input)])
   assert.equal(calls, 1)
   assert.deepEqual(output, plan)
 })
 
 for (const [status, version, body, message] of [
-  [429, '2', '', /已有两个任务/],
-  [426, '2', '', /版本或模式/],
+  [429, BRIDGE_PROTOCOL, '', /已有两个任务/],
+  [426, BRIDGE_PROTOCOL, '', /版本或模式/],
   [200, '1', started + result, /版本已变更/],
-  [200, '2', result.slice(0, -1), /连接已中断/],
-  [200, '2', result + '{"type":', /连接已中断/],
-  [200, '2', 'invalid\n', /格式不完整/],
-  [200, '2', '{"type":"result","result":{}}\n', /返回内容不完整/],
-  [200, '2', '{"type":"error","reason":"login"}\n', /登录不可用/],
+  [200, BRIDGE_PROTOCOL, result.slice(0, -1), /连接已中断/],
+  [200, BRIDGE_PROTOCOL, result + '{"type":', /连接已中断/],
+  [200, BRIDGE_PROTOCOL, 'invalid\n', /格式不完整/],
+  [200, BRIDGE_PROTOCOL, '{"type":"result","result":{}}\n', /返回内容不完整/],
+  [200, BRIDGE_PROTOCOL, '{"type":"error","reason":"login"}\n', /登录不可用/],
 ] as const) {
   test('generate ' + status + ' ' + message + ' (' + body.length + ' chars)', async t => {
     const client = await bridge(t, (_, res) => {

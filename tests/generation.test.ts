@@ -4,6 +4,7 @@ import { on } from 'node:events'
 import { test, type TestContext } from 'node:test'
 import type { ReportInput, Report as VerificationReport } from '../shared/checks.ts'
 import type { AgentBrief, AgentResult, Job, StartJob, Workspace } from '../shared/contracts.ts'
+import { trialSteps } from '../shared/reopen.ts'
 import { isolated, setup } from './support/db.ts'
 
 const prompt = '制作计数器'
@@ -351,4 +352,52 @@ test('verification must match the interaction steps attached to this and the bas
   a.previous = { ...a.desktop, step:2 }
   const saved = await api('PUT', path, a)
   assert.deepEqual(saved.previous, a.previous)
+})
+
+test('reopen checks require an eligible scenario, accept only outcomes and preserve existing reports', async t => {
+  const { api, generate, workspace } = await fixture(t)
+  const prior = await generate()
+  const legacyPath = 'versions/' + prior.id + '/verification'
+  const old = verificationInput()
+  await api('PUT', legacyPath, { ...old, checker:2, reopen:'ok' }, 400)
+  await api('PUT', legacyPath, old)
+  const upgraded = { ...verificationInput(old.runId), checker:2, reopen:null }
+  await api('PUT', legacyPath, upgraded)
+  await api('PUT', legacyPath, verificationInput(upgraded.runId), 400)
+  const scenario = {
+    name:'保存记录', reopen:{ input:'#name', target:'output' },
+    steps:[{action:'fill' as const, selector:'#name', value:'试填'},
+      {action:'click' as const, selector:'button', value:''},
+      {action:'contains' as const, selector:'output', value:'试填'}],
+  }
+  const current = await generate(build(prior.id), { ...result, scenario })
+  const path = 'versions/' + current.id + '/verification'
+  const ok = { result:'ok', overflow:false, step:3, wrote:true }
+  const check = { ...verificationInput(), checker:2, reopen:'ok', desktop:ok, mobile:ok }
+  for (const invalid of [null, undefined, {}, { values:{ n:'试填' } }, 'unknown']) {
+    await api('PUT', path, { ...check, reopen:invalid }, 400)
+  }
+  await api('PUT', path, { ...check, checker:1, reopen:undefined }, 400)
+  await api('PUT', path, { ...check, values:{n:'用户信息'} }, 400)
+  const saved = await api('PUT', path, check)
+  assert.deepEqual(await api('PUT', path, check),saved)
+  await api('PUT', path, { ...check, reopen:'not-read' },409)
+  const ws = await workspace()
+  assert.deepEqual(ws.active?.verification,saved)
+  assert.deepEqual(ws.data,{revision:0, values:{}})
+})
+
+test('use the exact saved-text assertion without replacing the sample in other labels', () => {
+  const rule = {
+    name:'记事', reopen:{input:'#field',target:'#list'}, steps:[
+      {action:'fill' as const, selector:'#field', value:'A'},
+      {action:'click' as const, selector:'#save', value:''},
+      {action:'contains' as const, selector:'#flag', value:'Added'},
+      {action:'contains' as const, selector:'#list', value:'A'},
+      {action:'click' as const, selector:'#remove', value:''},
+    ],
+  }
+  assert.deepEqual(trialSteps(rule,'T123')?.map(step => step.value),['T123','','Added','T123'])
+  assert.equal(trialSteps({...rule,steps:rule.steps.slice(0,3)},'T123'),null)
+  assert.equal(rule.steps[0]?.value,'A')
 })

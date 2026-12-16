@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Observation, Report, ReportInput, Scenario } from '../../shared/checks.ts'
+import { reopenPlan, trialSteps } from '../../shared/reopen.ts'
+import type { Observation, Report, ReportInput, Reopened, Scenario } from '../../shared/checks.ts'
 import type { SourceFiles, Version } from '../../shared/contracts.ts'
 import { api, ProjectError } from './client.ts'
 
-function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, signal: AbortSignal): Promise<Observation> {
+type Trial = { mode:'write' | 'read', port:MessagePort, marker:string }
+type Result = { observed:Observation, matched:boolean }
+function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, signal: AbortSignal, trial?:Trial): Promise<Result> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
     frame.inert = true
@@ -18,8 +21,8 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
     const failed = { overflow:null, step:0, wrote:false } as const
     let mounted = false
     let closed = false
-    const timer = window.setTimeout(() => finish({ ...failed, result:'timeout' }), 7500)
-    function finish(result?: Observation) {
+    const timer = window.setTimeout(() => finish({ ...failed, result:'timeout' }), trial?.mode === 'read' ? 3200 : 7500)
+    function finish(result?: Observation, matched = false) {
       if (closed) return
       closed = true
       clearTimeout(timer)
@@ -27,7 +30,7 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
       port1.close()
       port2.close()
       frame.remove()
-      if (result) resolve(result)
+      if (result) resolve({ observed:result, matched })
       else reject(signal.reason)
     }
     function cancel() { finish() }
@@ -36,7 +39,7 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
     port1.onmessage = e => {
       if (e.data?.type !== 'observation') return
       const { result, overflow, step, wrote } = e.data
-      finish({ result, overflow, step, wrote })
+      finish({ result, overflow, step, wrote }, e.data.matched === true)
     }
     frame.onload = () => {
       if (closed) return
@@ -44,22 +47,48 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
       mounted = true
       frame.contentWindow?.postMessage({
         type:'mount', files, values:{}, verify:true, steps:scenario?.steps ?? [],
-      }, '*', [port2])
+        proof:trial?.mode, marker:trial?.marker,
+      }, '*', trial ? [port2,trial.port] : [port2])
     }
     frame.src = '/sandbox'
     document.body.append(frame)
   })
 }
 
+// Run a separate text-entry trial with a unique sample. Its store travels on
+// a dedicated channel from the first sandbox to a fresh sandbox of the same version.
+async function reopen(version: Version, signal: AbortSignal): Promise<Reopened | null> {
+  const original = version.scenario
+  const plan = reopenPlan(original)
+  if (!original || !plan) return null
+  const marker = 'T' + crypto.randomUUID().slice(0, 6)
+  const steps = trialSteps(original, marker)!
+  const { port1, port2 } = new MessageChannel()
+  try {
+    const result = await probe(version.files, { ...original, steps }, false, signal, { mode:'write', port:port1, marker })
+    if (result.observed.result !== 'ok') return 'inconclusive'
+    if (!result.matched) return 'not-written'
+    const readback: Scenario = { name:'重开', steps:[{ action:'contains', selector:plan.target, value:marker }] }
+    const check = await probe(version.files, readback, false, signal, { mode:'read', port:port2, marker })
+    if (!['ok','missing','mismatch','blank'].includes(check.observed.result)) return 'inconclusive'
+    if (!check.matched) return 'not-read'
+    return check.observed.result === 'ok' ? 'ok' : 'not-visible'
+  } finally {
+    port1.close()
+    port2.close()
+  }
+}
+
 async function measure(version: Version, signal: AbortSignal): Promise<ReportInput> {
-  const [desktop, mobile, previous] = await Promise.all([
+  const [desktop, mobile, previous, retention] = await Promise.all([
     probe(version.files, version.scenario, false, signal),
     probe(version.files, version.scenario, true, signal),
     version.previousScenario ? probe(version.files, version.previousScenario, false, signal) : null,
+    reopen(version, signal),
   ])
   return {
     runId:crypto.randomUUID(), previousRunId:version.verification?.runId ?? null,
-    checker:1, desktop, mobile, previous,
+    checker:2, desktop:desktop.observed, mobile:mobile.observed, previous:previous?.observed ?? null, reopen:retention,
   }
 }
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
+import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
 import { initialTitle } from '../shared/contracts.ts'
@@ -242,6 +243,11 @@ export async function openStore(schema = 'public') {
           if (item.step > steps || (item.result === 'ok' && (item.step !== steps || item.overflow == null))) return false
           if (['missing','disabled','mismatch'].includes(item.result) && item.step === 0) return false
           return true
+        }
+        const recheck = !!reopenPlan(stored.scenario)
+        if (recheck !== (input.checker === 2 && input.reopen !== null) ||
+            (last?.checker === 2 && input.checker === 1)) {
+          throw new ApiError(400, 'INVALID_REQUEST', '重开检查与版本不匹配，请重新加载工作区。')
         }
         if (!matches(input.desktop, stored.scenario) || !matches(input.mobile, stored.scenario) ||
             !!input.previous !== !!stored.previousScenario || (input.previous && !matches(input.previous, stored.previousScenario))) {

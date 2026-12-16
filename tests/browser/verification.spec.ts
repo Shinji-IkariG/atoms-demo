@@ -142,3 +142,70 @@ test('回看历史时对话与预览的检查入口都打开指定版本', async
   await expect(button(page, '打开 v2 检查记录')).toHaveCount(0)
   await expect(app.locator('h1')).toHaveText('新版')
 })
+
+test('试写副本重开读到记录，报告不传文字，用户项目和数据库保持原值', async ({page}) => {
+  const writes: string[] = []
+  const reports: string[] = []
+  page.on('request', req => {
+    if (req.method() !== 'PUT') return
+    if (req.url().endsWith('/data')) writes.push(req.postData()!)
+    if (req.url().endsWith('/verification')) reports.push(req.postData()!)
+  })
+  const app = await build(page,'重开保存')
+  await checks(page,1)
+  await expect(row(page, '重开验证')).toContainText('新副本读取并显示了试写记录')
+  await expect(page.locator('iframe[aria-hidden="true"]')).toHaveCount(0)
+  expect(writes).toHaveLength(0)
+  await button(page,'预览').click()
+  await expect(app.locator('output')).toBeEmpty()
+  await app.getByLabel('待保存').fill('用户自己的记录')
+  await app.getByRole('button', { name:'保存' }).click()
+  await expect(page.getByText('数据已保存')).toBeVisible()
+  await checks(page,1)
+  const done = page.waitForResponse('**/versions/*/verification')
+  await button(page,'重新检查').click()
+  const verification = await (await done).json()
+  expect(verification.reopen).toBe('ok')
+  for (const input of reports) {
+    expect(input).not.toMatch(/T[a-f0-9]{6}|用户自己的记录|试写副本|answer|values/)
+  }
+  expect(writes).toHaveLength(1)
+  const stored = await (await page.request.get('/api' + new URL(page.url()).pathname + '/workspace')).json()
+  expect(stored.data).toEqual({revision:1, values:{answer:'用户自己的记录'}})
+  await page.reload()
+  await expect(app.locator('output')).toHaveText('用户自己的记录')
+  await checks(page,1)
+  await expect(row(page,'重开验证')).toContainText('新副本读取并显示了试写记录')
+  expect(reports).toHaveLength(2)
+})
+
+for (const [prompt,why] of [
+  ['重开未保存','保存的数据里却没有找到试写记录'],
+  ['重开不读','未观察到应用读取试写记录'],
+  ['重开不显示','指定位置未显示试写文字'],
+  ['重开闪现','指定位置未显示试写文字'],
+] as const) {
+  test(prompt + '时界面交互仍通过，重开问题可放入修复建议', async ({page}) => {
+    await build(page,prompt)
+    await panel(page,'工作区')
+    await expect(button(page,'打开 v1 检查记录')).toContainText('重开检查有提醒')
+    await button(page,'打开 v1 检查记录').click()
+    await passed(page)
+    await expect(row(page,'重开验证')).toContainText(why)
+    await button(page,'整理修复建议').click()
+    await expect(page.getByLabel('继续描述需求')).toHaveValue(new RegExp(why))
+  })
+}
+
+test('重开检查允许防抖保存与异步读取', async ({page}) => {
+  await build(page,'重开延迟')
+  await checks(page,1)
+  await expect(row(page,'重开验证')).toContainText('新副本读取并显示了试写记录')
+})
+test('随机文字未满足输入要求时，提示手动核验且不误报功能错误', async ({page}) => {
+  await build(page,'重开限制')
+  await checks(page,1)
+  await passed(page)
+  await expect(row(page,'重开验证')).toContainText('未完成重开验证')
+  await expect(button(page,'整理修复建议')).toHaveCount(0)
+})
