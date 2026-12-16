@@ -71,10 +71,25 @@ function lifecycle(text: string) {
     ((records && route) || (closure && (route || stages) && (records || workspace.test(text))))
 }
 
+// Reports can name linked modules or describe a correction without authorizing it.
+// Keep independent writes when only the receiving view is read-only.
+function observational(text: string) {
+  const [goal = ''] = text.split('【应用设计】', 1)
+  const passive = /预览|只读|仅供查看|只能查看|说明|讲解|展示|查看|统计|显示|列出|\b(?:read[ -]only|view[ -]only|explain|glossary|preview|display|show|list|highlight|statistics|how to)\b/
+  if (!passive.test(goal)) return false
+  const action = /联动|回补|出库|入库|发放|扣减|登记|录入|导入|修改|更正|修正|撤回|提交|扣库存|核销|重算|管理|\b(?:edit|change|submit|save|import|correct|undo|reverse|recalculate|manage|update|backfill)\b/
+  return !goal.split(/\.\s+|(?<=\p{Script=Han})\s+|\bbut\b|但/u).some(part =>
+    action.test(part) && (!passive.test(part) || /(?:后|并|再)(?:展示|查看|统计|显示)|\band (?:display|show)\b/.test(part)))
+}
+
 function reviewScope(brief: AgentBrief) {
-  const { text, focused } = resolvedScope(brief)
+  const { text: resolved, focused } = resolvedScope(brief)
+  // Keep prohibitions on double counting, but discard explicitly excluded actions.
+  const text = brief.current ? resolved : resolved.replace(
+    /(?:禁止|不允许|不支持|不得|不再|不(?=重算|修改|联动|同步|防重|去重))(?!重复)[^但\s]*|\b(?:do not|don't|never|no) (?:edit|change|import|undo|reverse|correct|update|recompute|recalculate|sync|link|linked|bulk|batch)\b[^.]*?(?=\bbut\b|\.|$)/g, ' ')
   if (focused || brief.selection || narrow.test(text) || staticPage.test(text)) return null
   if (gameTask.test(text) || targetedEdit(brief)) return null
+  if (!brief.current && observational(text)) return null
   const journey = lifecycle(text)
   const connected = linked.test(text)
   const count = responsibilities.filter(pattern => pattern.test(text)).length
@@ -90,15 +105,19 @@ function reviewScope(brief: AgentBrief) {
 
 // A single workflow can affect many records or apply the same effect twice.
 function needsConsistencyReview(text: string) {
-  const batch = /批量|成批|整批|\b(?:bulk|batch)\b/.test(text)
-  const correction = /补签|补录|更正|冲正|撤销|回滚|\b(?:correct(?:ions?|ed|ing)?|backfill|reverse|undo|roll back)\b/.test(text)
+  const batch = /批量|成批|整批|多笔|多条|\b(?:bulk|batch|selected)\b/.test(text)
+  const correction = /补签|补录|更正|纠错|修正|冲正|撤销|撤回|回滚|\b(?:correct(?:ions?|ed|ing)?|backfill|reverse|undo|roll back|replace)\b/.test(text)
   const effect = /出入库|出库|入库|扣减|扣款|扣除|退款|转账|核销|发放|\b(?:stock movements?|deduct\w*|debits?|charges?|refunds?|transfers?|redeem\w*)\b/.test(text)
-  const aggregate = /(?:重算|重新计算|更新|重计|核对).*(?:结存|库存|余额|人数|合计|总额|总数)|\b(?:recalculate|recompute|update|reconcile|recount)\b.*\b(?:balances?|stock|inventory|headcounts?|attendance|totals?|counts?)\b/.test(text)
-  const once = /防重|去重|幂等|重复(?:提交|扣|计|发|入账|处理)|\b(?:idempoten\w*|duplicates?|twice|double[ -]?(?:count|charg|deduct)\w*|exactly once)\b/.test(text)
-  const write = /导入|入账|提交|写入|\b(?:imports?|postings?|submit|writes?)\b/.test(text)
-  return (effect && (once || correction)) ||
-    (aggregate && (batch || correction)) ||
-    (once && (correction || (batch && write)))
+  const write = /导入|入账|提交|写入|登记|录入|修改|保存|\b(?:imports?|postings?|submit|writes?|edit|save|register|change)\b/.test(text)
+  const once = /防重|去重|幂等|重复(?:提交|扣|计|发|入账|处理)|只生效一次|不能多算|\b(?:idempoten\w*|duplicates?|twice|double[ -]?(?:count|charg|deduct)\w*|exactly once|deduplicat\w*)\b/.test(text)
+  if (effect && (correction || once)) return true
+  if (once && (write || correction)) return true
+
+  const aggregate = /(?:重算|重新计算|更新|重计|同步|刷新).{0,24}(?:结存|库存|余额|人数|合计|总额|总数|余量|余票|余位|可借量|累计|积分)|(?:累计|余额|总数|库存)随之变化|\b(?:recalculate|recompute|update|refresh|reconcile|recount|sync)\b.{0,50}\b(?:balances?|stock|inventory|headcounts?|attendance|totals?|counts?|availability|points?)\b/.test(text)
+  if (aggregate && (batch || correction || write)) return true
+
+  const shared = /(?:读取|显示|同步|反映).{0,12}同一|(?:两个|多个|各)(?:视图|页面|模块).{0,10}(?:反映|同步|恢复)|\b(?:read|show|reflect|share|display) the same (?:value|availability|balance|status|record|count|data)\b/.test(text)
+  return shared && (write || correction || /取消|\b(?:update|release)\b/.test(text))
 }
 
 // If an unfamiliar line of business surfaced only during design, still budget
