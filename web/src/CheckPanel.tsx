@@ -10,7 +10,7 @@ const names = {
 const labels = {
   ok:'通过', blank:'未发现可见内容', runtime:'遇到脚本错误或受限资源',
   timeout:'等待超时，检查未完成', missing:'找不到可见元素', disabled:'操作目标不可用',
-  mismatch:'实际结果与预期不符', storage:'试写超过容量', navigation:'页面跳转，检查中止',
+  mismatch:'实际结果与预期不符或未观察到预期变化，交互待确认', storage:'试写超过容量', navigation:'页面跳转，检查中止',
 }
 const stamp = new Intl.DateTimeFormat('zh-CN', {
   month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false,
@@ -89,7 +89,7 @@ function repairText(version: Version) {
   }
   return ['请修复 v' + version.number + ' 的浏览器检查问题，保留现有功能、数据键和可用的交互。', ...problems,
     ...Array.from(examples, rule => '复现步骤「' + rule.name + '」\n' + scenarioText(rule)),
-    '请确认预期行为，若问题来自测试步骤请同步修正。'].join('\n')
+    '请确认预期行为，若步骤只验证输入回显或静态内容，请改为检查操作产生的结果。'].join('\n')
 }
 type Props = {
   version: Version, checks: ReturnType<typeof useChecks>, canRepair: boolean, suggest: (text: string) => void,
