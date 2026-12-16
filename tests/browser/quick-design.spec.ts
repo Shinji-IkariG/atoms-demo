@@ -14,6 +14,7 @@ test('可视修改能还原草稿并把文字和主题保存为新版本', async
   await input.fill('临时文字')
   await button('暂存文字').click()
   await button('还原').click()
+  await button('确认还原').click()
   await expect(input).toHaveValue('测试页')
   await button('松石绿').click()
   await input.fill('<em>新标题</em> & 说明')

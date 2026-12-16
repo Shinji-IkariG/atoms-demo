@@ -35,5 +35,6 @@ test('预览快捷修改保护未暂存文字，切换对话和刷新后可继�
   await button('暂存文字').click()
   await expect(button('保存版本')).toBeEnabled()
   await button('还原').click()
+  await button('确认还原').click()
   await expect(input).toHaveValue('测试页')
 })
