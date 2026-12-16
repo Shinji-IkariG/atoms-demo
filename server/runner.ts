@@ -1,3 +1,4 @@
+import { checkRuntimeAI } from './approved-mode.ts'
 import { EventEmitter } from 'node:events'
 import { JOB_TIMEOUT } from '../shared/limits.ts'
 import type { AgentBrief, StartJob } from '../shared/contracts.ts'
@@ -30,15 +31,16 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       if (!await store.progress(jobId, 'checking')) return
       signal.throwIfAborted()
       events.emit(jobId)
+      const architecture = result.blueprint?.architecture
       if ('files' in result) {
-        const architecture = result.blueprint?.architecture
         if (expectedAI !== undefined && (!architecture || !!architecture.ai !== expectedAI)) {
           throw new ApiError(422, 'INVALID_CODE', expectedAI
             ? '已批准的方案需要应用内 AI，但生成结果未声明此能力。请重新生成。'
             : '已批准的方案仅使用本地逻辑，但生成结果未明确保持应用内 AI 关闭。请重新生成。')
         }
-        validateFiles(result.files, architecture)
       }
+      checkRuntimeAI(generator.mode, !!architecture?.ai)
+      if ('files' in result) validateFiles(result.files, architecture)
       // A shutdown or lost lease during checking must not start a completion write.
       signal.throwIfAborted()
       await store.finish(owner, id, jobId, { status: 'complete', result })
@@ -63,7 +65,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       const pending = Promise.withResolvers<void>()
       submitting.add(pending.promise)
       try {
-        const { job, brief, expectedAI } = await store.submit(owner, id, input)
+        const { job, brief, expectedAI } = await store.submit(owner, id, input, generator.mode)
         // Replays have no brief and do not own the original job.
         if (!brief) return job
         if (closing) {
