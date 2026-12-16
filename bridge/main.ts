@@ -9,6 +9,7 @@ import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT } from '../shared/limits.ts'
 import { generationBudget } from './review-budget.ts'
 import { createProduct } from './product.ts'
 import { runCodex } from './sdk.ts'
+import { productPrompt } from './service-guide.ts'
 
 process.umask(0o077)
 const socketPath = resolve(process.env.BRIDGE_SOCKET || '.local/bridge/agent.sock')
@@ -101,7 +102,7 @@ const server = createServer(async (req, res) => {
     let started=false
     let initialPhase:string|undefined
     const result = await createProduct(input, (prompt,schema,effort,phase) =>
-      budget.run(phase, turn => runCodex(prompt, schema, turn, () => {
+      budget.run(phase, turn => runCodex(productPrompt(credential, prompt), schema, turn, () => {
         if (!started && !turn.aborted) {
           started=true
           send({ type:'started' })
