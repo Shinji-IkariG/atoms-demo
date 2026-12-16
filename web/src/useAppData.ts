@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppState, SaveState, Workspace } from '../../shared/contracts.ts'
+import { MAX_DATA } from '../../shared/limits.ts'
 import { api, explain, ProjectError, recall, remember } from './client.ts'
 
 type Values = AppState['values']
@@ -11,14 +12,32 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function identifier(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
+  return typeof value === 'string' && /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value)
+}
+
+// Match saveState before serialization can turn overflowing numbers into null.
+// The server schema uses Buffer, so measure UTF-8 bytes with TextEncoder here.
+function validData(value: unknown, depth = 0): boolean {
+  if (depth > 64) return false
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return value.isWellFormed() && !value.includes('\0')
+  if (value === null || typeof value !== 'object') return true
+  return Object.entries(value).every(([key, child]) => validData(key) && validData(child, depth + 1))
+}
+
+function validValues(value: unknown): value is Values {
+  return record(value) && Object.keys(value).every(key => key.length > 0 && key.length <= 120)
+    && validData(value) && new TextEncoder().encode(JSON.stringify(value)).length <= MAX_DATA
 }
 
 function isBatch(value: unknown): value is Batch {
   if (!record(value) || !record(value.first)) return false
+  if (Object.keys(value).some(key => !['first', 'latest', 'build', 'conflict'].includes(key))) return false
+  if (Object.keys(value.first).some(key => !['versionId', 'revision', 'values'].includes(key))) return false
   const { versionId, revision, values } = value.first
-  return identifier(versionId) && typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
-    && record(values) && (value.latest === undefined || record(value.latest))
+  return identifier(versionId) && typeof revision === 'number' && Number.isInteger(revision)
+    && revision >= 0 && revision <= 2147483647
+    && validValues(values) && (value.latest === undefined || validValues(value.latest))
     && (value.build === undefined || identifier(value.build))
     && (value.conflict === undefined || typeof value.conflict === 'boolean')
 }
@@ -29,10 +48,7 @@ function readBatch(key: string): Batch | null | 'broken' {
     const raw = sessionStorage.getItem('draft:' + key)
     if (raw === null) return null
     const value: unknown = JSON.parse(raw)
-    if (!isBatch(value)) return 'broken'
-    // Deeply nested JSON can parse successfully but fail during replay or export.
-    JSON.stringify(value)
-    return value
+    return isBatch(value) ? value : 'broken'
   } catch { return 'broken' }
 }
 
