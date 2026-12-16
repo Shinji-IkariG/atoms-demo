@@ -9,15 +9,16 @@ const note = '雨后观察到两只白鹭'
 const change = '把标题颜色改为绿色'
 const choice = '对照原文逐项核对后采用'
 
-for (const branch of ['手工保存', '批准升级', '阻止违规升级']) {
+for (const branch of ['手工保存', '批准升级', '阻止违规升级', '服务模式重拟提示']) {
   test('本地笔记改色触发应用内 AI 提案 · ' + branch, async ({ page, isMobile }) => {
+    const service = branch === '服务模式重拟提示'
     const manual = branch !== '批准升级'
     const db = await isolated()
     const calls: ContentBrief[] = []
     const posts: StartJob[] = []
     const requests: unknown[] = []
     const stop = await serve(db.store, {
-      mode:'local',
+      mode:service ? 'service' : 'local',
       async ready() { return true },
       async generateContent(input) {
         calls.push(input)
@@ -27,7 +28,7 @@ for (const branch of ['手工保存', '批准升级', '阻止违规升级']) {
         await started()
         // Always suggest AI on the direct edit. The negative case ignores the veto even on retry.
         const ai = !!input.current && (!input.plan || branch !== '手工保存')
-        return {
+        const result = {
           title:'观察笔记', notes:'保存观察记录',
           blueprint:{
             goal:'记录观察', steps:['输入笔记','保存'], checks:['查看笔记'], storage:'本地', limits:[], questions:[],
@@ -53,6 +54,9 @@ for (const branch of ['手工保存', '批准升级', '阻止违规升级']) {
               }` : ''),
           },
         }
+        // Service deployments can return an AI proposal but cannot run AI files.
+        if (service && ai) return { title:result.title, notes:result.notes, blueprint:result.blueprint }
+        return result
       },
     }, '127.0.0.1', 0, false)
     try {
@@ -93,8 +97,23 @@ for (const branch of ['手工保存', '批准升级', '阻止违规升级']) {
       await expect(app.locator('output')).toHaveText(note)
       if (isMobile) await button('对话').click()
       await page.getByLabel('继续描述需求').fill(change)
+      if (service) {
+        await button('创作模式，当前为构建').click()
+        await page.getByRole('button', { name:/^计划/ }).click()
+      }
       await button('发送').click()
       const review = page.getByRole('article').filter({ hasText:change })
+      const notice = review.getByRole('status').filter({ hasText:'此方案建议新增应用内 AI' })
+      await expect(notice).toBeVisible()
+      await expect(notice).toContainText('上一版仍可使用，AI 不会自动开启')
+      if (service) {
+        await expect(notice).toContainText('可补充「只用本地逻辑」后重新拟定')
+        await expect(review.getByRole('button',{ name:'确认构建', exact:true })).toBeDisabled()
+        unchanged(await read())
+        return
+      }
+      await expect(notice).toContainText('可勾选「只用本地逻辑」')
+      await expect(notice).toContainText('每次调用前也会单独确认')
       await review.getByRole('button',{ name:choice }).click()
       const toggle = review.getByRole('checkbox',{ name:'只用本地逻辑，不启用应用内 AI' })
       await expect(toggle).not.toBeChecked()
