@@ -16,3 +16,16 @@
 .reply-panel .plan-add { margin-left:auto; }
 .plan-badge { color:#5142c5; background:#eeeaff; padding:2px 5px; border-radius:6px; font-size:12px; }
 .old-plan p,.plan-card p,.agent [role=alert] { overflow-wrap:anywhere; white-space:pre-wrap; }
+.plan-card .plan-actions { font-size:13px; }
+.plan-card .plan-actions strong { margin-right:auto; }
+.plan-card fieldset:focus { outline:2px solid var(--purple); outline-offset:4px; }
+.plan-row { display:grid; grid-template-columns:30px minmax(0,1fr); align-items:center; }
+.plan-row input { width:18px; height:18px; accent-color:var(--purple); }
+.plan-row textarea:disabled { opacity:.6; }
+.plan-card > textarea { max-height:46dvh; }
+.plan-dialog { margin:auto; width:min(850px,96vw); padding:16px; border:0; border-radius:16px; font-size:13px; }
+.plan-dialog::backdrop { background:#19163277; }
+.plan-card .plan-dialog textarea { height:68dvh; max-height:none; min-height:0; resize:none; font-size:16px; }
+.plan-review { margin:12px 0; font-size:13px; }
+.plan-review summary { color:var(--purple); cursor:pointer; }
+.plan-review p { padding:10px; background:white; border-radius:8px; }
