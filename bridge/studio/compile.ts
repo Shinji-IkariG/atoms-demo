@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { knownBody } from './known-body.ts'
 import { sourceFiles, type SourceFiles } from '../../shared/contracts.ts'
 import { parseStudio, type StudioConfig } from './spec.ts'
 import type { Selection } from './selection.ts'
@@ -62,7 +63,11 @@ export function readComposition(files: SourceFiles | null | undefined): Selectio
     if (typeof topicsDesk!=='boolean') return null
     const cfg = parseStudio(studio)
     const canonical = compileStudio(cfg,topicsDesk)
-    return canonical.html===files.html && canonical.css===files.css && canonical.js===files.js ? {studio:cfg,topicsDesk} : null
+    if(canonical.html!==files.html || canonical.css!==files.css) return null
+    const choice={studio:cfg,topicsDesk}
+    if(canonical.js===files.js)return choice
+    const header=signature+JSON.stringify(choice)+';\n'
+    return files.js.startsWith(header) && knownBody(choice,files.js.slice(header.length)) ? choice : null
   } catch { return null }
 }
 

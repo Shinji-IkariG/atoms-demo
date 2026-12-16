@@ -59,7 +59,7 @@ function library(s) {
     const children = docs.filter(d=>d.parentId===docId);
     main.append(box('stack lib-detail',
       box('row', btn('返回内容库', back), el('span', { class: 'eyebrow' }, brand.name)),
-      box('panel stack', meta(doc), el('h2', {}, heading(doc)),
+      box('panel stack', meta(doc), el('h2', {id:'library-title'}, heading(doc)),
         (topic || from || children.length>0) && box('row',
           topic && btn('选题 · '+topic.question,()=>s.go('topics',{topicId:topic.id})),
           from && btn('来源 · '+label(from.format),()=>s.go('library',{docId:from.id})),

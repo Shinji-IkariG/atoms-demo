@@ -145,6 +145,7 @@ function compose(s) {
   }
   const body = control(data, 'text', '直接撰写或粘贴正文，预览会同步更新', 13)
   const title = control(data, 'title', '为稿件取一个便于检索的标题')
+  title.id = 'document-title'
   const need = control(data, 'need', '写明受众、目的、必提信息和表达禁区', 3)
   function suggested(name, label, options) {
     const input = control(data, name, '自由填写或选择下方建议')
@@ -249,7 +250,7 @@ function compose(s) {
         el('div', { class: 'row' }, el('strong', {}, '稿件编辑'), count),
         field('正文', body),
         el('div', { class: 'row' },
-          btn(doc?.status === 'approved' ? '改存为草稿' : '保存草稿', () => save('draft')),
+          btn(doc?.status === 'approved' ? '改存为草稿' : '保存草稿', () => save('draft'), 'secondary', {id:'save-draft'}),
           btn('审定入库', () => save('approved'), 'primary')),
         el('strong', {}, '实时预览'), preview)))
 }

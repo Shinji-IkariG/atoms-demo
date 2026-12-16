@@ -11,6 +11,9 @@ test('保存后检查当前客户，重开后检查当前选中的客户', () =>
   const sample = rule.steps[1]!.value
   assert.ok(sample.trim())
   assert.equal(rule.steps[3]!.value, sample)
+  assert.equal(rule.steps.length,8)
+  assert.equal(rule.steps[5]!.value,rule.steps[7]!.value)
+  assert.equal(rule.steps[7]!.selector,'#library-title')
 })
 
 test('重开试写用新名称同时替换输入和保存断言，保留原场景', () => {
