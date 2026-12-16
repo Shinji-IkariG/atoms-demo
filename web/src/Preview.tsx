@@ -40,6 +40,7 @@ type Props = {
   projectId:string, projectTitle:string, revision:number, manual:boolean, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
   onSelect: (selection: Selection) => void, onEscape: () => void, onReload: () => void,
+  onRuntimeFeedback?: () => void,
   dataQueue: ReturnType<typeof useAppData>,
 }
 
@@ -55,7 +56,10 @@ export function Preview(props: Props) {
   const latest = useRef(props)
   latest.current = props
   const [ready, setReady] = useState(false)
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<'runtime' | 'navigation'>()
+  const error = failure === 'navigation' ? '预览发生了页面跳转。请刷新预览后再试。'
+    : failure === 'runtime' ? (props.manual ? '应用运行时遇到错误。请在项目的代码面板中检查问题。'
+      : '应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。') : ''
   const grant = props.contentGrant && version.contentAI === true && !historical
   const content = useContent(channel, {
     projectId:props.projectId, revision:props.revision, versionId:version.id,
@@ -74,8 +78,7 @@ export function Preview(props: Props) {
       frameRef.current.dataset.edited = 'true'
     if (msg.type === 'form-submitted' && e.target === channel.current && frameRef.current)
       frameRef.current.dataset.edited = 'submitted'
-    if (msg.type === 'runtime-error') setError(latest.current.manual ?
-      '应用运行时遇到错误。请在项目的代码面板中检查问题。' : '应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
+    if (msg.type === 'runtime-error') setFailure('runtime')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'storage-protected') setStorageError(protectedStorage)
     if (msg.type === 'escape') latest.current.onEscape()
@@ -93,7 +96,7 @@ export function Preview(props: Props) {
   function mount(element: HTMLIFrameElement) {
     if (channel.current || !element.contentWindow) {
       channel.current?.close()
-      setError('预览发生了页面跳转。请刷新预览后再试。')
+      setFailure('navigation')
       return
     }
     const { port1, port2 } = new MessageChannel()
@@ -139,6 +142,8 @@ export function Preview(props: Props) {
       </span>}
     {(error || storageError) ? <div className="frame-warning" role="alert">
       <AlertCircle size={16}/><span>{error || storageError}</span>
+      {failure === 'runtime' && props.onRuntimeFeedback &&
+        <button className="link" onClick={props.onRuntimeFeedback}>带到追改</button>}
       {!error && storageError === protectedStorage
         ? <button className="link" onClick={() => setStorageError('')}>知道了</button>
         : <button className="link" onClick={props.onReload}>重新载入</button>}
