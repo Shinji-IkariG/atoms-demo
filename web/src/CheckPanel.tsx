@@ -55,11 +55,11 @@ function details(version: Version) {
   ]
 }
 export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | 'checks'> & { open: () => void }) {
-  const [hidden, setHidden] = useState<string>()
+  // Editor keys this notice by version. Completing a check must not reopen it.
+  const [hidden, setHidden] = useState(false)
+  if (hidden) return null
   const failed = details(version).find(row => !good(row.item))
   const report = version.verification
-  const key = checks.error || report?.runId || version.id
-  if (hidden === key) return null
   const issue = !checks.pending && (checks.error || failed || reopenIssue(report))
   const Icon = checks.pending ? LoaderCircle : issue ? CircleAlert : report && version.scenario ? CircleCheck : ListChecks
   const name = version.scenario?.name
@@ -72,7 +72,7 @@ export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | '
       <span role="status"><b>v{version.number} · {result}</b>{!issue && name && <span>试试「{name}」</span>}</span>
       <small>详情<ArrowRight size={13}/></small>
     </button>
-    <button type="button" title="收起检查提示" onClick={() => setHidden(key)}><X size={14}/></button>
+    <button type="button" title="收起检查提示" onClick={() => setHidden(true)}><X size={14}/></button>
   </div>
 }
 
