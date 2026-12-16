@@ -23,12 +23,24 @@ function request(brief: AgentBrief) {
 // A mismatch warrants another look, not enabling AI or deciding an open choice.
 function writingMode(text: string) {
   let mode: boolean | undefined
-  for (const part of text.split(/[\n,。;!]/)) {
+  for (const part of text.split(/[\n,。;!.]/)) {
     // Cancelling a particular run and keeping a manual publication step do
     // not disable writing assistance for the project.
     if (/取消(?:一次|本次)?\s*ai.{0,12}(?:后|时|请求)/.test(part)) continue
-    if (/(?:不要|不用|不使用|不调用|取消|去掉|禁用|关闭|移除|无需|不需要)\s*(?:应用内\s*)?(?:ai|模型)|(?:改为|改成|仅|只|全程|全部|纯)(?:用)?(?:手工(?=$|撰写|编辑|写|创作|起草)|手写|手动撰写|本地逻辑)/.test(part)) mode = false
-    else if (/应用内\s*ai\s*用途|(?:ai|模型)\s*(?:辅助|来|帮我|自动)?\s*(?:起草|草拟|写|撰写|生成|改写|润色|翻译)/.test(part)) mode = true
+    const disabled = /(?:不要|不用|不使用|不调用|取消|去掉|禁用|关闭|移除|无需|不需要|禁止)\s*(?:应用内\s*)?(?:ai|模型)|(?:改为|改成|仅|只|全程|全部|纯)(?:用)?(?:手工(?=$|撰写|编辑|写|创作|起草)|手写|手动撰写|本地逻辑)/
+    const disabledEnglish = /\b(?:(?:(?:no|without|disable|remove|turn off) |(?:never|do not|don't|don’t) (?:use |let |allow )?)(?:in-app )?ai|ai (?:is )?(?:disabled|forbidden|not allowed)|manual (?:writing|drafting) only|(?:write|draft) (?:only )?by hand)\b/
+    if (disabled.test(part) || disabledEnglish.test(part)) {
+      mode = false
+      continue
+    }
+    // Building the software with AI does not request a runtime writer.
+    const runtime = part
+      .replace(/(?:ai|模型)\s*(?:帮我)?(?:做|开发|搭建|编写|生成|写)\s*(?:一?个)?[^,]{0,14}?(?:应用|网站|软件|工具|代码|小程序|app)/g, ' ')
+      .replace(/\bai\s+(?:to )?(?:(?:build|develop)\b|(?:create|generate|write)\b.{0,35}?\b(?:app|application|website|code|tool)\b)/g, ' ')
+    if (runtime !== part) mode ??= false
+    const chinese = /应用内\s*ai\s*用途|(?:ai|模型)\s*(?:辅助|来|帮我|自动)?\s*(?:(?:根据|依据|基于)[^,]{1,24}?)?(?:起草|草拟|写|撰写|生成|改写|润色|翻译)/
+    const english = /\bai\s+(?:to\s+)?(?:drafts?|writes?|rewrites?|polish(?:es)?|translates?|summari[sz]es?|generates?\s+(?:the |an? )?(?:text|copy|summaries|captions?|descriptions?))\b/
+    if (chinese.test(runtime) || english.test(runtime)) mode = true
   }
   return mode
 }
