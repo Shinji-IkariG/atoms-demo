@@ -39,6 +39,7 @@ export function Preview(props: Props) {
     recall<{ version:string, target:Selection } | null>('selection-' + props.projectId, null)
   const picked = draft?.version === version.id ? draft.target : null
   const status = dataQueue.status
+  const frameRef = useRef<HTMLIFrameElement>(null)
   const channel = useRef<MessagePort | null>(null)
   const latest = useRef(props)
   latest.current = props
@@ -58,6 +59,8 @@ export function Preview(props: Props) {
     if (!alive.current || !msg || typeof msg !== 'object') return
     if (msg.type === 'content-request' && e.target === channel.current) content.receive.current(msg)
     if (msg.type === 'ready') setReady(true)
+    if (msg.type === 'form-edited' && e.target === channel.current && frameRef.current)
+      frameRef.current.dataset.edited = 'true'
     if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'escape') latest.current.onEscape()
@@ -98,7 +101,7 @@ export function Preview(props: Props) {
   useEffect(() => { channel.current?.postMessage({ type:'inspect', active: inspect }) }, [inspect, ready])
   return <div className="frame-root">
     {content.dialog && <ContentConsent projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
-    <iframe title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
+    <iframe ref={frameRef} title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
       onLoad={e => mount(e.currentTarget)} src="/sandbox"/>
     {!ready && !error && <div className="frame-loading">
       {timedOut ? <button className="tool" onClick={props.onReload}><RotateCcw size={15}/>加载较慢，重新打开预览</button>

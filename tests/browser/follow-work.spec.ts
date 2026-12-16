@@ -47,9 +47,11 @@ test('停止跟随后保留预览输入，旧版操作不会写入新版', async
   await expect(follow).not.toBeChecked()
   const input = frame.getByLabel('待保存')
   await input.fill('还没写完')
+  if (isMobile) await page.getByRole('button', { name:'对话', exact:true }).click()
   await expect(page.getByRole('alert')).toContainText('请先复制未保存的输入', { timeout:7500 })
+  if (isMobile) await page.locator('.mobile-modes').getByText('工作区').click()
   await expect(input).toHaveValue('还没写完')
-  await expect(input).toBeFocused()
+  if (!isMobile) await expect(input).toBeFocused()
   await expect(page.locator('.past-note')).toContainText('操作不会保存')
   const writes: string[] = []
   page.on('request', request => {

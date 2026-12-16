@@ -9,6 +9,7 @@ test('plan and build distinguish project storage from offline exports without re
     const prompt = promptFor({ ...brief, kind })
     assert.match(prompt, /Online project data is shared across versions/)
     assert.match(prompt, /Offline HTML exports start empty.*local browser/)
+    assert.match(prompt, /Before the first save.*cross-version sharing visible/)
     assert.match(prompt, /Skip storage for display-only pages/)
     assert.match(prompt, /below 95 KB.*Never use localStorage, sessionStorage/)
   }

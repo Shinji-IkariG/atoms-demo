@@ -194,6 +194,15 @@ async function initialize(e) {
     if (!checking && !reported) send({type: 'runtime-error'})
     reported = true
   }
+  // Only indicate that this preview has been edited. Never forward the field or its value.
+  if (!checking && !e.data.historical) {
+    const touched = event => {
+      if (!event.isTrusted) return
+      removeEventListener('input', touched, true)
+      send({ type:'form-edited' })
+    }
+    addEventListener('input', touched, true)
+  }
   addEventListener('error', problem)
   addEventListener('unhandledrejection', problem)
   if (checking) addEventListener('securitypolicyviolation', problem)

@@ -60,10 +60,11 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       preview('preview', true)
       return
     }
-    // The sandbox cannot expose dirty fields. Keep the visible frame mounted
-    // while letting hidden previews advance without changing tabs or focus.
-    const frame = document.querySelector('.studio .canvas:not([inert]) iframe')
-    if (active && !past && frame?.getClientRects().length) {
+    // A mobile user can return to chat with a half-filled form under another tab.
+    // Preserve that frame without reading or persisting its values.
+    const frame = document.querySelector('.studio .canvas iframe')
+    if (active && !past && (frame?.getAttribute('data-edited') === 'true' ||
+      (frame?.closest('.canvas:not([inert])') && frame.getClientRects().length))) {
       setPast(active)
       setError(`v${next.active.number} 已完成。已保留旧版预览，请先复制未保存的输入，再点「返回当前」查看新版。刷新会丢失输入。`)
     }

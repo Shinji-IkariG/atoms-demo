@@ -32,7 +32,8 @@ function write(path: string, data: string) {
   writeFileSync(path, data, { flag: 'wx', mode: 0o600 })
 }
 
-const baseEnv = { PATH: process.env.PATH, HOME: process.env.HOME }
+// Keep the allowlist small but let Linux Chrome encode Chinese download names.
+const baseEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C.UTF-8' }
 
 function initialize(root: string, setup: boolean) {
   const { project, web, e2e, pg } = allocation(root)
