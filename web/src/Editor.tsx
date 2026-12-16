@@ -12,6 +12,7 @@ import { IntentView } from './IntentView.tsx'
 import { UseGuide } from './UseGuide.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
+import { FirstBuildActivity } from './FirstBuildActivity.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
 import { ProposalReview } from './ProposalReview.tsx'
 import { usePlan } from './PlanCard.tsx'
@@ -200,6 +201,8 @@ export function Editor({ initial, standalone }: Props) {
         (standalone || !mobile || mobilePreview)}
       data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>
+      : !standalone && running?.kind === 'build' ? <FirstBuildActivity key={running.id} job={running} prompt={project.prompt}
+        following={following} reconnecting={state.reconnecting}/>
       : <div className="blank-stage">
         <img src="/workbench.svg" width="170" height="78" alt=""/>
         <h2>{running ? stageLabel(running) : draft ? '准备好构建了吗？' :

@@ -1,0 +1,21 @@
+.first-build {
+  height:100%; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  padding:clamp(18px, 5%, 48px); background:linear-gradient(#f7f6ff, white 320px);
+  font-size:14px; line-height:1.75;
+}
+.first-build > div { max-width:640px; margin:auto; }
+.first-build header, .first-build h2 { display:flex; align-items:center; gap:9px; }
+.first-build header { flex-wrap:wrap; justify-content:space-between; margin-bottom:14px; }
+.first-build h2 { font-size:20px; }
+.first-build svg, .first-build strong, .first-build summary { color:var(--purple); }
+.first-build header span { font-size:13px; font-variant-numeric:tabular-nums; }
+.first-build header span, .first-build strong + p { color:#605f70; }
+.first-build article {
+  margin-top:22px; padding:clamp(14px, 4%, 26px); background:white;
+  border:1px solid #e5e3ef; border-radius:14px; box-shadow:0 5px 20px #29225006;
+}
+.first-build h3 { font-size:15px; }
+.first-build article p { white-space:pre-wrap; margin-top:10px; }
+.first-build details { border-top:1px solid #ecebf1; margin-top:18px; padding-top:14px; }
+.first-build summary { cursor:pointer; }
+.first-build details h3 { margin-top:16px; }
