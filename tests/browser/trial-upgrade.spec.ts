@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { TrialSnapshot } from '../../shared/trials.ts'
-import { expect, test } from './session.ts'
+import { expect, previewPainted, test } from './session.ts'
 
 test('示例版本冲突后可下载临时记录、返回体验和重新打开最新版',async({page,isMobile})=>{
   if (isMobile) await page.setViewportSize({width:320,height:520})
@@ -18,20 +18,41 @@ test('示例版本冲突后可下载临时记录、返回体验和重新打开�
   await page.goto('/')
   await click('体验社区维修站')
   const app=page.frameLocator('iframe[title="体验应用"]')
-  await app.locator('#device').fill('临时台灯')
-  await app.locator('#fault').fill('开关故障')
-  await app.getByRole('button',{name:'保存工单',exact:true}).click()
-  await expect(app.locator('body')).toContainText('WX-0005')
+  await expect(page.getByRole('button',{name:'保存为项目',exact:true})).toBeEnabled()
+  const device=app.locator('#device')
+  const fault=app.locator('#fault')
+  const save=app.getByRole('button',{name:'保存工单',exact:true})
+  const order=app.locator('#records article').filter({hasText:'WX-0005'})
+  await expect(order).toHaveCount(0)
+  await device.fill('临时台灯')
+  await fault.fill('开关故障')
+  await expect(device).toHaveValue('临时台灯')
+  await expect(fault).toHaveValue('开关故障')
+  // Let Chrome composite the scrolled sandbox before the first pointer event.
+  // Otherwise a click at the bottom edge can land on the host iframe itself.
+  await save.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+  await expect(save).toBeInViewport({ratio:1})
+  await previewPainted(page)
+  await save.click()
+  await expect(app.locator('#message')).toHaveText('WX-0005 · 已登记，等待派单')
+  await expect(order.locator('.deviceName')).toHaveText('临时台灯')
+  await expect(order.locator('p')).toHaveText('开关故障')
   await click('保存为项目')
   await click('创建并打开')
   const dialog=page.getByRole('alertdialog',{name:/示例版本已更新/})
   await expect(dialog).toBeVisible()
+  await previewPainted(page)
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
   expect(sent).toHaveLength(1)
   expect(sent[0]?.revision).toBe(old)
+  expect(sent[0]?.values.repairDesk).toMatchObject({
+    seq:5,orders:expect.arrayContaining([expect.objectContaining({number:5,device:'临时台灯',fault:'开关故障'})]),
+  })
   await click('返回体验')
   await expect(app.locator('body')).toContainText('临时台灯')
   await click('处理版本冲突')
+  await expect(dialog).toBeVisible()
+  await previewPainted(page)
   await expect(dialog.getByRole('button',{name:'重试创建'})).toHaveCount(0)
   const downloading=page.waitForEvent('download')
   await click('下载临时 JSON')

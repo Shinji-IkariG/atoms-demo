@@ -55,12 +55,19 @@ test('旧页先编辑再遇保存冲突，取消重载可下载，切换项目�
 
   const discard = button(page, '放弃并重载')
   const prompts: string[] = []
-  page.on('dialog', async dialog => {
-    prompts.push(dialog.message())
-    if (prompts.length === 1) await dialog.dismiss()
-    else await dialog.accept()
-  })
-  await discard.click()
+  // click 完成时，确认框事件及其处理可能尚未结束。
+  async function respondToDiscard(action: 'dismiss' | 'accept') {
+    await Promise.all([
+      page.waitForEvent('dialog').then(async dialog => {
+        await dialog[action]()
+        expect(dialog.type()).toBe('confirm')
+      }),
+      discard.click(),
+    ])
+  }
+  page.on('dialog', dialog => prompts.push(dialog.message()))
+  await respondToDiscard('dismiss')
+  expect(prompts).toHaveLength(1)
   expect(prompts[0]).toMatch(/尚未保存.*放弃.*重新载入/)
   const [file] = await Promise.all([page.waitForEvent('download'), button(page, '下载暂存').click()])
   const backup = JSON.parse(await readFile(await file.path(), 'utf8'))
@@ -74,7 +81,7 @@ test('旧页先编辑再遇保存冲突，取消重载可下载，切换项目�
   expect(denied.status()).toBe(404)
   expect(await denied.text()).not.toContain(saved)
 
-  await discard.click()
+  await respondToDiscard('accept')
   expect(prompts).toEqual([prompts[0], prompts[0]])
   const records = app(page).locator('#records')
   await expect(records).toContainText(saved)
