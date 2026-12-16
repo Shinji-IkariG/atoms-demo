@@ -1,0 +1,30 @@
+.st-assist, .st-assist * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.st-assist [hidden] {
+  display: none !important;
+}
+.st-assist textarea, .st-assist pre {
+  box-sizing: border-box;
+  width: 100%;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  tab-size: 4;
+  line-height: 1.65;
+}
+.st-assist textarea {
+  resize: vertical;
+}
+.st-assist pre {
+  margin: 0;
+  padding: .8rem;
+  font-family: inherit;
+  max-height: 18rem;
+  overflow: auto;
+  background: rgba(100, 116, 139, .08);
+  border-radius: .6rem;
+}
+.st-assist [role="status"]:empty {
+  display: none;
+}
