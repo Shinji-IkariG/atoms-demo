@@ -3,7 +3,7 @@ import { resolvedScope } from './resolved-scope.ts'
 
 // Look for connected operations across stages. The model decides which
 // constraints actually follow from the request.
-function hasWorkflow(text: string) {
+function hasWorkflow(text: string, minimumStages = 2) {
   const stages = [
     /提交|申请|登记|发起|下单|报送|录入|收件|报修|\b(?:submit|request|register|intake)\b/,
     /分配|派单|派工|指派|转交|交接|接单|领取|签收|\b(?:assign|handoff|transfer|claim)\b/,
@@ -11,19 +11,35 @@ function hasWorkflow(text: string) {
     /执行|发放|发货|发料|领料|借出|核销|交付|完成|归还|结算|入账|\b(?:issue|deliver|ship|return|settle|complete)\b/,
     /退回|驳回|撤销|冲销|返工|退货|退款|补交|重提|\b(?:reject|refund|reopen|resubmit)\b/,
   ]
-  if (stages.filter(stage => stage.test(text)).length >= 2) return true
+  if (stages.filter(stage => stage.test(text)).length >= minimumStages) return true
   return /从.{1,18}(?:变为|转为|流转到)|状态.{0,8}(?:流转|迁移)|\S\s*(?:→|->).{1,24}(?:→|->)\s*\S|\bstatus changes? from\b/.test(text)
 }
 
-export function domainLens(brief: AgentBrief): string {
-  const { text } = resolvedScope(brief)
+const workflowHint = '从实际动作推断同一对象的前后状态，只补足完成任务必需的约束。多方交接时明确谁可操作、何时可接手、交接后双方待办如何变化。涉及数量或额度时明确单位、换算当量与余额，分批处理核对累计量，缺少换算依据不自行设定。按需验证退回、撤销或重复操作等例外，保留变更依据，恢复相应占用，避免重复生效。'
+
+function allowsActions(text: string) {
   const displayOnly = /(?:^|\s)(?:(?:请|我想|做|一个|只做|仅做|改为|改成|只保留|仅保留)\s*)*(?:只(?:需|要)?(?:展示|显示|查看|读)|仅(?:供|需)?(?:展示|显示|查看|阅读)|展示用|静态(?:页|展示|看板)|(?:build a |a )?(?:read[ -]only|display[ -]only)\b)/
-  const game = /单页(?:面)?[^。]{0,12}游戏|\bsingle[ -]page (?:mini[ -]?)?game\b/
-  if (displayOnly.test(text.trimStart()) || game.test(text)) return ''
+  const restricted = /只改|仅修改|仅调整|\b(?:only|just) (?:change|edit|fix)\b|只读|静态|游戏|\b(?:read[ -]?only|display[ -]?only|static|games?|platformer)\b/
+  return !displayOnly.test(text.trimStart()) && !restricted.test(text)
+}
+
+export function promptGuidance(brief: AgentBrief, platform: boolean) {
+  const { text } = resolvedScope(brief)
+  if (!allowsActions(text) || brief.selection) return { platform: false, lens: '' }
+  if (platform) return { platform, lens: fullLens(text) }
+
+  // Keep focused edits local. Plan section labels are not workflow actions.
+  const workflow = !brief.current && hasWorkflow(text.replaceAll(/验收\s*·/g, ''), 3)
+  return { platform, lens: workflow ? '仅限已要求的环节，不新增操作。' + workflowHint : '' }
+}
+
+export function domainLens(brief: AgentBrief): string {
+  return promptGuidance(brief, true).lens
+}
+
+function fullLens(text: string) {
   const hints: string[] = []
-  if (hasWorkflow(text)) {
-    hints.push('从实际动作推断同一对象的前后状态，只补足完成任务必需的约束。多方交接时明确谁可操作、何时可接手、交接后双方待办如何变化。涉及数量或额度时明确单位、换算当量与余额，分批处理核对累计量，缺少换算依据不自行设定。按需验证退回、撤销或重复操作等例外，保留变更依据，恢复相应占用，避免重复生效。')
-  }
+  if (hasWorkflow(text)) hints.push(workflowHint)
   const content = /品牌|营销|公众号|社媒|短视频|\b(?:brands?|marketing|social media)\b/.test(text)
     && /内容|长文|图文|口播|稿件|文案|脚本|选题|推文|文章|\b(?:content|copywriting|scripts?|posts?)\b/.test(text)
   const clientWriting = /客户|\bclients?\b/.test(text)
