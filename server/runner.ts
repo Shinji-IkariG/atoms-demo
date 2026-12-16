@@ -18,8 +18,12 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       store.heartbeat(jobId).then(live => { if (!live) ctrl.abort() }).catch(() => ctrl.abort())
     }, 4000)
     try {
-      const result = await generator.generate(brief, signal, async () => {
-        if (!await store.progress(jobId, 'generating')) ctrl.abort()
+      const result = await generator.generate(brief, signal, async phase => {
+        signal.throwIfAborted()
+        if (!await store.progress(jobId, 'generating', phase)) {
+          ctrl.abort()
+          return
+        }
         events.emit(jobId)
       })
       signal.throwIfAborted()
