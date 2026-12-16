@@ -7,6 +7,7 @@ import type { AppState, Version } from '../../shared/contracts.ts'
 import { MAX_DATA } from '../../shared/limits.ts'
 import type { useAppData } from './useAppData.ts'
 
+const protectedStorage = '已阻止应用在加载时改写原有数据。请核对内容，再手动保存。'
 export type Selection = { selector: string, tag: string, staticText?: boolean }
 // Mirror the sandbox's structural steps and positive, five-digit maximum indices.
 const tags = new Set('body main header footer nav aside section article div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td form fieldset legend label button input select option textarea a img svg canvas video audio figure figcaption details summary dialog strong em b i small time code pre output progress hr br'.split(' '))
@@ -74,6 +75,7 @@ export function Preview(props: Props) {
       frameRef.current.dataset.edited = 'submitted'
     if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
+    if (msg.type === 'storage-protected') setStorageError(protectedStorage)
     if (msg.type === 'escape') latest.current.onEscape()
     if (msg.type === 'selected' && latest.current.inspect && e.target === channel.current && validSelection(msg)) {
       latest.current.onSelect({ tag: msg.tag, selector: msg.selector, staticText:msg.staticText === true })
@@ -83,7 +85,7 @@ export function Preview(props: Props) {
       const json = JSON.stringify(msg.values)
       if (new TextEncoder().encode(json).length > MAX_DATA) throw Error()
       latest.current.dataQueue.enqueue(version.id, initial.current.revision, JSON.parse(json))
-      setStorageError('')
+      setStorageError(previous => msg.initializing && previous === protectedStorage ? previous : '')
     } catch { setStorageError('仅支持保存 100 KB 以内的 JSON 数据。') }
   }
   function mount(element: HTMLIFrameElement) {
@@ -132,7 +134,9 @@ export function Preview(props: Props) {
       </span>}
     {(error || storageError) ? <div className="frame-warning" role="alert">
       <AlertCircle size={16}/><span>{error || storageError}</span>
-      <button className="link" onClick={props.onReload}>重新载入</button>
+      {!error && storageError === protectedStorage
+        ? <button className="link" onClick={() => setStorageError('')}>知道了</button>
+        : <button className="link" onClick={props.onReload}>重新载入</button>}
     </div> : !historical && (status === 'saving' || status === 'saved') && <div className="cloud-state" role="status">
       {status === 'saving' ? <><Cloud size={14}/>保存应用数据…</> : <><Check size={14}/>数据已保存</>}
     </div>}
