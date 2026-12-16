@@ -1,0 +1,22 @@
+.product-map {
+  min-width:0;
+  margin:12px 0;
+  padding:12px;
+  border:1px solid var(--line, #dedcea);
+  border-radius:12px;
+  color:var(--ink, #302d44);
+  font-size:13px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+.product-map h3 { margin:0; font-size:14px; }
+.product-map small { display:block; color:#626075; font-size:12px; }
+.product-map details { margin:4px 0 0; color:inherit; }
+.product-map summary { padding:7px 0; cursor:pointer; font-weight:600; color:var(--purple, #5943bb); }
+.product-map summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.product-map :is(ul, ol) { margin:0 0 8px; padding-inline-start:20px; }
+.product-map ul { list-style:disc; }
+.product-map li { margin:3px 0; white-space:pre-wrap; }
+.product-map li::marker { color:var(--purple, #5943bb); }
+.product-map-flow { padding:8px 10px; border-radius:8px; background:#f5f4fa; white-space:pre-wrap; }
+.product-map-flow strong { display:block; }
