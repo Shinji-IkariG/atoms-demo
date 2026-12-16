@@ -22,6 +22,7 @@ test('版本目标列出应用设计，检查区分离线行为与应用内 AI',
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.getByRole('button', { name:'检查', exact:true }).click()
   await expect(page.getByText('应用内 AI 未实测')).toBeVisible()
+  await expect(page.getByText(/历史预览也不会调用模型。请仅在该版本生效时/)).toBeVisible()
 })
 
 test('架构可直接修改，构建与应用内 AI 分开确认', async ({ page, isMobile }) => {
@@ -39,4 +40,21 @@ test('架构可直接修改，构建与应用内 AI 分开确认', async ({ page
   await editor.fill('仅用本地逻辑')
   await page.reload()
   await expect(editor).toHaveValue('仅用本地逻辑')
+})
+
+test('原方案未声明 AI，改写后仍提示逐次授权且只提交最终正文', async ({ page }) => {
+  const plan = { ...job, id:'b', kind:'plan', baseId:'a',
+    blueprint:{ ...blueprint, architecture:{ ...architecture, ai:null } } }
+  await page.route('**/workspace', route => route.fulfill({ json:{
+    project, jobs:[job, plan], active, versions:[active], data:{ revision:0, values:{} },
+  } }))
+  await page.route('**/versions/*/verification', route => route.fulfill({ json:{ ...route.request().postDataJSON(), at:Date.now() } }))
+  await page.route('**/projects/*/jobs', route => route.fulfill({ json:{ ...job, ...route.request().postDataJSON() } }))
+  await page.goto('/projects/' + id)
+  const edited = '保留原文，点击按钮后使用应用内 AI 生成摘要'
+  await page.getByLabel('编辑计划').fill(edited)
+  await expect(page.locator('.plan-card').getByText('确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。')).toBeVisible()
+  const submitted = page.waitForRequest('**/projects/*/jobs')
+  await page.getByRole('button', { name:'确认构建', exact:true }).click()
+  expect((await submitted).postDataJSON()).toMatchObject({ kind:'build', baseId:'a', instruction:plan.instruction, plan:edited })
 })

@@ -120,7 +120,7 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
         </button>
         <small>{canRepair ? '先填入对话，确认发送后才会生成新版本。' : '回到当前版本并处理待保存的改动后可用。'}</small>
       </div>}
-    {version.contentAI && <p><b>应用内 AI 未实测</b>。请在当前版本的预览中手动验证。</p>}
+    {version.contentAI && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
     <p>自动检查只覆盖离线行为。在空白数据副本中操作。试写只在检查时有效，不会改动项目记录或调用 AI。</p>
     {checks.error && <p className="problem" role="alert">{checks.error}</p>}
     <div className="result-row">
