@@ -1,6 +1,10 @@
 function assist(s, {format, source, accept, revision, busy}) {
   const {el, btn, field} = s
-  const instructionBox = el('textarea', {rows: 4, value: format.instruction, onInput: validate})
+  // Display the full contract to the user before the two confirmation steps.
+  const shotGuide = ['script','video'].includes(format.id)
+    ? '\n逐镜输出，每镜只写一行，严格使用「镜头 1｜4秒｜画面：…｜口播：…」的格式，按顺序编号。秒数为 1 至 600 的整数，按内容和目标时长分配。画面和口播中不用分隔符，不加标题和表格。'
+    : ''
+  const instructionBox = el('textarea', {rows: 4, value: format.instruction + shotGuide, onInput: validate})
   const count = el('small', {class: 'muted'})
   const original = el('pre', {tabindex: 0, 'aria-label': '待发送原文'})
   const size = el('small', {class: 'muted'})
