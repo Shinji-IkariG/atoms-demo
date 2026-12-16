@@ -1,3 +1,4 @@
+import { recall, remember } from './client.ts'
 import { ManualOnly } from './ManualOnly.tsx'
 import { GenerationContext } from './GenerationContext.ts'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -8,10 +9,24 @@ import { MAX_PROMPT } from '../../shared/limits.ts'
 import { outline, type usePlan } from './PlanCard.tsx'
 import { ProductMap } from './ProductMap.tsx'
 import { PlanningNow } from './PlanningNow.tsx'
-import { revisionRequest, revisionSummary } from './revision.ts'
+import { feedbackLabel, revisionRequest, revisionSummary } from './revision.ts'
 import './proposal-review.css'
 
 const manualFeedback = '关闭应用内 AI，改为手动输入'
+
+// useWorkspace stages the request ID synchronously before awaiting the API.
+// If this tab cannot identify the submission, keep the summary read-only.
+function rememberFeedback(proposalId:string, instruction:string, text:string) {
+  const project = location.pathname.split('/')[2]
+  const pending = recall<{ id:string, hash:string } | null>('pending-' + project, null)
+  if (!pending?.id) return
+  try {
+    const request = JSON.parse(pending.hash)
+    if (request?.proposalId === proposalId && request.instruction === instruction) {
+      remember('review-feedback-' + pending.id, text)
+    }
+  } catch { /* A malformed draft must not interrupt submission. */ }
+}
 
 type Props = {
   job: Job, plan: ReturnType<typeof usePlan>, auto: boolean, disabled: boolean,
@@ -33,6 +48,12 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   const [typing, setTyping] = useState<number>()
   const waiting = job.status === 'running'
   const revision = job.kind === 'plan' && revisionSummary(job.instruction)
+  // The display summary can include unanswered questions and the manual-only note.
+  // Only offer feedback captured separately for this exact request in this tab.
+  const [prior] = useState(() => {
+    const text = recall<string>('review-feedback-' + job.id, '')
+    return revision && typeof text === 'string' && job.instruction.includes('\n' + feedbackLabel + text) ? text : ''
+  })
   const { draft, questions, omitted, update, answers, answered, empty, missing, final:body, overflow:full } = plan
   const open = () => {
     modal.current?.showModal()
@@ -80,7 +101,11 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
     const input = kind === 'plan' ? revised : body
     if (frozen || empty || input.length > MAX_PROMPT || (kind === 'plan' ? !canRevise : missing || needsRevision)) return
     mark(kind)
-    try { await send(kind, input) }
+    try {
+      const result = send(kind, input)
+      if (kind === 'plan' && draft.extra.trim()) rememberFeedback(job.id, input, draft.extra.trim())
+      await result
+    }
     finally { mark(undefined) }
   }
   function goTo(element:HTMLElement | null | undefined) {
@@ -102,7 +127,13 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
           {brief && job.notes.startsWith(incompleteDesign) && <p className="review-warning" role="status">{incompleteDesign}</p>}
           <div className="review-layout">
             <div className="review-outline">
-              {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p></details>}
+              {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p>
+                {prior && <button type="button" disabled={frozen || draft.extra.includes(prior)}
+                  onClick={() => {
+                    update({ extra:[draft.extra, prior].filter(Boolean).join('\n') })
+                    goTo(feedback.current)
+                  }}>沿用上轮反馈</button>}
+              </details>}
               {empty && <p role="alert" id={emptyId} ref={emptyHint}>请先保留至少一项内容或填写方案正文。</p>}
               <details className="review-source">
                 <summary>
