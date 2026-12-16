@@ -1,0 +1,11 @@
+.composer .proposal-note { margin: 10px 0 0; text-align: center; }
+.composer .composer-bar { flex-wrap: wrap; }
+.composer .create { flex-wrap: wrap; justify-content: flex-end; }
+.composer .direct-build { font-size: 12px; min-height: 38px; }
+.composer .submit strong { display: inline; }
+@media (max-width: 580px) {
+  .composer .composer-bar { justify-content: flex-start; }
+  .composer .create { width: 100%; justify-content: space-between; gap: 4px; }
+  .composer .create .tool { padding-inline: 3px; min-height: 44px; }
+  .composer .submit { min-height: 44px; padding-inline: 9px; }
+}
