@@ -10,6 +10,7 @@ import { api, projectURL, recall, remember } from './client.ts'
 import { isProposal } from '../../shared/intent-view.ts'
 import { IntentView } from './IntentView.tsx'
 import { UseGuide } from './UseGuide.tsx'
+import { Rethink, type Source } from './Rethink.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { FirstBuildActivity } from './FirstBuildActivity.tsx'
@@ -58,6 +59,7 @@ export function Editor({ initial, standalone }: Props) {
   }
   const [split, setSplit] = useState<number>()
   const composer = useRef<{ suggest: (text:string) => boolean }>(null)
+  const [rethink, setRethink] = useState<Source>()
   const [history, setHistory] = useState(false)
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
@@ -169,7 +171,18 @@ export function Editor({ initial, standalone }: Props) {
     setHidden(false)
   }
   function escape() { setInspecting(false); setExpanded(false) }
-  function view(item: VersionInfo) { setFollowing(false); setHistory(false); void state.view(item) }
+  function view(item: VersionInfo) {
+    setFollowing(false)
+    setHistory(false)
+    if (item.id === version?.id) switchToPreview()
+    else void state.view(item)
+  }
+  function openRethink() {
+    const job = active && workspace.jobs.find(j => j.id === active.id)
+    const approved = active && job?.kind === 'build' && job.status === 'complete' && job.plan
+      ? { number:active.number, plan:job.plan } : undefined
+    setRethink({ project, approved })
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) escape()
@@ -197,7 +210,7 @@ export function Editor({ initial, standalone }: Props) {
       stylePreview={editableTarget ? stylePreview : ''}
       projectId={id} projectTitle={title} revision={project.revision}
       contentGrant={workspace.contentEnabled === true && project.activeId === version.id && !past}
-      contentEnabled={!past && !running && !pending && !changed && !history && tab === 'preview' &&
+      contentEnabled={!past && !running && !pending && !changed && !history && !rethink && tab === 'preview' &&
         (standalone || !mobile || mobilePreview)}
       data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>
@@ -300,7 +313,7 @@ export function Editor({ initial, standalone }: Props) {
             </section>}
             <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
-              open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
+              open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view} rethink={openRethink}
               send={async (item, fromComposer, stagedId) => {
                 if (textDraft || editingText || stylePreview) return false
                 const reviewing = pendingPlan && (item.plan || item.kind === 'plan') ? plan.proposal : undefined
@@ -373,6 +386,7 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon close-dialog" title="关闭设置" onClick={() => details.current?.close()}><X size={17}/></button>
       <Brief key={project.revision} project={project} running={!!running} onSave={p => { state.applyProject(p); details.current?.close() }}/>
     </dialog>}
+    {rethink && <Rethink {...rethink} close={() => setRethink(undefined)}/>}
     {history && <Versions workspace={workspace} versionId={version?.id} view={view} close={() => setHistory(false)}
       blocked={running ? '本轮结束后可以创建副本。' : changed ? '请先保存或还原代码再创建副本。' :
         busy || queue.waiting ? '请先处理未保存的内容或等待操作完成。' : ''}/>}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Rethink } from './Rethink.tsx'
 import { stamp } from './ui.ts'
 import { ArrowUpRight, AppWindow, FileText, FolderOpen, Plus, Search, Star, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
@@ -20,8 +21,9 @@ function excerpt({ title, prompt }: Project) {
   return first?.trim() === title ? rest.join(' ').trim() : prompt
 }
 
-type Props = { favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, onChange: (project: Project) => void }
-export function Library({ projects, home, favorites, setFavorites, onChange }: Props) {
+type Props = { favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, refresh: () => void, onChange: (project: Project) => void }
+export function Library({ projects, home, favorites, setFavorites, onChange, refresh }: Props) {
+  const [rethink, setRethink] = useState<Project>()
   const [query, updateQuery] = useState<string>(() => history.state?.query ?? '')
   function setQuery(value: string) {
     history.replaceState({ ...history.state, query: value }, '')
@@ -76,6 +78,8 @@ export function Library({ projects, home, favorites, setFavorites, onChange }: P
           </span>
           <ArrowUpRight size={16} className="go"/>
         </a>
+        {p.activeId && <button type="button" className="link rethink-open" aria-haspopup="dialog"
+          onClick={() => setRethink(p)}>按需求新建</button>}
         <button type="button" className="icon favorite" aria-pressed={p.favorite}
           title={p.favorite ? '取消收藏' : '收藏项目'} disabled={Boolean(pending)}
           onClick={() => toggleFavorite(p)}>
@@ -92,5 +96,6 @@ export function Library({ projects, home, favorites, setFavorites, onChange }: P
         : favorites ? <button className="link" onClick={() => setFavorites(false)}>查看全部</button>
         : null}
     </div>}
+    {rethink && <Rethink project={rethink} close={() => setRethink(undefined)} refresh={refresh}/>}
   </section>
 }
