@@ -109,7 +109,9 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
     await send({ kind:'build', instruction:staged.instruction }, false, staged.id)
   }
   function insert(input: string) {
-    const next = text.includes(input) ? text : [text.trimEnd(), input].filter(Boolean).join('\n\n')
+    const separator = '\n\n'
+    const duplicate = (separator + text + separator).includes(separator + input + separator)
+    const next = duplicate ? text : [text.trimEnd(), input].filter(Boolean).join(separator)
     if (next.length > MAX_PROMPT) return false
     type(next)
     requestAnimationFrame(() => {

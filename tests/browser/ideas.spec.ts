@@ -49,11 +49,12 @@ test('交付建议保留草稿，编辑后手动发送，新版本不沿用旧�
   await idea.click()
   await expect(field).toHaveValue(full)
   await page.getByLabel('关闭错误').click()
-  await field.fill('保留标题')
+  const existing = '暂不允许清空已保存的文字'
+  await field.fill(existing)
   await idea.click()
   await idea.click()
   await expect(field).toBeFocused()
-  const draft = '保留标题\n\n' + instruction
+  const draft = existing + '\n\n' + instruction
   await expect(field).toHaveValue(draft)
   expect(jobs).toHaveLength(1)
   const edited = draft + '，清空前确认'
