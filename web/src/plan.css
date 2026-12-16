@@ -6,6 +6,7 @@
   width:100%; min-height:38px; padding:7px 10px; text-align:left; background:white;
   border:1px solid #dedbed; border-radius:9px; margin:3px 0; overflow-wrap:anywhere;
 }
+.plan-card fieldset button { white-space:normal; }
 .plan-card fieldset button[aria-pressed=true] {
   color:var(--purple); border-color:currentColor; background:#eeeaff; font-weight:600;
 }
