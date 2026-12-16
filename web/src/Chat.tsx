@@ -3,7 +3,7 @@ import {
   AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, ClipboardCheck, CodeXml, CopyPlus, FileText,
   ListChecks, LoaderCircle, MousePointer2, Plus, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
-import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
+import type { Job, Mode, Provider, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { isProposal } from '../../shared/intent-view.ts'
 import { approvedCriteria } from './approved-criteria.ts'
 import { PlanCard, OldPlan, usePlan } from './PlanCard.tsx'
@@ -11,7 +11,8 @@ import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
 import { reportLabel } from './CheckPanel.tsx'
 import { ModeMenu } from './ModeMenu.tsx'
-import { recall, remember } from './client.ts'
+import { connectionFailure, failureNotes } from './connection-hints.ts'
+import { api, recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
 import { RevisionQueue, loadQueue, queueLimit, type Staged } from './RevisionQueue.tsx'
 import { revisionSummary } from './revision.ts'
@@ -65,6 +66,17 @@ type Props = {
 }
 export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
+  const failureId = jobs.findLast(connectionFailure)?.id
+  const [provider, setProvider] = useState<Provider>()
+  useEffect(() => {
+    setProvider(undefined)
+    if (!failureId) return
+    let active = true
+    api.health().then(health => {
+      if (active) setProvider(health.provider)
+    }).catch(() => { /* Keep neutral guidance when health is unavailable. */ })
+    return () => { active = false }
+  }, [failureId])
   const manual = workspace.manualTrials === true
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -253,7 +265,7 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
               </p>}
               {!manual && <p className="job-context">{waitingHint}</p>}
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
-              <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
+              <p>{failed && <AlertCircle size={15}/>}{failureNotes(job, provider)}</p>
               {job.plan && job === last && <p className="job-context">{!manual && possible && !pendingPlan
                 ? '重新发送会沿用已批准的方案。也可以引用需求后修改。'
                 : '展开「按计划构建」可查看已批准的方案和原始需求。'}</p>}
