@@ -289,6 +289,8 @@ export async function openStore(schema = 'public') {
       return (await pool.query("UPDATE jobs SET heartbeat_at=$2 WHERE id=$1 AND status='running'", [jobId, Date.now()])).rowCount === 1
     },
     async recover(olderThan: number) {
+      await pool.query(`UPDATE content_requests r SET status='timeout' WHERE status='running' AND ${expired}`)
+      await pool.query(`DELETE FROM content_requests WHERE status <> 'running' AND created_at < ${nowMs} - 86400000`)
       return (await pool.query(`UPDATE jobs SET status='failed', events=events || $1::jsonb,
         notes='任务已中断，请重新发送。' WHERE status='running' AND COALESCE(heartbeat_at,created_at) < $2`, [event('failed'), olderThan])).rowCount
     },

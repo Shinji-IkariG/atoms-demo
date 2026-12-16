@@ -28,7 +28,7 @@ check_owner() {
   test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$1" </dev/null)" = "$origin_dir"
 }
 check_instance() {
-  local key db_binding
+  local key db_binding has_content query
   test "$(pwd -P)" = "$origin_dir"
   test "$COMPOSE_PROJECT_NAME" = "$origin_project"
   test "$PORT" = "$origin_port"
@@ -48,8 +48,17 @@ check_instance() {
   check_owner "$web"
   binding=$(docker inspect -f '{{range index .HostConfig.PortBindings "5173/tcp"}}{{.HostIp}}:{{.HostPort}}|{{end}}' "$web" </dev/null)
   test "$binding" = "127.0.0.1:$origin_port|"
-  active=$(docker exec "$origin_db" psql -XAtw -U atoms -d atoms \
-    -c "SELECT count(*) FROM public.jobs WHERE status='running'" </dev/null)
+  has_content=$(docker exec "$origin_db" psql -XAtw -U atoms -d atoms -v ON_ERROR_STOP=1 \
+    -c "SELECT to_regclass('public.content_requests') IS NOT NULL" </dev/null)
+  query="SELECT count(*) FROM public.jobs WHERE status='running'"
+  case "$has_content" in
+    t) query="SELECT ($query) + (SELECT count(*) FROM public.content_requests
+         WHERE status='running' AND created_at > floor(extract(epoch FROM statement_timestamp()) * 1000)::bigint - 75000)" ;;
+    f) ;;
+    *) return 1 ;;
+  esac
+  active=$(docker exec "$origin_db" psql -XAtw -U atoms -d atoms -v ON_ERROR_STOP=1 \
+    -c "$query" </dev/null)
   test "$active" = 0
 }
 origin_db=$(instance_compose ps -q db </dev/null)
@@ -71,7 +80,13 @@ set +eu
 printf '%s %s\n' "$previous" "$backup_image"
 ```
 
-私下记录完整镜像 ID 和标签。标签只保留旧 Web。另按 README 的备份段执行到生成并检查 dump，私密保存副本。备份不得进入构建上下文。
+旧 v5 库可能尚无内容表。每次检查重新探测，v6 迁移后即使回退到 v5 也要计入未满 75 秒的在途内容请求。检查失败或非零立即停止，另行核实 bridge 无活动。
+
+私下记录完整镜像 ID 和标签。标签只保留旧 Web。另按 README 的备份段执行到生成并检查 dump，私密保存副本。备份不得进入构建上下文。记录 README 中 projects、jobs、versions、app_data 四表行数。若内容表存在，另用以下 SQL 记录第五表行数和状态，缺表单独注明。定期恢复可能清理创建超过一天的记录，计数有变化时核对备份快照并查明原因后再继续。
+
+```sql
+SELECT count(*), count(*) FILTER (WHERE status='running') FROM public.content_requests;
+```
 
 ## 第二步，另开干净的 Bash 演练还原
 
@@ -142,13 +157,28 @@ rehearsal_compose exec -T db pg_restore -l < "$DUMP" >/dev/null
 rehearsal_compose exec -T db createdb -U atoms -T template0 rehearsal </dev/null
 rehearsal_compose exec -T db pg_restore -U atoms -d rehearsal \
   --no-privileges --no-owner --exit-on-error --single-transaction < "$DUMP"
+rehearsal_compose exec -T db psql -X -w -U atoms -d rehearsal -v ON_ERROR_STOP=1 <<'SQL'
+SELECT (SELECT count(*) FROM public.projects), (SELECT count(*) FROM public.jobs),
+       (SELECT count(*) FROM public.versions), (SELECT count(*) FROM public.app_data);
+SELECT to_regclass('public.content_requests') IS NOT NULL AS has_content \gset
+\if :has_content
+SELECT count(*), count(*) FILTER (WHERE status='running') FROM public.content_requests;
+\else
+\echo content_requests absent
+\endif
+SQL
+```
+
+核对四表、内容表存在性及计数。有差异立即停止。确认一致后在同一演练终端执行下一段。旧库首次迁移后新增的内容表应为空。
+
+```bash
 printf '%s\n' 'services:' '  web:' '    environment:' '      PGDATABASE: rehearsal' \
   > .local/rehearsal.yaml
 rehearsal_compose -f .local/rehearsal.yaml up -d --no-deps --no-build --wait web </dev/null
 node scripts/doctor.ts --basic </dev/null
 ```
 
-核对四表计数，并用相同主机名、原浏览器配置打开隔离端口，在项目列表确认原记录、当前版、历史和实际交互。数据恢复不会找回丢失的浏览器 Cookie。若导入出现已有对象等冲突，应停止并新建空演练库排查。禁止将备份覆盖到运行中的原库。
+迁移后复核上述计数，检查内容请求是否按预期超时或清理，并用相同主机名、原浏览器配置打开隔离端口，在项目列表确认原记录、当前版、历史和实际交互。数据恢复不会找回丢失的浏览器 Cookie。若导入出现已有对象等冲突，应停止并新建空演练库排查。禁止将备份覆盖到运行中的原库。
 
 ## 第三步，回到第一步的原 Bash 发布
 
@@ -186,7 +216,7 @@ node scripts/doctor.ts --basic </dev/null
 
 ## 第四步，仅在需要时回退程序
 
-先在隔离还原库确认旧版本兼容当前表结构和数据。若不兼容，保持停写，保留原库等待人工决策。确认无独立请求后，在第一步原终端执行下段，检查通过才停 Web。
+先在隔离还原库确认旧版本兼容当前表结构和数据。演练 v6 → v5 → v6 时每次切换均暂停入口、重查在途数量并成对替换 Web 和 bridge。保留新增表和列，检查 v5 能读取旧版 blueprint、v6 恢复后内容权限和去重记录符合预期。若不兼容，保持停写，保留原库等待人工决策。确认无独立请求后，在第一步原终端执行下段，检查通过才停 Web。
 
 ```bash
 (
