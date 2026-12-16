@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { designFidelity } from '../bridge/design-fidelity.ts'
 import type { Blueprint } from '../shared/intent.ts'
 import { dropsCollectionRequirement } from '../bridge/collection-coverage.ts'
 import { resolvedScope } from '../bridge/resolved-scope.ts'
@@ -49,4 +50,22 @@ test('light tools and unanswered choices need no extra review', () => {
     '筛选颜色，显示历史', '是否筛选历史？', '不要按日汇总', '只做倒计时']) {
     assert.equal(missing(input), false, input)
   }
+})
+
+test('the review gate treats a date sort and running total differently from daily subtotals', () => {
+  const instruction = '管理周转箱，登记借还记录，筛选历史记录，按日汇总'
+  const request = { kind:'plan' as const, original:instruction, instruction, current:null }
+  const partial: Blueprint = {
+    goal: instruction, steps: ['登记借还记录', '筛选历史记录', '按日期排序'], storage: '保存借还记录',
+    checks: ['查看借还记录合计', '查看历史筛选结果'], limits: [], questions: [],
+    architecture: { audience:'周转箱管理员', modules:['借还登记', '历史记录', '汇总'],
+      flow:'登记借还记录并筛选历史记录', ai:null, recovery:'检查后重新提交' },
+  }
+  const full = { ...partial, checks: ['查看每日借还记录合计', '查看历史筛选结果'] }
+  const result = designFidelity(request, full, true)
+  assert.equal(designFidelity(request, partial, true)?.review, true)
+  assert.equal(result?.review, false)
+  assert.equal(result?.retainDraft(partial), true)
+  assert.equal(designFidelity(request, partial, true)?.retainDraft(full), false)
+  assert.equal(designFidelity(request, partial, false)?.review, false)
 })

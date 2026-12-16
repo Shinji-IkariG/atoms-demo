@@ -1,6 +1,7 @@
 import type { AgentBrief } from '../shared/contracts.ts'
 import type { Blueprint } from '../shared/intent.ts'
 import { dropsRequirement } from './plan-reflection.ts'
+import { dropsCollectionRequirement } from './collection-coverage.ts'
 import { featureCoverage } from './feature-coverage.ts'
 import { resolvedScope } from './resolved-scope.ts'
 import { approvedWork } from './studio/coverage.ts'
@@ -68,12 +69,16 @@ export function designFidelity(brief: AgentBrief, draft: Proposal, complex: bool
     const absent = items.filter(item => item.every(t => before.includes(t)))
     return items.length >= 3 && absent.length >= 2 && absent.length * 3 >= items.length
   })
+  const incomplete = (b: Blueprint) => dropsRequirement(input.instruction, text, b)
+    || dropsCollectionRequirement(input.instruction, text, b)
   return {
-    review: !draft.questions.length && !focused && (mismatch(draft) || (complex && (unrelated || missingItems || dropsRequirement(input.instruction, text, draft)))),
+    review: !draft.questions.length && !focused &&
+      (mismatch(draft) || (complex && (unrelated || missingItems || incomplete(draft)))),
     retainDraft(next: Proposal) {
       // Never silence a new blocker. The caller separately protects old questions.
       if (!next?.architecture || next.questions.length > draft.questions.length) return false
       if (mismatch(draft) !== mismatch(next)) return mismatch(next)
+      if (complex && !focused && !incomplete(draft) && incomplete(next)) return true
       const after = missing(next)
       const lost = after.filter(term => !before.includes(term))
       const covered = terms.length - before.length
