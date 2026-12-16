@@ -14,6 +14,8 @@ import { ApiError, conflict, missing } from './problem.ts'
 import { createRunner } from './runner.ts'
 import { provider } from './provider.ts'
 import { validateFiles } from './validate.ts'
+import { previewKeys } from '../shared/trials.ts'
+import { previewExample } from './trials.ts'
 
 function fail(res: Response, status: number, code: ProblemCode, message: string) {
   res.status(status).json({ code, message })
@@ -76,18 +78,27 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   }
   router.use('/projects/:id/edits', express.json({ limit: '768kb' }))
   router.use('/projects/:id/data', express.json({ limit: '112kb' }))
+  router.use('/projects/from-example', express.json({ limit: '112kb' }))
   router.use(express.json({ limit: '64kb' }))
   router.get('/projects', async (_req, res) => res.json({ projects: await store.list(res.locals.owner) }))
+  router.get('/projects/examples/:key/preview', (req, res) => {
+    const key = z.enum(previewKeys).safeParse(req.params.key)
+    if (runner.generator.mode !== 'local' || !key.success) throw missing()
+    res.json(previewExample(key.data))
+  })
   router.get('/projects/:id', async (req, res) => {
     const project = await store.find(res.locals.owner, req.params.id)
     if (!project) throw missing()
     res.json({ project })
   })
-  const fromExample = z.strictObject({ id: z.uuid(), key: z.enum(['editorial', 'repair', 'drafts', 'explain', 'cups', 'index']) })
+  const fromExample = z.strictObject({
+    id: z.uuid(), key: z.enum(['editorial', 'repair', 'drafts', 'explain', 'cups', 'index']),
+    trial: z.strictObject({ revision:z.string().regex(/^[a-f0-9]{64}$/), values:saveState.shape.values }).optional(),
+  })
   router.post('/projects/from-example', async (req, res) => {
     if (runner.generator.mode !== 'local') throw missing()
-    const { id, key } = body(fromExample, req.body)
-    const { project, created } = await store.fromExample(res.locals.owner, id, key)
+    const { id, key, trial } = body(fromExample, req.body)
+    const { project, created } = await store.fromExample(res.locals.owner, id, key, trial)
     res.status(created ? 201 : 200).json({ project })
   })
   router.post('/projects', async (req, res) => {

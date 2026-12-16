@@ -1,3 +1,4 @@
+import type { PreviewKey, TrialPreview, TrialSnapshot } from '../../shared/trials.ts'
 import type { Report, ReportInput } from '../../shared/checks.ts'
 import type {
   AppState, Availability, CreateProject, EditFiles, ForkProject, Job, Problem, Project, Provider, SaveState, StartJob,
@@ -42,8 +43,9 @@ export const api = {
   },
   create: async (input: CreateProject) =>
     (await request<{ project: Project }>('', 'POST', input)).project,
-  fromExample: async (id: string, key: 'editorial' | 'repair' | 'drafts' | 'explain' | 'cups' | 'index') =>
-    (await request<{ project: Project }>('/from-example', 'POST', { id, key })).project,
+  previewExample: (key: PreviewKey) => request<TrialPreview>('/examples/' + key + '/preview'),
+  fromExample: async (id: string, key: 'editorial' | 'repair' | 'drafts' | 'explain' | 'cups' | 'index', trial?: TrialSnapshot) =>
+    (await request<{ project: Project }>('/from-example', 'POST', { id, key, trial })).project,
   update: async (id: string, input: UpdateProject) =>
     (await request<{ project: Project }>('/' + id, 'PATCH', input)).project,
   workspace: (id: string) => request<Workspace>('/' + id + '/workspace'),

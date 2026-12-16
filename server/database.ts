@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
 import { verifiedExamples } from './verified-examples.ts'
+import type { TrialSnapshot } from '../shared/trials.ts'
+import { copySignature } from './trials.ts'
 import { validateFiles } from './validate.ts'
 import { blueprint, isProposal } from '../shared/intent.ts'
 import { approvedMode } from './approved-mode.ts'
@@ -282,7 +284,8 @@ export async function openStore(schema = 'public') {
         VALUES($1,$2,$3,$4,$5,$5) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
       [owner, input.id, input.title ?? initialTitle(input.prompt), input.prompt, Date.now()])).rows[0]
     },
-    async fromExample(owner: string, id: string, key: keyof typeof verifiedExamples) {
+    async fromExample(owner: string, id: string, key: keyof typeof verifiedExamples, trial?: TrialSnapshot) {
+      const signature = copySignature(key, trial)
       const sample = verifiedExamples[key]
       const { prompt } = createProject.parse({ id, prompt: sample.prompt })
       const result = agentBuild.parse(sample.result)
@@ -290,10 +293,11 @@ export async function openStore(schema = 'public') {
       const blueprint = result.blueprint
       if (!blueprint?.architecture || !result.scenario || !result.suggestions?.length) throw new Error('Invalid example')
       return txn(async db => {
-        const destination = await reserveCopy(db, owner, id, result.title, prompt, { example: key })
+        const destination = await reserveCopy(db, owner, id, result.title, prompt, signature)
         if (!destination.created) return destination
         const jobId = randomUUID()
-        const notes = '从已生成示例创建副本'
+        if (trial) await db.query('INSERT INTO app_data(project_id,"values",revision) VALUES ($1,$2,1)', [id, trial.values])
+        const notes = trial ? '从已生成示例创建副本，包含体验时保存的记录' : '从已生成示例创建副本'
         await db.query(`INSERT INTO jobs(id,project_id,kind,instruction,status,events,notes,created_at,blueprint,architecture)
           VALUES ($1,$2,'edit',$3,'complete',$4,$3,$5,$6,$7)`,
         [jobId, id, notes, event('complete'), Date.now(), { ...blueprint, architecture: undefined }, blueprint.architecture])
