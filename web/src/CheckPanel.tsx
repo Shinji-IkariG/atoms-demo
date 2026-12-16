@@ -93,7 +93,7 @@ function repairText(version: Version) {
     '请确认预期行为，若步骤只验证输入回显或静态内容，请改为检查操作产生的结果。'].join('\n')
 }
 type Props = {
-  version: Version, checks: ReturnType<typeof useChecks>, canRepair: boolean, suggest: (text: string) => void,
+  version: Version, checks: ReturnType<typeof useChecks>, canRepair: boolean, suggest?: (text: string) => void,
 }
 
 export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
@@ -116,14 +116,21 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
     </div>
       {(attention.length > 0 || !!repeatWarning) && <div className="repair-row">
         <b className="problem">{[diagnosis,repeatWarning].filter(Boolean).join('。')}</b>
-        <button className="primary" disabled={!canRepair || checks.pending} onClick={() => suggest(repairText(version))}>
-          整理修复建议<ArrowRight size={15}/>
-        </button>
-        <small>{canRepair ? '先填入对话，确认发送后才会生成新版本。' : '回到当前版本并处理待保存的改动后可用。'}</small>
+        {suggest ? <>
+          <button className="primary" disabled={!canRepair || checks.pending} onClick={() => suggest(repairText(version))}>
+            整理修复建议<ArrowRight size={15}/>
+          </button>
+          <small>{canRepair ? '先填入对话，确认发送后才会生成新版本。' : '回到当前版本并处理待保存的改动后可用。'}</small>
+        </> : <details className="manual-repair">
+          <summary>查看修复建议</summary>
+          <p>{repairText(version)}</p>
+          <small>在当前版本里手动修改代码，保存新版后再检查。</small>
+        </details>}
       </div>}
     {version.number > 1 && version.scenario && !version.previousScenario && version.notes &&
       <p><b>本版说明</b>　{version.notes}</p>}
-    {version.contentAI && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
+    {version.contentAI && !suggest && <p><b>应用内 AI 未启用</b>。请手动验证可用操作。</p>}
+    {version.contentAI && suggest && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
     <p>自动检查只覆盖离线行为。在空白数据副本中操作。试写只在检查时有效，不会改动项目记录或调用 AI。</p>
     {checks.error && <p className="problem" role="alert">{checks.error}</p>}
     <div className="result-row">

@@ -30,6 +30,7 @@ import { useWorkspace } from './useWorkspace.ts'
 
 import './follow-work.css'
 import './workspace-finish.css'
+import './manual-workspace.css'
 
 const LiteralEdit = lazy(() => import('./LiteralEdit.tsx').then(module => ({ default:module.LiteralEdit })))
 const Code = lazy(() => import('./Code.tsx'))
@@ -62,6 +63,8 @@ export function Editor({ initial, standalone }: Props) {
   const composer = useRef<{ suggest: (text:string) => boolean }>(null)
   const [rethink, setRethink] = useState<Source>()
   const [history, setHistory] = useState(false)
+  // Keep the preview stationary until the user closes the download note.
+  const [download, setDownload] = useState<string>()
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
   function switchToPreview(target: 'preview' | 'checks' | 'intent' = 'preview', completed = false) {
@@ -73,6 +76,10 @@ export function Editor({ initial, standalone }: Props) {
   }
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
+  const manual = workspace.manualTrials === true
+  const noAI = manual && version?.contentAI && <span className="manual-ai-state">AI 已关闭</span>
+  const exportNotice = (changed ? '含未保存的代码。' : '') +
+    '独立 HTML 不含项目数据和在线会话，无法调用 AI。新记录仅在打开文件的浏览器中单独保存。'
   const [design, setDesign] = useState(false)
   const [editingText, setEditingText] = useState(false)
   const [stylePreview, setStylePreview] = useState('')
@@ -97,7 +104,7 @@ export function Editor({ initial, standalone }: Props) {
   const brief = versionJob?.blueprint
   const { following, setFollowing } = state
   const last = workspace.jobs.at(-1)
-  const plan = usePlan(isProposal(last) && last?.baseId === project.activeId && !running ? last : undefined)
+  const plan = usePlan(!manual && isProposal(last) && last?.baseId === project.activeId && !running ? last : undefined)
   const { pendingPlan } = plan
   const draft = !workspace.jobs.length
   const current = !past && !running && !busy && !changed
@@ -142,6 +149,7 @@ export function Editor({ initial, standalone }: Props) {
     selectedVersion.current = active?.id
   }, [active?.id])
   function suggest(text: string) {
+    if (manual) return false
     if (!composer.current?.suggest(text)) {
       state.setError('输入框内容较长，请先整理现有文字再添加建议。')
       return false
@@ -173,7 +181,7 @@ export function Editor({ initial, standalone }: Props) {
     setExpanded(false)
     setHidden(false)
   }
-  function escape() { setInspecting(false); setExpanded(false) }
+  function escape() { setDownload(undefined); setInspecting(false); setExpanded(false) }
   function view(item: VersionInfo) {
     setFollowing(false)
     setHistory(false)
@@ -211,12 +219,18 @@ export function Editor({ initial, standalone }: Props) {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
       stylePreview={editableTarget ? stylePreview : ''}
-      projectId={id} projectTitle={title} revision={project.revision}
-      contentGrant={workspace.contentEnabled === true && project.activeId === version.id && !past}
+      projectId={id} projectTitle={title} revision={project.revision} manual={manual}
+      contentGrant={!manual && workspace.contentEnabled === true && project.activeId === version.id && !past}
       contentEnabled={!past && !running && !pending && !changed && !history && !rethink && tab === 'preview' &&
         (standalone || !mobile || mobilePreview)}
       data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>
+      : manual && !running ? <div className="blank-stage">
+        <img src="/workbench.svg" width="170" height="78" alt=""/>
+        <h2>当前项目还没有应用</h2>
+        <p>手动模式可编辑需求，不会生成应用。打开示例即可试用、修改代码并保存记录。</p>
+        <a className="primary" href="/#trial-heading" target="_blank" rel="noopener noreferrer">查看示例<ArrowUpRight size={15}/></a>
+      </div>
       : !standalone && running?.kind === 'build' ? <FirstBuildActivity key={running.id} job={running} prompt={project.prompt}
         following={following} reconnecting={state.reconnecting}/>
       : <div className="blank-stage">
@@ -229,11 +243,19 @@ export function Editor({ initial, standalone }: Props) {
       </div>
   }
   const guide = version && !queue.waiting && tab === 'preview' &&
-    (standalone || !mobile || mobilePreview) && <UseGuide key={version.id} version={version} brief={brief}
+    (standalone || !mobile || mobilePreview) && <UseGuide key={version.id} version={version} brief={brief} manual={manual}
       historical={!!past || project.activeId !== version.id} enabled={workspace.contentEnabled === true}
       paused={inspecting ? '请先退出点选元素。' : changed ? '请先保存或撤销代码修改。' :
         running || pending ? '请等当前操作完成后再试。' : ''}/>
-  if (standalone) return <main className="standalone">{warnings}{guide}{canvas()}</main>
+  if (standalone) return <main className="standalone">
+    <header className="preview-actions">
+      <a href={projectURL(id)} className="text-link"><ArrowLeft size={15}/>返回编辑</a>
+      <strong title={title}>{title}</strong>
+      {noAI}
+      {guide}
+    </header>
+    {warnings}{canvas()}
+  </main>
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
@@ -248,8 +270,9 @@ export function Editor({ initial, standalone }: Props) {
         <Star size={16} fill={project.favorite ? 'currentColor' : 'none'}/>
       </button>
       <span className="spacer"/>
+      {noAI}
       {state.reconnecting && <span className="reconnecting"><LoaderCircle size={14} className="spin"/>重新连接中</span>}
-      {!active && !past && last && (plan.proposal || (last.kind === 'plan' && last.status === 'running')) &&
+      {!manual && !active && !past && last && (plan.proposal || (last.kind === 'plan' && last.status === 'running')) &&
         <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop} refresh={state.refresh}
           reconnecting={state.reconnecting} message={recall('message-' + project.id, '')}
           auto={last.kind === 'build' || recall('review-' + project.id, true)}
@@ -266,17 +289,23 @@ export function Editor({ initial, standalone }: Props) {
         <button className="tool versions" onClick={() => setHistory(true)} title="版本历史" aria-label="版本历史">
           <History size={16}/><span>版本历史</span><small>v{version.number}</small>
         </button>
-        <button className="tool export" onClick={() => exportPage(title, changed && state.edits ? { ...version, files:state.edits } : version)}
-          title={changed ? '下载包含未保存代码的 HTML' : '下载独立 HTML，不含应用数据'} aria-label="下载应用">
+        <button className="tool export" onClick={() => {
+          exportPage(title, changed && state.edits ? { ...version, files:state.edits } : version)
+          setDownload(exportNotice)
+        }} title={exportNotice} aria-label="下载应用" aria-description={exportNotice}>
           <Download size={16}/><span>下载应用</span>
         </button>
         {!past && <a className="primary visit" href={projectURL(id) + '/preview'} target="_blank" rel="noopener noreferrer"
           aria-label="在新标签页打开当前应用" title="打开当前版本"><span>{mobile ? '打开' : '打开应用'}</span><ArrowUpRight size={16}/></a>}
       </>}
     </header>
+    {download && <div className="download-notice">
+      <span role="status">{download}</span>
+      <button className="icon" aria-label="关闭下载说明" onClick={() => setDownload(undefined)}><X size={16}/></button>
+    </div>}
     <div className="mobile-modes">
       <button aria-description={pendingPlan ? '待确认' : undefined} aria-pressed={!mobilePreview} onClick={() => { setFollowing(false); setMobilePreview(false); setInspecting(false); setHidden(false) }}>
-        <MessageSquare size={15}/>{draft ? '需求' : '对话'}
+        <MessageSquare size={15}/>{draft ? '需求' : manual ? '记录' : '对话'}
         {pendingPlan && <span className="plan-badge" aria-hidden="true">待确认</span>}{running && <LoaderCircle size={13} className="spin"/>}
       </button>
       <button aria-pressed={mobilePreview} onClick={() => { setFollowing(false); setMobilePreview(true) }}><Monitor size={15}/>工作区</button>
@@ -296,12 +325,12 @@ export function Editor({ initial, standalone }: Props) {
           <button className="primary" disabled={!!running || busy} onClick={() => restore.current?.showModal()}>恢复此版</button>
         </div>}
     <div className="studio-body" style={split ? { '--split':split + 'px' } as CSSProperties : undefined}>
-      <aside className="chat-pane" aria-label="创作对话">
-        {draft ? <Brief project={project} onSave={state.applyProject} running={!!running}
-          launch={async (kind,p) => { await state.send({ kind, instruction:p.prompt },p) }}/>
+      <aside className="chat-pane" aria-label={manual ? draft ? '编辑需求' : '项目记录' : '创作对话'}>
+        {draft ? <Brief manual={manual} project={project} onSave={state.applyProject} running={!!running}
+          launch={manual ? undefined : async (kind,p) => { await state.send({ kind, instruction:p.prompt },p) }}/>
           : <>
             <div className="chat-head">
-              <h2><MessageSquare size={16}/>对话</h2>
+              <h2>{manual ? <><History size={16}/>项目记录</> : <><MessageSquare size={16}/>对话</>}</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
             {textDraft && !past && <button className="tool design-entry" onClick={openDesign}>文字尚未暂存，返回修改</button>}
@@ -314,12 +343,12 @@ export function Editor({ initial, standalone }: Props) {
                 onApply={css => stageSelected('css', css)}/>
               {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}
             </section>}
-            <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+            <Chat plan={plan} workspace={workspace} onIdea={!manual && current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               inspecting={inspecting} checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view} rethink={openRethink}
               reviewApproved={canReview ? () => { setFollowing(false); setHistory(false); switchToPreview('intent') } : undefined}
               send={async (item, fromComposer, stagedId) => {
-                if (textDraft || editingText || stylePreview) return false
+                if (manual || textDraft || editingText || stylePreview) return false
                 const reviewing = pendingPlan && (item.plan || item.kind === 'plan') ? plan.proposal : undefined
                 const request = reviewing ? { ...item, proposalId:reviewing.id } : item
                 if (reviewing && item.kind === 'plan') remember('review-' + project.id, false)
@@ -336,7 +365,7 @@ export function Editor({ initial, standalone }: Props) {
         }} onDoubleClick={() => setSplit(undefined)}/>
       <section className="stage" aria-label="应用预览">
         <div className="stage-nav">
-          <button className="icon hide-chat" title={hidden ? '展开对话' : '收起对话'} onClick={() => setHidden(!hidden)}>
+          <button className="icon hide-chat" title={(hidden ? '展开' : '收起') + (manual ? draft ? '需求' : '记录' : '对话')} onClick={() => setHidden(!hidden)}>
             {hidden ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}
           </button>
           <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">
@@ -375,9 +404,9 @@ export function Editor({ initial, standalone }: Props) {
               title={title} version={version} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
-          {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={suggest}/>}
+          {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={manual ? undefined : suggest}/>}
           {tab === 'intent' && version && brief &&
-            <IntentView key={version.id} projectId={id} version={version} brief={brief} suggest={canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
+            <IntentView key={version.id} projectId={id} version={version} brief={brief} manual={manual} suggest={!manual && canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>
@@ -392,7 +421,7 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon close-dialog" title="关闭设置" onClick={() => details.current?.close()}><X size={17}/></button>
       <Brief key={project.revision} project={project} running={!!running} onSave={p => { state.applyProject(p); details.current?.close() }}/>
     </dialog>}
-    {rethink && <Rethink {...rethink} close={() => setRethink(undefined)}/>}
+    {rethink && <Rethink {...rethink} manual={manual} close={() => setRethink(undefined)}/>}
     {history && <Versions workspace={workspace} versionId={version?.id} view={view} close={() => setHistory(false)}
       blocked={running ? '本轮结束后可以创建副本。' : changed ? '请先保存或还原代码再创建副本。' :
         busy || queue.waiting ? '请先处理未保存的内容或等待操作完成。' : ''}/>}

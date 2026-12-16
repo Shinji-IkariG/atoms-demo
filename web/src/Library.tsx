@@ -12,21 +12,22 @@ const formatter = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric
 
 // The newest attempt and the available version are independent. A failed edit
 // can still leave a working preview, and restoring an older version supersedes a plan.
-function entry(p: Project) {
+function entry(p: Project, manual: boolean) {
   const plan = p.latestKind === 'plan'
+  const edit = manual ? '手动编辑' : '继续创作'
   if (p.latestStatus === 'running') return {
     tone:'busy', icon:LoaderCircle, status:plan ? '整理计划中' : '正在生成', action:'查看进度',
   }
   if (p.latestStatus === 'failed' || p.latestStatus === 'stopped') {
     const failed = p.latestStatus === 'failed'
     return { tone:failed ? 'failed' : 'stopped', icon:failed ? CircleAlert : CirclePause,
-      status:failed ? '上次失败' : '上次已停止', action:p.activeId ? '继续创作' : '查看详情' }
+      status:failed ? '上次失败' : '上次已停止', action:p.activeId ? edit : '查看详情' }
   }
   if ((plan || p.latestNeedsInput) && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) {
-    return { tone:'review', icon:ListChecks, status:'待确认计划', action:'查看方案' }
+    return { tone:'review', icon:ListChecks, status:manual ? '已有方案' : '待确认计划', action:'查看方案' }
   }
   return p.activeId
-    ? { tone:'ready', icon:AppWindow, status:'可预览', action:'继续创作' }
+    ? { tone:'ready', icon:AppWindow, status:'可预览', action:edit }
     : { tone:'draft', icon:FilePenLine, status:'未构建草稿', action:'编辑草稿' }
 }
 
@@ -39,8 +40,8 @@ function excerpt({ title, prompt }: Project) {
   return text
 }
 
-type Props = { favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, refresh: () => void, onChange: (project: Project) => void }
-export function Library({ projects, home, favorites, setFavorites, onChange, refresh }: Props) {
+type Props = { manual:boolean | undefined, favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, refresh: () => void, onChange: (project: Project) => void }
+export function Library({ manual, projects, home, favorites, setFavorites, onChange, refresh }: Props) {
   const [rethink, setRethink] = useState<Project>()
   const [query, updateQuery] = useState<string>(() => history.state?.query ?? '')
   function setQuery(value: string) {
@@ -88,7 +89,7 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
     {error && <p className="error" role="alert">{error} <button className="link" onClick={() => location.reload()}>刷新列表</button></p>}
     {results.length ? <ul className="grid">
       {results.map(p => {
-        const { tone, icon:Icon, status, action } = entry(p)
+        const { tone, icon:Icon, status, action } = entry(p, !!manual)
         const version = p.activeId && p.activeNumber ? '当前 v' + p.activeNumber : ''
         const summary = excerpt(p)
         const url = projectURL(p.id)
@@ -113,7 +114,7 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
               aria-label={'预览应用 ' + p.title} title="在新标签页预览当前版本">
               预览<ArrowUpRight size={15} aria-hidden="true"/>
             </a>
-            <button type="button" className="rethink-open" aria-haspopup="dialog"
+            <button type="button" className="rethink-open" aria-haspopup="dialog" disabled={manual === undefined}
               title="用已保存的需求新建项目，不带入旧代码和数据" onClick={() => setRethink(p)}>
               <FilePlus2 size={15} aria-hidden="true"/>按需求新建
             </button>
@@ -137,6 +138,6 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
       {normalized && !otherMatches ? <button className="link" onClick={() => setQuery('')}>清除搜索</button>
         : favorites && <button className="link" onClick={() => setFavorites(false)}>查看全部</button>}
     </div>}
-    {rethink && <Rethink project={rethink} close={() => setRethink(undefined)} refresh={refresh}/>}
+    {rethink && <Rethink manual={!!manual} project={rethink} close={() => setRethink(undefined)} refresh={refresh}/>}
   </section>
 }

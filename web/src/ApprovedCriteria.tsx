@@ -3,12 +3,12 @@ import { recall, remember } from './client.ts'
 import { requestFix } from './approved-criteria.ts'
 
 type Props = {
-  scope:string, number:number, items:string[], suggest?:(value:string)=>boolean
+  manual:boolean, scope:string, number:number, items:string[], suggest?:(value:string)=>boolean
 }
 const states = ['待核对','已达到','未达到','范围已调整'] as const
 type Choice = typeof states[number]
 
-export function ApprovedCriteria({scope,number,items,suggest}:Props) {
+export function ApprovedCriteria({manual,scope,number,items,suggest}:Props) {
   const key='approved-'+scope
   const [marks,setMarks]=useState<Choice[]>(()=>{
     const prior=recall<unknown>(key,null)
@@ -43,6 +43,6 @@ export function ApprovedCriteria({scope,number,items,suggest}:Props) {
         setInserted(ok!==false)
       }}>将 {missing.length} 项差距带到对话</button>
       <p role="status">{inserted ? '已带入输入框，尚未发送。可以补充实际操作和结果。' : '只会填入对话草稿，确认发送后才开始修改。'}</p>
-    </> : <p>请在当前生效版本完成或退出正在进行的操作，再从此处发起追改。</p>)}
+    </> : manual ? <p>请对照未达到的项目手动修改，保存新版后再核对。</p> : <p>请在当前生效版本完成或退出正在进行的操作，再从此处发起追改。</p>)}
   </section>
 }

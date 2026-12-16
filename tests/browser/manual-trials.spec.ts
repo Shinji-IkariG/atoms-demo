@@ -1,31 +1,7 @@
 import type { Page } from '@playwright/test'
-import { serve } from '../../server/http.ts'
-import { provider } from '../../server/provider.ts'
-import { isolated } from '../support/db.ts'
 import { compose, expect, previewPainted, test as base } from './session.ts'
+import { button, preview, test } from './manual-session.ts'
 
-// Exercise the production sandbox and disabled provider, not a simulated health response.
-const test = base.extend<{ manualURL:string }>({
-  manualURL: async ({ page }, use) => {
-    const db = await isolated()
-    const close = await serve(db.store,provider('disabled'),'127.0.0.1',0,false,{trials:true})
-    const attempts:string[] = []
-    page.on('request',req => {
-      if (req.method() === 'POST' && /\/(jobs|content)$/.test(req.url())) attempts.push(req.url())
-    })
-    try {
-      await use('http://127.0.0.1:' + close.port)
-      expect(attempts).toEqual([])
-    } finally {
-      await page.close()
-      await close()
-      await db.drop(true)
-    }
-  },
-})
-
-const button = (page:Page,name:string) => page.getByRole('button',{name,exact:true})
-const preview = (page:Page) => page.frameLocator('iframe[title="应用预览"]')
 const manual = async (page:Page,title:string) => {
   await button(page,'体验'+title).click()
   await expect(button(page,'保存为项目')).toBeEnabled()

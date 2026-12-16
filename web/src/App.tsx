@@ -157,6 +157,7 @@ function Dashboard() {
   const connection: Health | undefined = health.error
     ? { generation:false, provider:health.data?.provider ?? 'disabled', availability:'offline', trials:health.data?.trials }
     : health.data
+  const samples = examplesFor(connection)
   const projects = state.data ?? []
   const openStyles = location.search.includes('styles=all')
   const [tab, setTab] = useState<'styles' | 'recent'>()
@@ -177,6 +178,11 @@ function Dashboard() {
   useEffect(() => {
     if (openStyles && state.data) document.getElementById('styles')?.scrollIntoView()
   }, [!!state.data])
+  useEffect(() => {
+    if (home && samples && state.data && location.hash === '#trial-heading') {
+      document.getElementById('trial-heading')?.scrollIntoView({ block:'center' })
+    }
+  }, [samples, !!state.data])
   useEffect(() => {
     const retry = () => { if (!document.hidden) health.retry() }
     const timer = setInterval(retry, connection?.generation ? 30000 : 6000)
@@ -223,7 +229,7 @@ function Dashboard() {
     <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
-        samples={examplesFor(connection)} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
+        samples={samples} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
       {state.data ? <>
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">
@@ -236,7 +242,7 @@ function Dashboard() {
           </div>
           {styles && <Styles choose={t => pick(t.id)} selected={themeId} all={all}/>}
         </div>}
-        {(!home || !styles) && <Library favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update} refresh={state.retry}/>}
+        {(!home || !styles) && <Library manual={connection && samples === 'manual'} favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update} refresh={state.retry}/>}
       </> : <Status {...state}/>}
     </main>
   </div>

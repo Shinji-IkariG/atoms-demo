@@ -8,10 +8,13 @@ import './rethink.css'
 type Request = { id:string, requestId:string, prompt:string }
 export type Source = { project:Project, approved?:{ number:number, plan:string } }
 
-export function Rethink({ project, approved, close, refresh }: Source & { close:()=>void, refresh?:()=>void }) {
+export function Rethink({ project, approved, close, refresh, manual:openedManual }: Source & { manual:boolean, close:()=>void, refresh?:()=>void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const busy = useRef(false)
-  const key = 'rethink-' + project.id
+  // Background health refreshes must not change a draft action into a generation request.
+  const [manual] = useState(openedManual)
+  // Keep uncertain manual copies separate from unfinished generation requests.
+  const key = (manual ? 'rethink-draft-' : 'rethink-') + project.id
   const [retry, setRetry] = useState(() => recall<Request | null>(key, null))
   const [source, choose] = useState<'project' | 'plan'>('project')
   const [texts, edit] = useState({ project:project.prompt, plan:approved?.plan ?? '' })
@@ -43,9 +46,11 @@ export function Rethink({ project, approved, close, refresh }: Source & { close:
       refresh?.()
     }
     try {
-      if (!retry) {
+      if (!retry && !manual) {
         const health = await api.health()
         if (!health.generation) return setError('生成服务' + healthName(health) + '，尚未创建新项目。')
+      }
+      if (!retry) {
         // Keep both request IDs before either POST. Never borrow the home or source drafts.
         if (!remember(key, input)) return setError('无法暂存请求，请允许浏览器暂存后再试。尚未发送。')
         setRetry(input)
@@ -60,6 +65,7 @@ export function Rethink({ project, approved, close, refresh }: Source & { close:
           return finish('新项目已有进展，未重复发送。打开新项目查看最新状态。')
         }
       }
+      if (manual) return finish('需求草稿已保存。打开新项目可修改名称和需求。')
       try {
         await api.start(id, { id:requestId, instruction:prompt, kind:'plan', baseId:null, revision:target.revision })
       } catch (e) {
@@ -100,8 +106,9 @@ export function Rethink({ project, approved, close, refresh }: Source & { close:
           onChange={e => edit({ ...texts, [source]:e.target.value })}/>
       </label>
       <small>{text.length} / {MAX_PROMPT}</small>
-      {pending ? <p role="status">正在确认新项目和方案请求…</p>
+      {pending ? <p role="status">{manual ? '正在保存需求草稿…' : '正在确认新项目和方案请求…'}</p>
         : retry ? <p>上次请求结果待确认。重试会沿用同一项目和请求。</p>
+        : manual ? <p>手动模式仅保存独立需求草稿，不会请求方案或生成应用。</p>
         : <p>点「先看方案」会创建独立项目并使用个人 Codex 额度。批准方案后才会构建。</p>}
       {error && <p role="alert">{error}</p>}
     </>}
@@ -111,7 +118,7 @@ export function Rethink({ project, approved, close, refresh }: Source & { close:
           打开新项目<ArrowUpRight size={15}/>
         </a>}
       {!result && <button type="button" className="primary" disabled={pending || !valid} onClick={submit}>
-        {pending && <LoaderCircle className="spin" size={15}/>}{pending ? '正在提交' : retry ? '重试原请求' : '先看方案'}
+        {pending && <LoaderCircle className="spin" size={15}/>}{pending ? '正在提交' : retry ? '重试原请求' : manual ? '创建需求草稿' : '先看方案'}
       </button>}
     </div>
   </dialog>

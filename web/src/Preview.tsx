@@ -36,7 +36,7 @@ const matchStyle = RegExp.prototype.exec.bind(styleRule)
 
 type Props = {
   stylePreview?: string,
-  projectId:string, projectTitle:string, revision:number, contentGrant:boolean, contentEnabled:boolean,
+  projectId:string, projectTitle:string, revision:number, manual:boolean, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
   onSelect: (selection: Selection) => void, onEscape: () => void, onReload: () => void,
   dataQueue: ReturnType<typeof useAppData>,
@@ -73,7 +73,8 @@ export function Preview(props: Props) {
       frameRef.current.dataset.edited = 'true'
     if (msg.type === 'form-submitted' && e.target === channel.current && frameRef.current)
       frameRef.current.dataset.edited = 'submitted'
-    if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
+    if (msg.type === 'runtime-error') setError(latest.current.manual ?
+      '应用运行时遇到错误。请在项目的代码面板中检查问题。' : '应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'storage-protected') setStorageError(protectedStorage)
     if (msg.type === 'escape') latest.current.onEscape()
