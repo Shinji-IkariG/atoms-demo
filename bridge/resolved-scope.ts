@@ -7,7 +7,8 @@ const exclusion = /不要|不用|不做|无需|不需要|去掉|取消掉|移除
 // Keep the rest of the plan when a change concerns one operation. Apply an
 // explicit "everything else stays" only to this sentence, never to later edits.
 const preserve = /(?:其余|其他|其它|剩余|余下)[^,不无别]{0,18}(?:不变|照旧|保留|沿用|保持原样)|(?<![不要])(?:保留|沿用)其[余他]|\b(?:keep )?(?:everything else|all other .{0,24}) (?:the same|unchanged)\b/
-const local = /^(?:在?本地|手动|人工|离线|按日期|在页面|到期|在浏览器|(?:最近|近|过去)\s*[一二两三四五六七八九十百\d]+\s*个?(?:小时|天|日|周|月|季度|年)|按.{1,12}(?:汇总|统计|分组|筛选|排序|对比|比较|计算|展示|显示))/
+const duration = /^(最近|近|过去)?\s*[一二两三四五六七八九十百\d]+\s*个?(?:小时|天|日|周|月|季度|年)/
+const local = /^(?:在?本地|手动|人工|离线|按日期|在页面|到期|在浏览器|按.{1,12}(?:汇总|统计|分组|筛选|排序|对比|比较|计算|展示|显示))/
 
 export function* scopeClauses(source:string) {
   for (const sentence of source.split(/请优先采纳我的反馈:|\n(?:反馈|feedback):|[。;!\n]/)) {
@@ -18,7 +19,11 @@ export function* scopeClauses(source:string) {
       if (!clause) continue
       const change = replacement.exec(clause)
       const whole = /整个应用|缩减为|只做|仅做|(?:单页|小工具|计算器)$/.test(clause)
-      const resets = !!change && !keep && (whole || !local.test(clause.slice(change[0].length).trim())) &&
+      const target = change ? clause.slice(change[0].length).trim() : ''
+      const period = duration.exec(target)
+      // “仅保留30天” limits retention; “改成30天健身计划” replaces the product.
+      const retention = period && (period[1] || change?.[0].endsWith('留'))
+      const resets = !!change && !keep && (whole || (!retention && !local.test(target))) &&
         !presentation.test(clause) && !/^(?:只要|只需)把/.test(clause)
       yield { value, clause, resets, focused:resets && !/改成|改为/.test(change[0]) }
     }

@@ -1,5 +1,7 @@
 import type { AgentBrief } from '../shared/contracts.ts'
 import type { Blueprint } from '../shared/intent.ts'
+import { resolvedScope } from './resolved-scope.ts'
+import { approvedWork } from './studio/coverage.ts'
 
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
 const stop = new Set(`
@@ -33,14 +35,35 @@ function normalize(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/(?<=\p{Script=Han})[ \t]+(?=\p{Script=Han})/gu, '')
 }
 
-function requestedTerms(text: string) {
+// A cancellation followed by a consequence describes a workflow event.
+const cancellation = /取消([^。.!?,;\n]{1,32}?)之?后(?=[^\s。.!?;])/g
+
+// Only the independent review consumes these terms. Keep the draft comparison
+// below separate: its bounded sample also informs whether to revisit a proposal.
+function approvedTerms(brief: AgentBrief, request:string) {
+  const plan = normalize(request).replace(/\?[ \t]+:/g, '?:')
+  const source = approvedWork({ ...brief, plan })
+    .replace(/^仅以以下范围为准,未保留的要求已取消,改写项替代原要求。/gm, '')
+    .replace(/^仍待确认.*$|^处理方式\s*·\s*仅用本地逻辑.*$|^【.*$|(?:^|(?<=[。!;]))[^。!;\n?]*\?/gm, '')
+    // Keep the separator so an answer like "只保留分镜" modifies one choice
+    // without replacing all earlier work. Remove labels before joining clauses.
+    .replace(/^[^·\n]{1,12}·\s*/gm, '·')
+    .replace(cancellation, ' $1 ')
+    .replace(/取消(?!掉)|不再/g, '去掉')
+  const { text } = resolvedScope({ ...brief, plan:source })
+  const body = text
+    .replace(/(?:其余|其他|其它)[^\s]{0,18}(?:不变|照旧)(?=\s|$)/g, ' ')
+    .replace(/改为|改成|缩减为|只保留|仅保留|只做|仅做/g, ' ')
+  return new Set(terms(body))
+}
+
+function draftTerms(text: string) {
   const requested = new Set<string>()
   const normalized = normalize(text)
     .replace(/^(?:范围\s*·|处理方式\s*·\s*仅用本地逻辑).*$/gm, '')
     // PlanCard appends the selected answer after the question and a colon.
     .replace(/^[^\n?]*\?[ \t]*:/gm, '')
-    // A cancellation followed by a consequence describes a workflow event.
-    .replace(/取消([^。.!?,;\n]{1,32}?)之?后(?=[^\s。.!?;])/g, ' $1 ')
+    .replace(cancellation, ' $1 ')
     .replace(/请优先采纳我的反馈:|反馈:/g, '\n')
   const clauses = normalized.split(/[。.!！,;；\n]|(?=不要|不需要|去掉|取消|移除|暂不|改为|只保留|仅保留)/)
   for (const clause of clauses) {
@@ -59,7 +82,9 @@ function requestedTerms(text: string) {
 
 export function featureCoverage(brief: AgentBrief, candidate: Blueprint) {
   const plan = brief.plan?.trim()
-  const requested = requestedTerms(plan || brief.instruction)
+  const requested = brief.kind === 'build'
+    ? approvedTerms(brief, plan || brief.instruction)
+    : draftTerms(plan || brief.instruction)
   const { goal, steps, storage, checks, architecture } = candidate
   // Limits and unanswered choices can mention work that was explicitly excluded.
   const fields = [goal, ...steps, storage, ...checks]
