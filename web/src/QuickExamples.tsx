@@ -65,14 +65,14 @@ export function QuickExamples({manual,disabled,draft,append}:Props) {
   return <section className="quick-examples wrap" inert={disabled} aria-labelledby="trial-heading">
     <div className="section-bar">
       <h2 id="trial-heading">体验应用</h2>
-      <span>示例数据 · 无需创建项目</span>
-      <button className="text-link" aria-label="试用已生成应用" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-        <LayoutGrid size={15}/>全部示例<ChevronRight size={15}/>
+      <span id="trial-summary">{manual ? `${trials.length} 个含示例数据` : '示例数据 · 无需创建项目'}</span>
+      <button className="text-link" aria-label="试用已生成应用" aria-describedby={manual ? 'blank-entry' : undefined} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        <LayoutGrid size={15}/>{manual ? <span id="blank-entry">空白副本（{examples.length}）</span> : '全部示例'}<ChevronRight size={15}/>
       </button>
     </div>
     <div className="trial-cards">
       {trials.map(item=><button key={item.key} className={'trial-card '+item.key}
-        aria-label={'体验'+item.title} aria-haspopup="dialog" onClick={()=>setActive(item)}>
+        aria-label={'体验'+item.title} aria-describedby={manual ? 'trial-summary' : undefined} aria-haspopup="dialog" onClick={()=>setActive(item)}>
         <img src={'/example-'+item.key+'.svg'} width="136" height="128" alt=""/>
         <span><strong>{item.title}</strong><small>{item.detail}</small></span>
         <b>打开体验<ArrowUpRight size={14}/></b>
