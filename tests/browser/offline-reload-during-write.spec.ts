@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -7,7 +8,7 @@ async function save(page:Page, value:string) {
   await app(page).getByText('保存').click()
 }
 
-for (const mode of ['继续保存','跨页冲突','明确失败']) {
+for (const mode of ['继续保存','跨页冲突','明确失败','读取受限','原件损坏']) {
   test('离线保存期间刷新 · ' + mode, async ({ page, context }, info) => {
     const id = '11111111-1111-4111-8111-111111111111'
     const files = {
@@ -70,6 +71,33 @@ for (const mode of ['继续保存','跨页冲突','明确失败']) {
       await save(page, '甲')
       await expect.poll(waiting).toBe(true)
       await save(page, '乙')
+      if (mode === '读取受限' || mode === '原件损坏') {
+        const original = mode === '读取受限' ? '{"records":["旧"]}' : '{'
+        await page.evaluate(({ key, original }) => {
+          window.addEventListener('pagehide', () => localStorage.setItem(key, original))
+        }, { key, original })
+        if (mode === '读取受限') await page.addInitScript(() => {
+          Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('', 'SecurityError') } })
+        })
+        await page.reload()
+        await expect(page.locator('output')).toContainText('无法读取原有本地数据')
+        await expect(page.locator('#retry')).toBeDisabled()
+        await expect(page.locator('#backup')).toBeVisible()
+        await expect(field).toHaveValue('乙')
+        await release.evaluate(unlock => unlock())
+        for (const records of [['甲','乙'], ['甲','乙','丙']]) {
+          if (records.length === 3) await save(page, '丙')
+          const backup = page.waitForEvent('download')
+          await page.locator('#backup').click()
+          expect(JSON.parse(await readFile(await (await backup).path(), 'utf8'))).toEqual({ records })
+        }
+        expect(await other.evaluate(key => localStorage.getItem(key), key)).toBe(original)
+        await page.reload()
+        await expect(page.locator('output')).toContainText('请保留未提交的输入')
+        await expect(page.locator('#backup')).toBeHidden()
+        expect(errors).toEqual([])
+        return
+      }
       await page.reload()
       await expect(field).toHaveValue('乙')
       await expect.poll(waiting).toBe(true)
