@@ -49,3 +49,8 @@
   .proposal-review footer button { min-height:42px; }
   .proposal-review legend { max-width:100%; }
 }
+.proposal-review .review-jump { background:none; color:#5844cb; padding:10px 0; font-size:13px; }
+.proposal-review fieldset:focus { outline:2px solid var(--purple); outline-offset:5px; border-radius:8px; }
+.proposal-review .review-input { margin-top:0; }
+.proposal-review .review-input p { color:var(--ink); }
+.proposal-review .review-status button:focus-visible { outline:2px solid var(--purple); }

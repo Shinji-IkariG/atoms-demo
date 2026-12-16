@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Job } from '../../shared/contracts.ts'
+import { revisionSummary } from './revision.ts'
 import './planning-now.css'
 
 export function PlanningNow({ job }: { job: Job }) {
@@ -24,6 +25,7 @@ function RunningPlan({ job }: { job: Job }) {
     return () => observer.disconnect()
   }, [expanded, job.instruction])
 
+  const revision = revisionSummary(job.instruction)
   const stage = job.events.at(-1)?.stage
   const title = stage === 'checking' ? '正在检查方案' :
     stage === 'generating' ? '正在整理方案' : '已收到需求'
@@ -34,14 +36,14 @@ function RunningPlan({ job }: { job: Job }) {
       <span role="timer">已用 {seconds} 秒</span>
     </div>
     <div className="planning-now-original">
-      <h3>原始需求</h3>
-      <p ref={requirement} dir="auto" className={expanded ? '' : 'planning-now-short'}>{job.instruction}</p>
+      <h3>{revision ? '本轮修改' : '原始需求'}</h3>
+      <p ref={requirement} dir="auto" className={expanded ? '' : 'planning-now-short'}>{revision || job.instruction}</p>
       {(expanded || overflow) && <button type="button" aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>{expanded ? '收起需求' : '展开全部需求'}</button>}
     </div>
     <h3>接下来</h3>
     <ol>
-      <li>先给出方案，如有需要会列出待确认的问题。</li>
+      <li>{revision ? '根据你的反馈调整方案，不会直接开始构建。' : '先给出方案，如有需要会列出待确认的问题。'}</li>
       <li>你可以修改方案、补充需求并回答问题。</li>
       <li>只有你确认方案后，才会开始构建。</li>
     </ol>

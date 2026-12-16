@@ -230,8 +230,8 @@ export function Editor({ initial, standalone }: Props) {
       </button>
       <span className="spacer"/>
       {state.reconnecting && <span className="reconnecting"><LoaderCircle size={14} className="spin"/>重新连接中</span>}
-      {!active && !past && last && (pendingPlan || (last.kind === 'plan' && last.status === 'running')) &&
-        <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop}
+      {!active && !past && last && (plan.proposal || (last.kind === 'plan' && last.status === 'running')) &&
+        <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop} refresh={state.refresh}
           reconnecting={state.reconnecting} message={recall('message-' + project.id, '')}
           auto={last.kind === 'build' || recall('review-' + project.id, true)}
           disabled={busy || changed || !!textDraft || editingText || !!stylePreview}

@@ -4,6 +4,7 @@ import type { Job } from '../../shared/contracts.ts'
 import { planText } from '../../shared/intent-view.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { recall, remember } from './client.ts'
+import { cardLead, revisionSummary } from './revision.ts'
 import './plan.css'
 
 export function outline(job: Job) {
@@ -33,9 +34,8 @@ function planAnswers(job:Job | undefined, draft:Draft) {
   const editable = !!job && scopeEdited(job, draft.plan)
   const omitted = questions.flatMap((_,i) => editable && draft.omitted?.includes(i) ? [i] : [])
   const answers = questions.map((_,i) => omitted.includes(i) ? '' : draft.answers[i]?.trim() || '')
-  const decisions = questions.flatMap((q,i) => omitted.includes(i) ? [] : [q.question + '：' + answers[i]])
   const answered = questions.flatMap((q,i) => answers[i] ? [q.question + '：' + answers[i]] : [])
-  return { questions, editable, omitted, answers, decisions, answered }
+  return { questions, editable, omitted, answers, answered }
 }
 
 export function OldPlan({ job, disabled, bring }: {
@@ -70,14 +70,19 @@ export function usePlan(job?: Job) {
     setSaved({ key, draft:next, error:!remember(key, next) })
   }
   const rules = planAnswers(job, draft)
-  const { decisions } = rules
+  const { answered } = rules
+  // If a follow-up introduced a new blocker, keep it explicitly undecided on
+  // later revisions of the same scope. Never attach guesses or removed questions.
+  const pending = job && revisionSummary(job.instruction) && !rules.editable
+    ? rules.questions.flatMap((q,i) => rules.answers[i] ? [] : ['仍待确认，尚未选择 · ' + q.question])
+    : []
   const first = rules.answers.findIndex((answer,i) => !answer && !rules.omitted.includes(i))
   const missing = first >= 0
   const empty = !draft.plan.trim() || draft.plan.trim() === adjustedScope
-  const final = [draft.plan.trim(), ...decisions].join('\n')
+  const final = [draft.plan.trim(), ...answered].join('\n')
   const appended = [draft.plan.trimEnd(), draft.extra.trim()].filter(Boolean).join('\n')
-  const overflow = [appended.trim(), ...decisions].join('\n').length > MAX_PROMPT
-  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, first, missing, empty, final, appended, overflow, error:saved?.key === key && saved.error }
+  const overflow = [appended.trim(), ...answered].join('\n').length > MAX_PROMPT
+  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, first, missing, empty, pending, final, appended, overflow, error:saved?.key === key && saved.error }
 }
 
 export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
@@ -106,9 +111,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const prefix = renderScope(scope)
   const structured = brief && (draft.plan === prefix || draft.plan.startsWith(prefix + '\n'))
   const changed = structured && revised(scope)
-  const instruction = ['请按以下正文和已答内容重新拟定计划。', draft.plan.trim(),
-    ...answered,
-  ].join('\n')
+  const instruction = cardLead + [draft.plan.trim(), ...answered, ...state.pending].join('\n')
   const blocked = !!conflict || empty || disabled || !!draft.extra.trim()
   function changeRow(group:keyof Scope, index:number, patch:Partial<Item>) {
     if (!structured) return
@@ -206,6 +209,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       : draft.extra.trim() ? <p>请先补充到计划，或清空下方输入。</p>
       : missing ? <button className="link" onClick={locate}>请回答{omitted.length ? '保留的' : '所有'}问题后确认。前往第 {first+1} 题</button> : null}
     <p>重新拟定会调用一次模型，发送当前正文和已答内容。旧计划可回看，新计划需确认后才构建。</p>
+    {state.pending.map(q => <p key={q}>{q}</p>)}
     {empty && <p>请先填写计划内容。</p>}
     {instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
     <div className="plan-actions">
