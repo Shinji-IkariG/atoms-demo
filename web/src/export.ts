@@ -86,6 +86,34 @@ export function exportPage(title: string, version: Version) {
     const retry=document.getElementById("retry");
     let latest=0, queue=Promise.resolve();
     let edited=false, pendingProtected=false;
+    let writing=false;
+    const reloadKey="reload:"+bundle.key;
+    window.addEventListener("pagehide",event=>{
+      if(event.persisted || !writing || blocked || pendingProtected || fault)return;
+      try{
+        sessionStorage.setItem(reloadKey,JSON.stringify({
+          url:location.href,key:bundle.key,baseline,snapshot:pending
+        }));
+      }catch{}
+    });
+    function resumeWrite(){
+      try{
+        const raw=sessionStorage.getItem(reloadKey);
+        if(raw===null)return;
+        sessionStorage.removeItem(reloadKey);
+        if(blocked || performance.getEntriesByType("navigation")[0]?.type!=="reload")return;
+        const record=JSON.parse(raw);
+        if(record.key!==bundle.key || record.url!==location.href)return;
+        const snapshot=record.snapshot;
+        if(typeof snapshot!=="string" || snapshot===baseline || new TextEncoder().encode(snapshot).length>100000)return;
+        const next=JSON.parse(snapshot);
+        if(!next || typeof next!=="object" || Array.isArray(next))return;
+        if(record.baseline!==baseline){
+          blocked="本地数据已变更，已停止保存。";
+        }else values=next;
+        save(snapshot,false);
+      }catch{}
+    }
     function checkBaseline(){
       if(blocked)return;
       try{
@@ -109,6 +137,7 @@ export function exportPage(title: string, version: Version) {
       retry.disabled=true;
       pendingProtected=protectedWrite;
       pending=snapshot;
+      writing=true;
       updateGuard();
       cancelAnimationFrame(paint);
       function commit(){
@@ -130,12 +159,14 @@ export function exportPage(title: string, version: Version) {
         }else commit();
       }catch{
         if(attempt!==latest)return;
+        writing=false;
         recovery.hidden=false;
         retry.disabled=!!blocked;
         if(!fault && !pendingProtected && !blocked)showError("此浏览器无法保存本地数据");
         return;
       }
       if(attempt!==latest)return;
+      writing=false;
       if(blocked){
         recovery.hidden=false;
         showBlocked();
@@ -151,6 +182,7 @@ export function exportPage(title: string, version: Version) {
         receipt.textContent="本次打开已保存到本地 "+writes+" 次";
       });
     }
+    resumeWrite();
     port1.onmessage=({data})=>{
       if(data.type==="form-draft"){
         draft=data.pending===true;
