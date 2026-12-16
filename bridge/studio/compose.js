@@ -385,7 +385,7 @@ function compose(s) {
       text: data.text, status, updated: Date.now() }
     const docs = doc ? s.db.docs.map(d => d.id === doc.id && d.brandId === brand.id
       ? record : d) : [record, ...s.db.docs]
-    if (s.commit({ ...s.db, docs }, status === 'draft' ? '草稿已保存' : '已审定入库')) {
+    if (s.commit({ ...s.db, docs }, status === 'draft' ? '本页已更新草稿，保存结果请看页面提示' : '已审定入库')) {
       revision++
       s.markDirty(false)
       s.go('library', { docId: record.id, calendarReturn })

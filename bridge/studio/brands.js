@@ -73,7 +73,7 @@ function brands(s) {
     const next = editing
       ? s.db.brands.map(item => item.id === record.id ? record : item)
       : [...s.db.brands, record]
-    if (!s.commit({ ...s.db, brands: next, active: record.id }, '已保存' + entity + '资料')) return
+    if (!s.commit({ ...s.db, brands: next, active: record.id }, '本页已更新' + entity + '资料，保存结果请看页面提示')) return
     s.markDirty(false)
     s.go('overview')
   }

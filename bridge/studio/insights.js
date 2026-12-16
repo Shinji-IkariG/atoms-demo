@@ -36,10 +36,10 @@ function insights(s) {
       id: s.uid(), brandId, question: question.value.trim(), source: source.value.trim(),
       date: date.value, mentioned: mentioned.value === 'yes', note: note.value.trim()
     }
-    if (s.commit({ ...s.db, signals: [record, ...s.db.signals] }, '已保存回答记录')) {
+    if (s.commit({ ...s.db, signals: [record, ...s.db.signals] }, '本页已登记回答，保存结果请看页面提示')) {
       clearForm()
       refreshRecords()
-      if (!matches(record)) s.notify('已保存回答记录，当前筛选条件下不可见。')
+      if (!matches(record)) s.notify('本页已登记回答，当前筛选条件下不可见。保存结果请看页面提示。')
     }
   }
   function clearForm() {

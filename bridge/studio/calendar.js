@@ -108,7 +108,7 @@ function calendar(s) {
       const execution = { ...prior, text: text.value.trim(), at: at.value, updated: Date.now(),
         planAt: prior?.planAt ?? task.at, channel: prior?.channel ?? task.channel }
       const changes = finish ? { execution, ...completed() } : { execution }
-      save(replace(task, changes), finish ? '已记录结果并标记完成' : '已保存执行结果', task, task)
+      save(replace(task, changes), finish ? '已记录结果并标记完成' : '本页已登记执行结果，保存结果请看页面提示', task, task)
     }
     s.main.append(el('form', { class: 'panel stack', onSubmit: store },
       el('h2', {}, prior ? '编辑执行结果' : '记录执行结果'),
