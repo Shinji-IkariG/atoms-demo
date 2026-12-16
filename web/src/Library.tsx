@@ -6,6 +6,15 @@ import { api, explain, projectURL, remember } from './client.ts'
 
 const formatter = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
+function cardStatus(p: Project) {
+  const plan = p.latestKind === 'plan'
+  if (p.latestStatus === 'running') return plan ? '整理计划中' : '正在生成'
+  if (p.latestStatus === 'failed') return '上次失败'
+  if (p.latestStatus === 'stopped') return '上次已停止'
+  if (plan && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) return '待确认计划'
+  return p.activeId ? '' : '未构建草稿'
+}
+
 function excerpt({ title, prompt }: Project) {
   const [first, ...rest] = prompt.split('\n')
   return first?.trim() === title ? rest.join(' ').trim() : prompt
@@ -61,7 +70,10 @@ export function Library({ projects, home, favorites, setFavorites, onChange }: P
           <span className={'stamp ' + stamp(p.id)}>{p.activeId ? <AppWindow size={20}/> : <FileText size={20}/>}</span>
           <h3>{p.title}</h3>
           <p>{excerpt(p)}</p>
-          <span className="caption">{p.activeId ? '应用' : '项目'} <span>·</span> <time dateTime={new Date(p.updatedAt).toISOString()}>{formatter.format(p.updatedAt)}</time></span>
+          <span className="caption">
+            <strong>{[p.activeNumber && '当前 v' + p.activeNumber, cardStatus(p)].filter(Boolean).join(' · ')}</strong>
+            <time dateTime={new Date(p.updatedAt).toISOString()}>{formatter.format(p.updatedAt)}</time>
+          </span>
           <ArrowUpRight size={16} className="go"/>
         </a>
         <button type="button" className="icon favorite" aria-pressed={p.favorite}

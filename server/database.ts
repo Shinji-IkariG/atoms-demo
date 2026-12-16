@@ -132,7 +132,17 @@ export async function openStore(schema = 'public') {
   return {
     workspace, submit, finish,
     async list(owner: string) {
-      return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 ORDER BY updated_at DESC, seq DESC', [owner])).rows
+      return (await pool.query<Project>(`SELECT ${projects},
+        (SELECT number FROM versions WHERE project_id=p.id AND id=p.active_id) AS "activeNumber",
+        j.kind AS "latestKind", j.status AS "latestStatus", j.base_id AS "latestBaseId"
+        FROM projects p LEFT JOIN LATERAL (
+          SELECT kind, status, base_id FROM jobs WHERE project_id=p.id ORDER BY seq DESC LIMIT 1
+        ) j ON true
+        WHERE p.owner=$1 ORDER BY p.updated_at DESC, p.seq DESC`, [owner])).rows.map(({ activeNumber, latestKind, latestStatus, latestBaseId, ...project }) => ({
+        ...project,
+        ...(activeNumber && { activeNumber }),
+        ...(latestStatus && { latestKind, latestStatus, latestBaseId }),
+      }))
     },
     async find(owner: string, id: string) {
       return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 AND id=$2', [owner, id])).rows[0]

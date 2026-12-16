@@ -158,6 +158,30 @@ function Dashboard() {
     const timer = setInterval(retry, health.data?.generation ? 60000 : 8000)
     return () => clearInterval(timer)
   }, [health])
+  useEffect(() => {
+    if ((home && styles) || !state.data?.some(p => p.latestStatus === 'running')) return
+    let active = true
+    let loading = false
+    async function refresh() {
+      if (document.hidden || loading) return
+      loading = true
+      try {
+        const next = await api.list()
+        if (active) state.setData(current => current === state.data ? next : current)
+      } catch {
+        // Keep the last snapshot and retry on the next tick.
+      } finally {
+        loading = false
+      }
+    }
+    const timer = setInterval(refresh, 2500)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [state.data, styles])
   function pick(id: string) {
     remember('theme', id || null)
     setThemeId(id)
@@ -165,7 +189,11 @@ function Dashboard() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   function update(project: Project) {
-    state.setData([project, ...projects.filter(p => p.id !== project.id)])
+    state.setData(current => {
+      const previous = current?.find(p => p.id === project.id)
+      if (!current || !previous || previous.revision > project.revision) return current
+      return [{ ...previous, ...project }, ...current.filter(p => p.id !== project.id)]
+    })
   }
   return <div className="app">
     <Sidebar favorites={favorites} projects={projects} health={health.data} refresh={health.retry}/>

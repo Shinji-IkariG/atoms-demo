@@ -62,6 +62,10 @@ export interface Project {
   createdAt: number
   updatedAt: number
   activeId: string | null
+  activeNumber?: number | null
+  latestStatus?: Job['status'] | null
+  latestKind?: Job['kind'] | null
+  latestBaseId?: string | null
 }
 export type Mode = 'build' | 'plan'
 export type Provider = 'local' | 'service' | 'disabled'
