@@ -1,0 +1,14 @@
+.help.content-consent[open] {
+  display:flex; flex-direction:column; width:min(540px,calc(100% - 24px));
+  max-height:calc(100dvh - 24px); padding:clamp(14px,4vw,24px); gap:14px;
+}
+.content-consent h2 { font-size:18px; }
+.content-consent h3 { font-size:14px; margin-bottom:6px; }
+.help.content-consent p { margin:0; line-height:1.55; }
+.content-fields { overflow:auto; overscroll-behavior:contain; }
+.content-fields pre {
+  white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; font-size:14px; line-height:1.6;
+  padding:10px; background:#f6f5fa; border-radius:8px; margin:0;
+}
+.content-fields pre + h3 { margin-top:14px; }
+.content-consent footer { display:flex; justify-content:flex-end; gap:12px; }

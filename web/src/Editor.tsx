@@ -71,6 +71,13 @@ export function Editor({ initial, standalone }: Props) {
   useEffect(() => {
     if (pendingPlan) setInspecting(false)
   }, [pendingPlan])
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width:760px)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(max-width:760px)')
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
   const chatHidden = expanded || hidden || standalone
   const { id, title } = project
   const checks = useChecks(id, version, !standalone, state.recordCheck)
@@ -135,6 +142,10 @@ export function Editor({ initial, standalone }: Props) {
   function canvas() {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
+      projectId={id} revision={project.revision}
+      contentEnabled={workspace.contentEnabled === true && project.activeId === version.id &&
+        !past && !running && !pending && !changed && !history && tab === 'preview' &&
+        (standalone || !mobile || mobilePreview)}
       data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>
       : <div className="blank-stage">
