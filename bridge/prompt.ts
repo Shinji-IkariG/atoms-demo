@@ -3,7 +3,7 @@ import { MAX_AI_INPUT, MAX_AI_INSTRUCTION, MAX_AI_OUTPUT } from '../shared/limit
 import { productDepth } from './product-depth.ts'
 import { productIntentGuide } from './product-intent.ts'
 import { productImplementationGuide } from './product-implementation.ts'
-import { domainLens } from './domain-lens.ts'
+import { promptGuidance } from './domain-lens.ts'
 import { workspaceUxGuide } from './workspace-ux.ts'
 import { dataDesignGuide } from './data-design.ts'
 import { productJourneyGuide } from './product-journey.ts'
@@ -40,12 +40,12 @@ export function schemaFor(kind: Mode) {
 
 // The model gets code and explicit design instructions. It never gets the project's saved user records.
 export function promptFor(brief: AgentBrief) {
-  const platform = productDepth(brief) === 'platform'
+  const { platform, lens } = promptGuidance(brief, productDepth(brief) === 'platform')
   const guidance = platform ? [
     'This product has interacting responsibilities. Resolve them against the actual request, including any narrowing. A single document can and should contain multiple connected views when needed.',
     brief.kind === 'plan' ? productIntentGuide() : [productImplementationGuide(),workspaceUxGuide(),dataDesignGuide(),productJourneyGuide()].join('\n'),
-    domainLens(brief),
-  ].filter(Boolean).join('\n') : ''
+    lens,
+  ].filter(Boolean).join('\n') : lens
   const context = {
     projectGoal: brief.original, previousFiles: brief.current, previousCheck: brief.previousScenario,
     previousBlueprint: brief.current && !brief.previousBlueprint?.questions.length ? brief.previousBlueprint : undefined,
