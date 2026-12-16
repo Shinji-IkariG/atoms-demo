@@ -107,16 +107,45 @@ test("check and all stop on missing runner or rejected workspace identity", t =>
   assert.equal(existsSync(resolve(cwd, ".local/release")), false);
 });
 
-test("all still verifies archive contents after workspace success", t => {
+test("preflight, check and all scan committed blobs before running workspace checks", t => {
   const { cwd, git, commit, archive } = fixture(t);
   mkdirSync(resolve(cwd, "scripts"));
   writeFileSync(resolve(cwd, "scripts/workspace.ts"), 'console.log("ran workspace check")');
-  writeFileSync(resolve(cwd, "config.ts"), "API_KEY=" + "x".repeat(24));
-  git("add", "scripts/workspace.ts", "config.ts");
-  const result = archive(commit(), "all");
-  assert.match(result.stdout, /ran workspace check/);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /blocked potential credential/);
+  const value = crypto.randomUUID();
+  const name = `config-${value}.ts`;
+  writeFileSync(resolve(cwd, name), "// fixture\nAPI_KEY=" + value);
+  git("add", "scripts/workspace.ts", name);
+  const head = commit();
+  git("update-index", "--assume-unchanged", name);
+  writeFileSync(resolve(cwd, name), "// clean working copy");
+  for (const command of ["preflight", "check", "all", "archive"]) {
+    const result = archive(head, command);
+    assert.ok(!(result.stdout + result.stderr).includes(value));
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stdout, /ran workspace check/);
+    const source = command === "archive" ? "archive" : "Git blob";
+    assert.ok(result.stderr.includes(`blocked potential credential in ${source} at line 2`));
+  }
+});
+
+test("all independently scans archive substitutions and checks blob integrity", t => {
+  const { cwd, git, commit, archive } = fixture(t);
+  mkdirSync(resolve(cwd, "scripts"));
+  writeFileSync(resolve(cwd, "scripts/workspace.ts"), 'console.log("ran workspace check")');
+  git("add", "scripts/workspace.ts");
+  writeFileSync(resolve(cwd, ".git/info/attributes"), "run.sh export-subst\n");
+  for (const sensitive of [true, false]) {
+    writeFileSync(resolve(cwd, "run.sh"), (sensitive ? "API_KEY=" : "revision=") + "$Format:%T$\n");
+    const head = commit();
+    const tree = git("rev-parse", "HEAD^{tree}");
+    assert.equal(archive(head, "preflight").status, 0);
+    const result = archive(head, "all");
+    assert.ok(!(result.stdout + result.stderr).includes(tree));
+    assert.match(result.stdout, /ran workspace check/);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, sensitive ? /blocked potential credential in archive at line 1/ : /archive content or mode mismatch/);
+    assert.equal(existsSync(resolve(cwd, ".local/release", `atoms-demo-${head}.tar.gz`)), false);
+  }
 });
 
 test("all archives root orca.yaml and publishes a valid checksum", t => {

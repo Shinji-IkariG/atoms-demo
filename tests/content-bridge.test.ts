@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { request, type IncomingMessage } from 'node:http'
@@ -20,6 +21,7 @@ async function bridge(t: TestContext, auth = 'local') {
   const home = join(dir, 'home'), socketPath = join(dir, 's'), calls = join(dir, 'calls')
   await mkdir(home)
   await writeFile(calls, '')
+  const serviceValue = randomUUID()
   const child = spawn(process.execPath, [
     '--permission', '--allow-fs-read=*', '--allow-fs-write=' + dir,
     '--import', new URL('./support/fake-content-sdk.ts', import.meta.url).href,
@@ -27,7 +29,7 @@ async function bridge(t: TestContext, auth = 'local') {
   ], {
     cwd: dir, stdio: ['ignore', 'pipe', 'pipe'],
     env: { HOME: home, TMPDIR: dir, BRIDGE_SOCKET: socketPath, BRIDGE_AUTH: auth,
-      ...(auth === 'service' ? { OPENAI_API_KEY: `fixture-${crypto.randomUUID()}` } : {}) },
+      ...(auth === 'service' ? { OPENAI_API_KEY: serviceValue } : {}) },
   })
   let logs = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { logs += chunk })
@@ -36,13 +38,13 @@ async function bridge(t: TestContext, auth = 'local') {
     child.kill('SIGKILL')
     await closed
     await rm(dir, { recursive: true, force: true })
-    assert.doesNotMatch(logs, /private-|fixture-/)
+    assert.ok(!logs.includes(serviceValue) && !/private-|fixture-/.test(logs), 'bridge leaked private data')
   })
   await Promise.race([
     once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) }),
-    closed.then(() => assert.fail(logs)),
+    closed.then(() => assert.fail('bridge exited before readiness')),
   ])
-  assert.match(logs, /Codex bridge ready/)
+  assert.ok(logs.includes('Codex bridge ready'), 'missing bridge readiness message')
 
   function post(payload: string, fields: Record<string, string> = headers, path = '/content') {
     return new Promise<IncomingMessage>((done, fail) => {

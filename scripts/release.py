@@ -67,6 +67,13 @@ def manifest(head):
     return files
 
 
+def scan(data, source):
+    match = SECRET.search(data)
+    if match:
+        line = data.count(b"\n", 0, match.start()) + 1
+        raise ValueError(f"blocked potential credential in {source} at line {line}")
+
+
 def verify(path, files):
     # Read through the gzip trailer, then compare every member with its Git blob.
     subprocess.run(["gzip", "-t", path], check=True)
@@ -78,8 +85,7 @@ def verify(path, files):
                 raise ValueError("unexpected archive member")
             mode, oid = files.pop(member.name)
             data = archive.extractfile(member).read()
-            if SECRET.search(data):
-                raise ValueError("blocked potential credential")
+            scan(data, "archive")
             digest = hashlib.new("sha1" if len(oid) == 40 else "sha256")
             digest.update(f"blob {len(data)}\0".encode())
             digest.update(data)
@@ -121,9 +127,13 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     clean(args.base)
+    if args.command != "archive":
+        files = manifest(args.base)
+        for _, oid in files.values():
+            scan(git("cat-file", "blob", oid), "Git blob")
     if args.command in ("check", "all"):
         runner = "scripts/workspace.ts"
-        if runner not in manifest(args.base) or not Path(runner).is_file():
+        if runner not in files or not Path(runner).is_file():
             raise ValueError("missing tracked workspace runner")
         result = subprocess.run(["node", runner, "run", "check"])
         print(f"workspace check: {'FAIL' if result.returncode else 'PASS'} ({result.returncode})")
@@ -133,8 +143,6 @@ def main():
         print("workspace check: SKIPPED")
     if args.command in ("archive", "all"):
         pack(args.base)
-    else:
-        manifest(args.base)
     print(args.command, "PASS")
 
 
