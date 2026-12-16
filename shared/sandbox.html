@@ -534,7 +534,31 @@ async function initialize(e) {
       if (link && !link.getAttribute('href')?.startsWith('#')) e.preventDefault()
     }
   }, true)
-  addEventListener('submit', e => e.preventDefault(), true)
+  // Named controls can shadow form.method, getAttribute and closest.
+  const attribute = Function.call.bind(Element.prototype.getAttribute)
+  const formMethod = getter(HTMLFormElement.prototype, 'method')
+  const buttonMethod = getter(HTMLButtonElement.prototype, 'formMethod')
+  const inputMethod = getter(HTMLInputElement.prototype, 'formMethod')
+  function dialogSubmission(event) {
+    if (!event.isTrusted || !(event instanceof SubmitEvent)) return false
+    const form = eventTarget(event)
+    if (!(form instanceof HTMLFormElement) || attribute(form, 'action')) return false
+    const dialog = closest(form, 'dialog')
+    if (!(dialog instanceof HTMLDialogElement) || !dialog.open || dialog.ownerDocument !== document) return false
+    const control = event.submitter
+    if (control) {
+      if (control.form !== form || attribute(control, 'formaction')) return false
+      // Even an empty or invalid override takes precedence over the form.
+      if (attribute(control, 'formmethod') !== null) {
+        if (control instanceof HTMLButtonElement) return buttonMethod(control) === 'dialog'
+        return control instanceof HTMLInputElement && inputMethod(control) === 'dialog'
+      }
+    }
+    return formMethod(form) === 'dialog'
+  }
+  addEventListener('submit', event => {
+    if (!dialogSubmission(event)) event.preventDefault()
+  }, true)
   addEventListener('keydown', e => {
     if (e.key === 'Escape') { selecting=false; hide(); send({type:'escape'}) }
   }, true)
