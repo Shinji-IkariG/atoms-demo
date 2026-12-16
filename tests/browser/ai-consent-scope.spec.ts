@@ -1,3 +1,4 @@
+import { waitForAppSurface } from './app-surface.ts'
 import { compose, expect, previewPainted, test } from './session.ts'
 
 const instruction = '将留言归纳为三条建议，保留末尾的活动主题。'
@@ -35,6 +36,7 @@ test('长留言仅授权一次，拒绝下一次请求不发送', async ({ page,
   const request = frame.locator('button')
   await expect.poll(() => request.evaluate(() => Reflect.get(window,'appAI')?.available)).toBe(true)
   await previewPainted(page)
+  await waitForAppSurface(request)
   await request.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toHaveAccessibleDescription(/仅本次.*指令和输入全文.*模型生成内容.*拒绝则不发送/)
@@ -51,6 +53,10 @@ test('长留言仅授权一次，拒绝下一次请求不发送', async ({ page,
   await send.click()
   const result = frame.locator('output')
   await expect(result).toHaveText('模拟建议')
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => request.evaluate(() => Reflect.get(window,'appAI')?.available)).toBe(true)
+  await previewPainted(page)
+  await waitForAppSurface(request)
   await request.click()
   await expect(dialog.getByRole('button', { name:'取消' })).toBeFocused()
   await expect(send).toBeEnabled()
