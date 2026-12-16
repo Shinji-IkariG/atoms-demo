@@ -6,8 +6,13 @@ import './version-changes.css'
 const files = ['html', 'css', 'js'] as const
 const impacts = { html:'页面内容或结构', css:'外观或布局', js:'交互或数据处理' }
 
+// Unicode mode matches only unpaired surrogates, including those split by slicing.
+function wellFormed(value:string) {
+  return value.replace(/[\uD800-\uDFFF]/gu, '\uFFFD')
+}
+
 function clip(value:string, limit = 320) {
-  return value.length <= limit ? value : value.slice(0, limit).toWellFormed() + '…'
+  return value.length <= limit ? value : wellFormed(value.slice(0, limit)) + '…'
 }
 
 // Center the excerpt near the first difference even for single-line bundles.
@@ -19,7 +24,7 @@ function excerpt(text:string, offset:number) {
   const left = Math.max(start, offset - 60)
   const end = text.indexOf('\n', offset)
   const content = text.slice(left, end < 0 ? undefined : end)
-  return '第 ' + line + ' 行  ' + (left > start ? '…' : '') + clip(content.toWellFormed(), 200) +
+  return '第 ' + line + ' 行  ' + (left > start ? '…' : '') + clip(wellFormed(content), 200) +
     (text[offset] === '\n' ? '↵' : '')
 }
 
