@@ -45,9 +45,6 @@ export function IntentView({ projectId, version, brief, job, jobs }: Props) {
           {source.plan && <div><dt>确认后提交的方案与选择</dt><dd>{source.plan}</dd></div>}
         </> : <div><dt>版本来源</dt><dd>未取得对应的构建记录。</dd></div>}
         <div><dt>本版说明</dt><dd>{version.notes}</dd></div>
-        {!!brief.limits.length && <div className="trace-limits"><dt>排除项与限制</dt>
-          {brief.limits.map((line,i) => <dd key={i}>{line}</dd>)}
-        </div>}
         <div><dt>应用内 AI 发送范围</dt>
           {version.contentAI ? <>
             {brief.architecture?.ai && <dd>计划发送的内容 · {brief.architecture.ai.input}</dd>}
