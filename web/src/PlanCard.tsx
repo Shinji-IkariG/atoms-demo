@@ -113,19 +113,24 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const scope = draft.scope ?? { steps:brief?.steps.map(item) ?? [], checks:brief?.checks.map(item) ?? [] }
   const revised = (rows:Scope) => !!brief && (['steps','checks'] as const).some(group =>
     rows[group].some((row,i) => !row.included || row.value !== brief[group][i]))
+  const narrowed = (rows:Scope) => [...rows.steps, ...rows.checks].some(row => !row.included || !row.value.trim())
   function renderScope(rows:Scope) {
     const selected = (items:Item[]) => items.filter(row => row.included && row.value.trim()).map(row => row.value.trim())
     if (!brief || !revised(rows)) return original
+    const steps = selected(rows.steps)
+    const checks = selected(rows.checks)
+    if (!narrowed(rows)) return planText({ ...brief, steps, checks })
     return [
       adjustedScope,
-      ...selected(rows.steps).map((step,i) => (i+1) + '. ' + step),
-      ...selected(rows.checks).map(check => '验收 · ' + check),
+      ...steps.map((step,i) => (i+1) + '. ' + step),
+      ...checks.map(check => '验收 · ' + check),
     ].join('\n')
   }
   // Only replace a known structured prefix. Appended user text is independent.
   const prefix = renderScope(scope)
   const structured = brief && (draft.plan === prefix || draft.plan.startsWith(prefix + '\n'))
-  const changed = structured && revised(scope)
+  // Older drafts may already contain only the reduced text after a simple rewrite.
+  const reduced = structured ? narrowed(scope) : draft.plan === adjustedScope || draft.plan.startsWith(adjustedScope + '\n')
   const instruction = revisionRequest([final, ...state.pending].join('\n'))
   const blocked = !!conflict || empty || disabled || !!draft.extra.trim()
   function changeRow(group:keyof Scope, index:number, patch:Partial<Item>) {
@@ -149,7 +154,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <span>有未发送的草稿</span>
       <button className="link" disabled={disabled} onClick={bringDraft}>带入草稿</button>
     </div>}
-    {changed ? <p>范围已调整，旧目标、设计和数据说明已移除。请核对保留项和答案，建议重新拟定计划。</p> : structured && <>
+    {reduced ? <p>范围已调整，原目标、设计、数据说明和限制未自动保留。请重新核对数据保存、AI 发送范围、能力限制和答案，建议重新拟定计划。</p> : structured && <>
       <p><strong>{brief.goal}</strong></p>
       <p>数据保存 · {brief.storage}</p>
       {brief.architecture && <p>{brief.architecture.ai
@@ -184,7 +189,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       </fieldset>
     })}
     {structured && <div className="plan-scope">
-      <p>勾选要保留的内容，可逐条改写。直接改写正文后，请在正文中继续调整范围。</p>
+      <p>逐条改写会保留目标、设计、数据说明和限制。取消勾选或清空条目后，仅保留剩余步骤和验收项。直接改写正文后，请在正文中继续调整范围。</p>
       {(['steps','checks'] as const).map(group => {
         const label = group === 'steps' ? '执行步骤' : '验收步骤'
         return <fieldset key={group} disabled={disabled}>
