@@ -110,6 +110,14 @@ function insights(s) {
   const start = bound(), end = bound()
   const summary = el('section', { class: 'stack', role: 'status', 'aria-label': '提及统计' })
   const list = el('div', { class: 'stack', tabindex: '-1' })
+  const output = el('textarea', { readonly: true, rows: 10, 'aria-label': '提及复盘摘要' })
+  const review = el('details', { class: 'signal-review' },
+    el('summary', {}, '本地复盘摘要'),
+    el('div', { class: 'stack' },
+      el('div', { class: 'toolbar' },
+        el('small', {}, '随筛选更新。选中文字后手动复制，不含问题和备注原文。'),
+        btn('全选摘要', () => { output.focus(); output.select() })),
+      output))
   let records
   function refreshRecords() {
     records = s.signals.filter(item => item.brandId === brandId).sort((a, b) => b.date.localeCompare(a.date))
@@ -145,6 +153,8 @@ function insights(s) {
     if (invalid || (start.value && end.value && start.value > end.value)) {
       summary.replaceChildren(el('span', { role: 'alert' }, invalid
         ? '请填写有效日期，或清除筛选。' : '开始日期不能晚于结束日期。'))
+      review.hidden = true
+      output.value = ''
       list.replaceChildren()
       return
     }
@@ -163,6 +173,27 @@ function insights(s) {
       return { from, to, ...stats(rows.filter(r => r.date >= from && r.date <= to && r.date <= today)) }
     }
     const last = week(-7), current = week(0)
+    const bySource = new Map()
+    for (const row of rows) {
+      if (!bySource.has(row.source)) bySource.set(row.source, [])
+      bySource.get(row.source).push(row)
+    }
+    const rate = item => item.hits + ' / ' + item.total + '（' + (item.total ? percent(item) : '样本不足') + '）'
+    const weekly = item => item.from + ' 至 ' + item.to + ' · ' + rate(item)
+    const line = name => name.replace(/\s+/g, ' ')
+    review.hidden = false
+    output.value = [
+      line(s.brand.name) + ' · 提及复盘（手工记录）',
+      '来源：' + (line(origin.value) || '全部来源') + ' · 日期：' + (start.value || '不限') + ' 至 ' +
+        (end.value || '不限') + (search.value.trim() ? ' · 已应用关键词筛选' : ''),
+      '提及 / 回答总数：' + rate(all),
+      '自然周（周一至周日，本周截至 ' + today + '）',
+      '上周 ' + weekly(last), '本周 ' + weekly(current),
+      '本周较上周 ' + difference(last, current),
+      ...Array.from(bySource, ([name, items]) => '来源「' + line(name) + '」：' + rate(stats(items))),
+      '证据核对：' + rows.filter(r => r.note?.trim()).length + ' 条有引用备注。' +
+        (rows.length ? '请对照记录中的问题和原回答核实提及。' : '当前无记录，请调整筛选或补充回答。')
+    ].join('\n')
     function period(label, item) {
       return el('section', { class: 'week-rate', 'aria-label': label + '提及率' },
         el('strong', {}, label), el('small', {}, item.from + ' 至 ' + item.to),
@@ -191,7 +222,7 @@ function insights(s) {
       el('div', { class: 'signal-filters' },
         field('按问题或回答来源检索', search), field('来源筛选', origin),
         field('开始日期', start), field('结束日期', end)),
-      summary),
+      summary, review),
     form, list))
   if (s.params.signalId) requestAnimationFrame(() => {
     if (!s.live()) return
