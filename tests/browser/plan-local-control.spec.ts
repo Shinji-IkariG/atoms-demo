@@ -19,7 +19,13 @@ test('本地选择跨入口保留，计入长度并随重拟和批准提交', as
         await started()
         return { title:'清单', notes:calls.length === 1 ? '保存清单' : '调整清单' }
       }
-      return fixture.generate(input, signal, started)
+      const built = await fixture.generate(input, signal, started)
+      if (!('files' in built)) throw Error('Missing app')
+      return { ...built, blueprint:{
+        goal:'保存清单', steps:['输入名称并保存'], checks:['重开可见已存清单'],
+        storage:'在项目中保存', limits:[], questions:[],
+        architecture:{ audience:'个人', modules:['清单'], flow:'填写名称，提交保存', recovery:'重开查看', ai:null },
+      } }
     },
   }, '127.0.0.1', 0, false)
   try {
