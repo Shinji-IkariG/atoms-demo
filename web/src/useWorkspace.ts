@@ -57,19 +57,18 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const finish = useEffectEvent((job: Job, next: Workspace) => {
     receive(next)
     if (job.status !== 'complete' || job.kind !== 'build' || isProposal(job) || next.active?.id !== job.id) return
-    if (following) {
+    // A trusted edit also matters when the mobile preview is hidden behind chat.
+    const frame = document.querySelector('.studio .canvas iframe')
+    const edit = frame?.getAttribute('data-edited')
+    const edited = edit === 'true' || (edit === 'submitted' && (!following || saving || !!unsaved))
+    const keepVisible = !following && frame?.closest('.canvas:not([inert])') && frame.getClientRects().length
+    if (active && !past && (edited || keepVisible)) {
+      setPast(active)
+      setError(`v${next.active.number} 已完成。已保留旧版预览，请先复制未保存的输入，再点「返回当前」查看新版。刷新会丢失输入。`)
+    } else if (following) {
       setPast(null)
       setEdits(null)
       preview('preview', true)
-      return
-    }
-    // A mobile user can return to chat with a half-filled form under another tab.
-    // Preserve that frame without reading or persisting its values.
-    const frame = document.querySelector('.studio .canvas iframe')
-    if (active && !past && (frame?.getAttribute('data-edited') === 'true' ||
-      (frame?.closest('.canvas:not([inert])') && frame.getClientRects().length))) {
-      setPast(active)
-      setError(`v${next.active.number} 已完成。已保留旧版预览，请先复制未保存的输入，再点「返回当前」查看新版。刷新会丢失输入。`)
     }
   })
   // The mounted port captured historical=false. It reads the latest queue,

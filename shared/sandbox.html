@@ -194,14 +194,55 @@ async function initialize(e) {
     if (!checking && !reported) send({type: 'runtime-error'})
     reported = true
   }
-  // Only indicate that this preview has been edited. Never forward the field or its value.
+  // Only report transitions. Form identities and field contents stay in the frame.
+  let submission
   if (!checking && !e.data.historical) {
-    const touched = event => {
+    const dirty = new WeakSet()
+    const has = dirty.has.bind(dirty)
+    const add = dirty.add.bind(dirty)
+    const remove = dirty.delete.bind(dirty)
+    let count = 0
+    let activation
+    addEventListener('input', event => {
       if (!event.isTrusted) return
-      removeEventListener('input', touched, true)
-      send({ type:'form-edited' })
+      submission = activation = null
+      const target = eventTarget(event)
+      const owner = target.form instanceof HTMLFormElement ? target.form : target
+      if (has(owner)) return
+      add(owner)
+      if (++count === 1) send({ type:'form-edited' })
+    }, true)
+    // requestSubmit() can itself create a trusted submit. Require the user's
+    // activation of that submitter, or implicit submission from the same form.
+    const activateForm = event => {
+      activation = null
+      if (!event.isTrusted) return
+      const target = eventTarget(event)
+      const click = event.type === 'click'
+      if (!click && (event.key !== 'Enter' || event.isComposing || event.repeat)) return
+      const control = click ? closest(target, 'button,input') : target
+      if (!control?.form || (click && control.type !== 'submit' && control.type !== 'image')) return
+      const token = activation = { form:control.form, button:click ? control : null }
+      delay(() => { if (activation === token) activation = null }, 0)
     }
-    addEventListener('input', touched, true)
+    addEventListener('click', activateForm, true)
+    addEventListener('keydown', activateForm, true)
+    addEventListener('submit', event => {
+      const token = activation
+      activation = submission = null
+      if (!token || !event.isTrusted || token.form !== eventTarget(event) ||
+          token.button !== event.submitter || !has(token.form)) return
+      const attempt = submission = { event, started:0, accepted:0 }
+      // Wait for all synchronous handlers. A new edit invalidates this attempt,
+      // and a rejected or throwing write keeps even a partially saved form dirty.
+      delay(() => {
+        if (submission !== attempt) return
+        submission = null
+        if (!attempt.started || attempt.started !== attempt.accepted || reported) return
+        remove(token.form)
+        if (--count === 0) send({ type:'form-submitted' })
+      }, 0)
+    }, true)
   }
   addEventListener('error', problem)
   addEventListener('unhandledrejection', problem)
@@ -213,6 +254,8 @@ async function initialize(e) {
       return structuredClone(data[key])
     },
     set(key, value) {
+      const attempt = submission && currentEvent?.() === submission.event ? submission : null
+      if (attempt) attempt.started++
       if (typeof key !== 'string' || !key || key.length > 120 || ['__proto__','constructor','prototype'].includes(key)) throw Error('Invalid appStore key')
       const clean = JSON.parse(JSON.stringify(value))
       const next = {...data, [key]:clean}
@@ -228,6 +271,7 @@ async function initialize(e) {
       data[key] = clean
       wrote = true
       if (!checking) send({type:'save', values: next})
+      if (attempt) attempt.accepted++
       return true
     }
   })})
