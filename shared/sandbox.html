@@ -258,7 +258,11 @@ async function initialize(e) {
     const source = original(el)
     if (!source?.text || firstChild(el) !== source.text || lastChild(el) !== source.text || wasEdited(source.text)) return false
     // A reordered list may still produce the same selector for a different row.
-    for (let node = el; node && node !== root; node = parentOf(node)) {
+    // The snapshot is rooted at body. Its head sibling is outside application markup.
+    const body = bodyOf(document)
+    if (!body || !original(body)) return false
+    for (let node = el; node !== body; node = parentOf(node)) {
+      if (!node || node === root) return false
       for (let sibling = node; sibling; sibling = previous(sibling)) {
         const saved = original(sibling)
         if (!saved || saved.parent !== parentOf(sibling) || saved.previous !== previous(sibling)) return false
