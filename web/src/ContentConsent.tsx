@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import type { useContent } from './useContent.ts'
 import './content.css'
+import './consent-detail.css'
 
 export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['dialog']> & { projectTitle:string, versionNumber:number, frameRef:RefObject<HTMLIFrameElement | null> }) {
   const { instruction, input, confirm, cancel, waiting, error, frameRef } = props
@@ -44,7 +45,7 @@ export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['
     <p className="content-origin"><bdi>{props.projectTitle}</bdi> · v{props.versionNumber}</p>
     {error ? <p role="alert">{error}</p> : <>
       <p>本次将向模型发送以下全文，使用个人账户额度。请勿发送敏感信息。</p>
-      <div className="content-fields" tabIndex={0}>
+      <div className="content-fields" role="region" aria-label="本次发送的指令和输入文本" tabIndex={0}>
         <h3>指令</h3><pre>{instruction}</pre>
         <h3>输入文本</h3><pre>{input}</pre>
       </div>

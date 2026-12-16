@@ -1,0 +1,21 @@
+.content-consent .content-fields:focus-visible {
+  outline: 2px solid #6750ad;
+  outline-offset: 2px;
+}
+
+@media (max-height: 480px) {
+  .help.content-consent[open] {
+    padding: 10px;
+    gap: 6px;
+  }
+  .help.content-consent p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .content-consent .content-fields {
+    min-height: 4.5rem;
+  }
+  .content-consent h3 {
+    margin-top: 0;
+  }
+}
