@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
   ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, CodeXml, Database, Download,
-  Expand, FilePenLine, History, LoaderCircle, MessageSquare, Minimize, Monitor, MousePointer2,
+  Expand, FilePenLine, History, ListChecks, LoaderCircle, MessageSquare, Minimize, Monitor, MousePointer2,
   PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, X,
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
@@ -12,6 +12,8 @@ import { Chat, stageLabel } from './Chat.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
+import { CheckPanel, reportLabel } from './CheckPanel.tsx'
+import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
 
 const Code = lazy(() => import('./Code.tsx'))
@@ -20,6 +22,7 @@ const tabs = [
   { id:'preview', name:'预览', icon:Monitor },
   { id:'code', name:'代码', icon:CodeXml },
   { id:'data', name:'数据', icon:Database },
+  { id:'checks', name:'检查', icon:ListChecks },
 ] as const
 type Props = { initial: Workspace, standalone: boolean }
 
@@ -28,7 +31,7 @@ export function Editor({ initial, standalone }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [phone, setPhone] = useState(false)
-  const [tab, setTab] = useState<'preview' | 'code' | 'data'>('preview')
+  const [tab, setTab] = useState<typeof tabs[number]['id']>('preview')
   const [inspecting, setInspecting] = useState(false)
   const selectionKey = 'selection-' + initial.project.id
   const [selection, setSelection] = useState<Selection | null>(() => {
@@ -40,6 +43,7 @@ export function Editor({ initial, standalone }: Props) {
     remember(selectionKey, null)
   }
   const [split, setSplit] = useState<number>()
+  const composer = useRef<{ suggest: (text:string) => boolean }>(null)
   const history = useRef<HTMLDialogElement>(null)
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
@@ -47,7 +51,6 @@ export function Editor({ initial, standalone }: Props) {
     setTab('preview')
     setMobilePreview(true)
     setInspecting(false)
-    clearSelection()
   }
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
@@ -56,6 +59,28 @@ export function Editor({ initial, standalone }: Props) {
   const current = !past && !running && !busy && !changed
   const chatHidden = expanded || hidden || standalone
   const { id, title } = project
+  const checks = useChecks(id, version, !standalone, state.recordCheck)
+  const selectedVersion = useRef(active?.id)
+  useEffect(() => {
+    if (selectedVersion.current !== active?.id) clearSelection()
+    selectedVersion.current = active?.id
+  }, [active?.id])
+  function suggest(text: string) {
+    if (!composer.current?.suggest(text)) {
+      state.setError('输入框内容较长，请先整理现有文字再添加建议。')
+      return
+    }
+    setInspecting(false)
+    clearSelection()
+    setMobilePreview(false)
+    setExpanded(false)
+    setHidden(false)
+  }
+  function showReport() {
+    setTab('checks')
+    setMobilePreview(true)
+    setInspecting(false)
+  }
   function inspect() {
     setTab('preview')
     setMobilePreview(true)
@@ -85,7 +110,7 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
     </div>}
     {state.unsaved && <div className="work-error save-error" role="alert">
-      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure}</span>
+      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure} 仅在本标签页暂存，关闭前请下载。</span>
       <button className="link" onClick={queue.retry} disabled={pending}>重试</button>
       <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>下载暂存</button>
       <button className="link" onClick={state.refresh} disabled={pending}>放弃并重载</button>
@@ -129,8 +154,8 @@ export function Editor({ initial, standalone }: Props) {
           title={changed ? '下载包含未保存代码的 HTML' : '下载独立 HTML，不含应用数据'} aria-label="下载应用">
           <Download size={16}/><span>下载应用</span>
         </button>
-        <a className="primary visit" href={projectURL(id) + '/preview'} target="_blank" rel="noopener noreferrer"
-          aria-label="在新标签页打开当前应用" title="打开当前版本"><span>打开应用</span><ArrowUpRight size={16}/></a>
+        {!past && <a className="primary visit" href={projectURL(id) + '/preview'} target="_blank" rel="noopener noreferrer"
+          aria-label="在新标签页打开当前应用" title="打开当前版本"><span>打开应用</span><ArrowUpRight size={16}/></a>}
       </>}
     </header>
     <div className="mobile-modes">
@@ -140,6 +165,10 @@ export function Editor({ initial, standalone }: Props) {
       <button aria-pressed={mobilePreview} onClick={() => setMobilePreview(true)}><Monitor size={15}/>工作区</button>
     </div>
     {warnings}
+        {past && active && <div className="past-note"><span>回看 v{past.number} · 操作不会保存</span>
+          <button className="link" disabled={pending} onClick={() => view(active)}>返回当前</button>
+          <button className="primary" disabled={!!running || busy} onClick={() => restore.current?.showModal()}>恢复此版</button>
+        </div>}
     <div className="studio-body" style={split ? { '--split':split + 'px' } as CSSProperties : undefined}>
       <aside className="chat-pane" aria-label="创作对话">
         {draft ? <Brief project={project} onSave={state.applyProject} running={!!running}
@@ -149,7 +178,8 @@ export function Editor({ initial, standalone }: Props) {
               <h2><MessageSquare size={16}/>对话</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
-            <Chat workspace={workspace} selection={selection} clear={clearSelection} disabled={busy || !!past || changed}
+            <Chat workspace={workspace} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer) => {
                 const sent = await state.send(item, project, fromComposer)
@@ -173,6 +203,7 @@ export function Editor({ initial, standalone }: Props) {
               <button key={key} aria-pressed={tab === key} disabled={key !== 'preview' && !version}
                 onClick={() => { setTab(key); setInspecting(false) }}>
                 <Icon size={15}/>{name}{key === 'code' && changed && <i/>}
+                {key === 'checks' && (checks.pending || reportLabel(version?.verification ?? null) === '检查有提醒') && <i className={checks.pending ? 'busy' : 'attention'}/>}
               </button>)}
           </nav>
           <span className="spacer"/>
@@ -187,16 +218,13 @@ export function Editor({ initial, standalone }: Props) {
             {expanded ? <Minimize size={16}/> : <Expand size={16}/>}
           </button>
         </div>
-        {past && active && <div className="past-note"><span>回看 v{past.number} · 操作不会保存</span>
-          <button className="link" disabled={pending} onClick={() => view(active)}>返回当前</button>
-          <button className="primary" disabled={!!running || busy} onClick={() => restore.current?.showModal()}>恢复此版</button>
-        </div>}
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
-          <div className="canvas" hidden={tab !== 'preview'}>{canvas()}</div>
+          <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
           {tab === 'code' && version && <Suspense fallback={<span className="status">正在加载代码编辑器…</span>}>
             <Code key={version.id} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
+          {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={current} suggest={suggest}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>
@@ -226,7 +254,8 @@ export function Editor({ initial, standalone }: Props) {
     </dialog>
     <dialog ref={restore} className="help" aria-label="恢复版本">
       <h2>恢复版本 {past?.number}？</h2>
-      <p>应用会切换到此版本的代码，其他版本仍可查看。已保存的数据保持不变。</p>
+      <p>恢复后仍可回看其他版本。应用数据保持最新，旧代码可能无法识别新的字段。建议先备份数据。</p>
+      <button className="tool" onClick={() => exportData(title,workspace.data.values)}><Download size={15}/>导出当前数据</button>
       <div className="editor-bar">
         <button className="tool" onClick={() => restore.current?.close()}>取消</button>
         <button className="primary" onClick={() => { restore.current?.close(); void state.restore() }}><RotateCcw size={15}/>确认恢复</button>

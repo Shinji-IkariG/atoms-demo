@@ -15,15 +15,85 @@ function initialize(e) {
   const {files, values, inspect} = e.data
   const port = e.ports[0]
   const send = port.postMessage.bind(port)
-  const data = Object.assign(Object.create(null), values)
+  // A verification frame only sees an empty store. Its channel sends no app content.
+  const checking = e.data.verify === true
+  if (checking) {
+    // Never let an offscreen copy take the editor's keyboard focus.
+    HTMLElement.prototype.focus = function () {}
+    window.focus = function () {}
+  }
+  const steps = checking && Array.isArray(e.data.steps) ? e.data.steps.slice(0,8) : []
+  let wrote = false
+  let exceeded = false
+  const delay = window.setTimeout.bind(window)
+  const wait = ms => new Promise(done => delay(done, ms))
+  function visible(el) {
+    if (!el || !el.isConnected || !el.getClientRects().length) return false
+    const style = getComputedStyle(el)
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
+  }
+  async function check() {
+    let step = 0
+    let overflow = null
+    function finish(result) {
+      if (reported) result = 'runtime'
+      else if (exceeded) result = 'storage'
+      send({ type:'observation', result, overflow, step, wrote })
+    }
+    const tooWide = () => document.documentElement.scrollWidth > innerWidth + 3
+    await wait(270)
+    if (reported) return finish('runtime')
+    overflow = tooWide()
+    const media = document.querySelectorAll('input,select,textarea,button,canvas,svg,img,video,[contenteditable]')
+    if (!document.body.innerText.trim() && !Array.from(media).some(visible)) return finish('blank')
+    for (const action of steps) {
+      step++
+      const {selector, value} = action
+      let failure = 'missing'
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (reported || exceeded) return finish('runtime')
+        if (attempt) await wait(100)
+        let el
+        try { el = document.querySelector(selector) } catch { return finish('missing') }
+        if (!visible(el)) { failure='missing'; continue }
+        if (el.matches(':disabled,[aria-disabled=true]')) { failure='disabled'; continue }
+        failure = 'mismatch'
+        if (action.action === 'click') {
+          if (typeof el.click !== 'function') break
+          el.click()
+        } else if (action.action === 'fill' || action.action === 'select') {
+          if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) el.value = value
+          else if (el.isContentEditable) el.textContent = value
+          else break
+          el.dispatchEvent(new Event('input', { bubbles:true }))
+          el.dispatchEvent(new Event('change', { bubbles:true }))
+        } else if (action.action === 'contains') {
+          if (!(el.innerText ?? el.textContent ?? '').includes(value)) continue
+        } else if (action.action === 'checked') {
+          if (!el.checked && el.getAttribute('aria-checked') !== 'true') continue
+        } else if (action.action === 'value') {
+          if (el.value !== value) continue
+        } else if (action.action !== 'visible') break
+        failure = ''
+        break
+      }
+      if (failure) return finish(failure)
+      await wait(90)
+      overflow = overflow || tooWide()
+    }
+    await wait(180)
+    finish('ok')
+  }
+  const data = Object.assign(Object.create(null), checking ? {} : values)
   let selecting = !!inspect
   let reported = false
   function problem() {
-    if (!reported) send({type: 'runtime-error'})
+    if (!checking && !reported) send({type: 'runtime-error'})
     reported = true
   }
   addEventListener('error', problem)
   addEventListener('unhandledrejection', problem)
+  if (checking) addEventListener('securitypolicyviolation', problem)
   Object.defineProperty(window, 'appStore', {value: Object.freeze({
     get(key, fallback) { return Object.hasOwn(data, key) ? structuredClone(data[key]) : fallback },
     set(key, value) {
@@ -31,11 +101,13 @@ function initialize(e) {
       const clean = JSON.parse(JSON.stringify(value))
       const next = {...data, [key]:clean}
       if (new TextEncoder().encode(JSON.stringify(next)).length > 100000) {
-        send({type:'storage-full'})
+        exceeded = true
+        if (!checking) send({type:'storage-full'})
         return false
       }
       data[key] = clean
-      send({type:'save', values: next})
+      wrote = true
+      if (!checking) send({type:'save', values: next})
       return true
     }
   })})
@@ -99,7 +171,8 @@ function initialize(e) {
   const script = document.createElement('script')
   script.textContent = files.js
   document.body.append(script)
-  send({type:'ready'})
+  if (checking) check().catch(() => send({ type:'observation', result:'runtime', step:0, wrote, overflow:null }))
+  else send({type:'ready'})
 }
 window.addEventListener('message', initialize)
 </script>

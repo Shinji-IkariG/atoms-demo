@@ -39,8 +39,10 @@ for (const dirtyCode of [false, true]) {
         await expect(btn(page, '保存版本')).toBeEnabled()
         await btn(page, '预览').click()
       }
+      await winner.bringToFront()
       await saveAnswer(winner, '服务器已保存')
       await expect(winner.getByText('数据已保存')).toBeVisible()
+      await stale.bringToFront()
       const [conflict] = await Promise.all([
         stale.waitForResponse(r => r.url().endsWith('/data') && r.request().method() === 'PUT'),
         saveAnswer(stale, '本地暂存'),

@@ -8,12 +8,18 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 // A frame only emits snapshots. Keep both the unacknowledged write and the
 // newest snapshot on the project until their revisions have been confirmed.
-export function useAppData(workspace: Workspace, onSaved: (data: AppState) => void) {
+export function useAppData(workspace: Workspace, onSaved: (data: AppState) => void, receive: (ws: Workspace) => void) {
   const id = workspace.project.id
   const key = 'writes-' + id
   const [restored] = useState(() => recall<Batch | null>(key, null))
   const queue = useRef<Batch | null>(restored)
-  const upcoming = useRef<string | null>(null)
+  const follows = 'follow-' + id
+  const upcoming = useRef(recall<{ id:string, baseId:string | null } | null>(follows, null))
+  const epoch = useRef(0)
+  function expectBuild(requestId: string, baseId: string | null) {
+    upcoming.current = { id:requestId, baseId }
+    remember(follows, upcoming.current)
+  }
   const busy = useRef(false)
   const acknowledged = useRef(workspace.data.revision)
   const current = useRef(workspace)
@@ -49,7 +55,9 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
       if (!(error instanceof ProjectError) || error.code !== 'CONFLICT' || !next) throw error
       const ws = await api.workspace(id)
       if (ws.project.activeId !== next || !ws.jobs.some(j => j.id === next && j.baseId === input.versionId)) throw error
-      return api.save(id, { ...input, versionId:next })
+      const saved = await api.save(id, { ...input, versionId:next })
+      if (current.current.project.activeId === input.versionId && !current.current.jobs.some(j => j.id === next)) receive(ws)
+      return saved
     }
   }
   async function flush() {
@@ -77,6 +85,7 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
     } finally { busy.current = false }
   }
   function enqueue(versionId: string, initialRevision: number, values: Values) {
+    epoch.current++
     const batch = queue.current
     if (batch) {
       batch.latest = values
@@ -84,7 +93,8 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
       if (!busy.current) setUnsaved(values)
       return
     }
-    const build = workspace.jobs.find(j => j.baseId === versionId && j.kind === 'build' && j.status === 'running')?.id ?? upcoming.current ?? undefined
+    const own = upcoming.current
+    const build = own?.baseId === versionId ? own.id : undefined
     const revision = Math.max(acknowledged.current, initialRevision)
     persist({ first:{ versionId, revision, values }, build })
     setSource(versionId)
@@ -101,5 +111,5 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
     return () => clearTimeout(timer)
   }, [status])
   const waiting = recovering || (!!source && source !== workspace.active?.id)
-  return { upcoming, enqueue, status, unsaved, failure, retry:flush, discard, waiting }
+  return { epoch, expectBuild, enqueue, status, unsaved, failure, retry:flush, discard, waiting }
 }

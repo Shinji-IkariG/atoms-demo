@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'
+import type { Report } from '../../shared/checks.ts'
 import { useAppData } from './useAppData.ts'
 import { api, explain, recall, remember } from './client.ts'
 
@@ -9,15 +10,30 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
   const { project, active, jobs } = workspace
   const id = project.id
   const running = jobs.find(job => job.status === 'running')
+  const [acknowledged, acknowledge] = useState<Job | null>(null)
   const [past, setPast] = useState<Version | null>(null)
   const version = past ?? active
   const [pending, setPending] = useState(false)
   const dataQueue = useAppData(workspace, data => setWorkspace(prev =>
-    data.revision >= prev.data.revision ? { ...prev, data } : prev))
+    data.revision >= prev.data.revision ? { ...prev, data } : prev), receive)
   const saving = dataQueue.status === 'saving'
   const unsaved = dataQueue.unsaved
   function receive(next: Workspace) {
+    const pending = recall('pending-' + id, { id:'', fromComposer:false })
+    const accepted = next.jobs.find(j => j.id === pending.id)
+    if (accepted) {
+      remember('pending-' + id, null)
+      setError('')
+      if (pending.fromComposer) acknowledge(accepted)
+    }
     setWorkspace(prev => prev.data.revision > next.data.revision ? { ...next, data:prev.data } : next)
+  }
+  function recordCheck(versionId: string, verification: Report) {
+    function attach<T extends VersionInfo>(v: T) {
+      return v.id === versionId ? { ...v, verification } : v
+    }
+    setWorkspace(ws => ({ ...ws, active:ws.active && attach(ws.active), versions:ws.versions.map(attach) }))
+    setPast(prev => prev && attach(prev))
   }
   const busy = useRef(false)
   const [error, setError] = useState('')
@@ -96,7 +112,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
       const prior = recall(key, { hash:'', id:'' })
       const requestId = prior.hash === hash ? prior.id : crypto.randomUUID()
       remember(key, { hash, id: requestId, fromComposer })
-      if (item.kind === 'build') dataQueue.upcoming.current = requestId
+      if (item.kind === 'build') dataQueue.expectBuild(requestId, p.activeId)
       let job: Job
       try { job = await api.start(id, { ...value, id: requestId }) }
       catch (err) {
@@ -109,7 +125,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
         }
         if (next?.jobs.some(j => j.status === 'running')) receive(next)
         throw err
-      } finally { dataQueue.upcoming.current = null }
+      }
       remember(key, null)
       if (job.status !== 'running') receive(await api.workspace(id))
       else setWorkspace(prev => ({ ...prev, jobs:[...prev.jobs.filter(j => j.id !== job.id),job] }))
@@ -127,7 +143,11 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
     if (saving) { setError('正在保存数据，请稍后切换版本。'); return false }
     if (unsaved) { setError('数据未保存，请先处理保存失败的内容。'); return false }
     return action(async () => {
+      const before = dataQueue.epoch.current
       const old = active?.id === item.id ? null : await api.version(id, item.id)
+      const fresh = old ? null : await api.workspace(id)
+      if (before !== dataQueue.epoch.current) { setError('刚刚收到新的应用数据，请保存后再切换。'); return }
+      if (fresh) { receive(fresh); reload(n => n+1) }
       setPast(old)
       setEdits(null)
       toPreview.current()
@@ -164,7 +184,9 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
     if (unsaved && !confirm('应用数据尚未保存。放弃这次数据更改并重新载入吗？')) return
     if (saving || (changed && !unsaved)) { setError('请先完成保存，再刷新预览。'); return }
     await action(async () => {
+      const before = dataQueue.epoch.current
       const next = await api.workspace(id)
+      if (before !== dataQueue.epoch.current) { setError('刷新期间收到新的数据，已保留最新输入。'); return }
       if (changed && next.active?.id !== active?.id) {
         setError('当前版本已变更。请先下载或还原代码，再重新载入。')
         return
@@ -176,7 +198,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
     })
   }
   return {
-    workspace, setWorkspace, project, active, past, version, pending, running, error, setError,
+    workspace, recordCheck, acknowledged, project, active, past, version, pending, running, error, setError,
     send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue, reconnecting,
     changed, unsaved, edits, setEdits, saveCode, action,
   }

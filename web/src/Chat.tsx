@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText, Hammer,
   ListChecks, LoaderCircle, MousePointer2, RotateCcw, Square, X,
@@ -6,6 +6,7 @@ import {
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
+import { reportLabel } from './CheckPanel.tsx'
 import { ModeMenu } from './ModeMenu.tsx'
 import { recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
@@ -51,9 +52,10 @@ export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'sele
 type Props = {
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
-  inspect: () => void, open: boolean,
+  inspect: () => void, open: boolean, checking:boolean, onCheck: () => void,
+  acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ workspace, disabled, selection, clear, send, stop, view, inspect, open }: Props) {
+export function Chat({ workspace, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -65,6 +67,25 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
   const scroll = useRef<HTMLDivElement>(null)
   const last = jobs.at(-1)
   function type(next: string) { setText(next); remember(key, next || null) }
+  useEffect(() => {
+    if (!acknowledged) return
+    if (field.current?.value.trim() === acknowledged.instruction) { type(''); changeMode('build') }
+    clear()
+  }, [acknowledged?.id])
+  useImperativeHandle(composer, () => ({
+    suggest(input) {
+      if (text.includes(input)) {
+        requestAnimationFrame(() => field.current?.focus())
+        return true
+      }
+      const next = [text.trimEnd(), input].filter(Boolean).join('\n\n')
+      if (next.length > MAX_PROMPT) return false
+      type(next)
+      changeMode('build')
+      requestAnimationFrame(() => field.current?.focus())
+      return true
+    },
+  }))
   useEffect(() => {
     const box = scroll.current
     if (box && open) box.scrollTop = box.scrollHeight
@@ -113,6 +134,10 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
             {version && <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
               <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
+            </button>}
+            {version && current && <button className="check-link" onClick={onCheck}>
+              <ListChecks size={14}/>{checking ? '正在试用新版本' : reportLabel(version.verification)}
+              <span>查看检查记录</span>
             </button>}
             {job.kind !== 'edit' && <details className="steps">
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>
