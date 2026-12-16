@@ -35,6 +35,7 @@ const styleRule = new RegExp(String.raw`^\s*(${step}(?: > ${step})*)\s*\{(?:\s*$
 const matchStyle = RegExp.prototype.exec.bind(styleRule)
 
 type Props = {
+  restoring?: boolean,
   stylePreview?: string,
   projectId:string, projectTitle:string, revision:number, manual:boolean, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
@@ -121,9 +122,12 @@ export function Preview(props: Props) {
   }, [ready, historical, inspect, props.stylePreview])
   return <div className="frame-root">
     {content.dialog && <ContentConsent frameRef={frameRef} projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
-    <iframe ref={frameRef} title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
+    {/* Hide without unmounting so scripted focus cannot bypass inert during restore. */}
+    <iframe className={props.restoring ? 'restoring' : undefined} inert={props.restoring || !ready} ref={frameRef} title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
       onLoad={e => mount(e.currentTarget)} src="/sandbox"/>
-    {!ready && !error && <div className="frame-loading">
+    {props.restoring ? <div className="frame-loading restore-loading" role="status">
+      <span><LoaderCircle className="spin" size={18}/>正在恢复版本…</span>
+    </div> : !ready && !error && <div className="frame-loading">
       {timedOut ? <button className="tool" onClick={props.onReload}><RotateCcw size={15}/>加载较慢，重新打开预览</button>
         : <><LoaderCircle className="spin" size={18}/>正在载入预览</>}
     </div>}
