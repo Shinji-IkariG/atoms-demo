@@ -61,3 +61,32 @@ test('原样返回旧配置时仍可纠正明确的渠道变更',async()=>{
     JSON.stringify(stage==='design'?previous:updated),previous)
   assert.deepEqual(result,updated)
 })
+
+test('选中答案里的平台名单止于功能说明',()=>{
+  for(const list of ['微信公众号和知乎','微信公众号，知乎','微信公众号, 知乎','微信公众号、知乎','“微信公众号”与「知乎」']){
+    const input=brief(`范围 · 渠道仅限旧站\n渠道仅限旧站？：发布渠道仅限${list}，排期要支持拖动。`)
+    const gaps=(...names:string[])=>coverageGaps(input,choice(...names)).filter(g=>g.startsWith('channels:'))
+    assert.deepEqual(gaps('知乎','微信公众号'),[],list)
+    assert.ok(gaps('知乎').length,list)
+    assert.ok(gaps('知乎','微信公众号','旧站').length,list)
+  }
+})
+
+test('引号内连接词和标点属于名称，普通引文不构成限制',()=>{
+  const input=brief('渠道仅限「山和海」、“News and Notes, East”。')
+  assert.deepEqual(coverageGaps(input,choice('山和海','News and Notes, East')),[])
+  assert.ok(coverageGaps(input,choice('山','海','News and Notes, East')).length)
+  assert.deepEqual(coverageGaps(brief('文案例句“渠道仅限旧站”。'),choice('新站')),[])
+})
+
+test('品牌、分角色权限和发布频率不误触全局平台限制',()=>{
+  for(const [plan,channels] of [
+    ['渠道仅限旧站。渠道改为山和海',['山和海']],
+    ['渠道仅限山和海、简报',['山和海','简报']],
+    ['编辑的渠道仅限内刊。管理员的渠道仅限官网。',['内刊','官网']],
+    ['Channels are limited to two posts per week.',['Blog']],
+    ['Only publish on weekdays at noon.',['Blog']],
+    ['Only publish on Fridays.',['Blog']],
+    ['Channels only support weekly publishing.',['Blog']],
+  ] as const) assert.deepEqual(coverageGaps(brief(plan),choice(...channels)),[],plan)
+})
