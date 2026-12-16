@@ -234,7 +234,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     {overflow ? <p role="alert">计划、答案和补充合计超过 {MAX_PROMPT} 字，请精简。</p>
       : draft.extra.trim() ? <p>请先补充到计划，或清空下方输入。</p>
       : missing ? <button className="link" onClick={locate}>请回答{omitted.length ? '保留的' : '所有'}问题后确认。前往第 {first+1} 题</button> : null}
-    <p>重新拟定会调用一次模型，发送当前正文、已答内容和反馈。旧计划可回看，新计划需确认后才构建。</p>
+    <p>重新拟定会使用模型额度，发送当前正文、已答内容和反馈。旧计划可回看，新计划需确认后才构建。</p>
     {!blocked && <details className="revision-review">
       <summary>核对重拟内容 · {instruction.length} / {MAX_PROMPT}</summary>
       <p>{instruction}</p>
