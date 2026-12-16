@@ -4,7 +4,7 @@ import { planText, type Blueprint } from '../shared/intent.ts'
 
 // Match the entire feedback, including an optional manual replacement.
 // A quoted, conditional or feature-specific instruction must stay unbound.
-function explicitlyDisablesAI(note: string): boolean {
+export function explicitlyDisablesAI(note: string): boolean {
   const sentence = note.trim().replace(/(?:[。.]|[!！]+)$/, '').trimEnd()
   // Consume only a final courtesy phrase. Keep every substantive clause.
   const request = sentence.replace(/(?:[，,；;。.!！]\s*)?(?:谢谢你?|麻烦了|辛苦了|\b(?:please|thanks|thank you))$/i, '').trimEnd()
@@ -15,7 +15,7 @@ function explicitlyDisablesAI(note: string): boolean {
 
   const parts = request.split(/[，,；;。]/)
   const action = parts[0]?.trim() ?? ''
-  if (!/^请?(?:取消|关闭|关掉|禁用|去掉|移除|不用|不再使用)\s*(?:(?:所有|全部)\s*)?(?:(?:应用内|运行时)\s*)?AI(?:\s*(?:功能|能力))?$/i.test(action)) return false
+  if (!/^请?(?:取消|关闭|关掉|禁用|去掉|移除|不用|不要(?:使用|启用)?|不再使用)\s*(?:(?:所有|全部)\s*)?(?:(?:应用内|运行时)\s*)?AI(?:\s*(?:功能|能力))?$/i.test(action)) return false
   if (parts.length === 1) return true
   return parts.length === 2 &&
     /^(?:全部|全都|一律|仅|只)?(?:改为|改成|改用|改)?(?:手写|手工|手动)(?:录入|输入|填写|撰写)?$/.test(parts[1]!.trim())
