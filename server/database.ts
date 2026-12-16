@@ -18,7 +18,7 @@ const versions = 'id, number, notes, created_at::float8 AS "createdAt", verifica
 const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions base ON base.id=j.base_id
   WHERE j.id=versions.id AND base.project_id=versions.project_id
     AND base.scenario IS DISTINCT FROM versions.scenario) AS "previousScenario"`
-const versionFields = versions + ', files, ' + scenarios
+const versionFields = versions + ', files, suggestions, ' + scenarios
 const event = (stage: Stage) => JSON.stringify([{ stage, at: Date.now() }])
 const schemaFile = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 
@@ -68,9 +68,10 @@ export async function openStore(schema = 'public') {
   async function saveVersion(db: PoolClient, p: Project, jobId: string, result: Extract<AgentResult, { files: unknown }>) {
     const now = Date.now()
     const title = !p.activeId && p.title === initialTitle(p.prompt) ? result.title : p.title
-    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at,scenario)
-      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5,$6 FROM versions WHERE project_id=$1`,
-    [p.id, jobId, result.files, result.notes, now, result.scenario ?? null])
+    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at,scenario,suggestions)
+      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5,$6,$7::jsonb FROM versions WHERE project_id=$1`,
+    [p.id, jobId, result.files, result.notes, now, result.scenario ?? null,
+      result.suggestions == null ? null : JSON.stringify(result.suggestions)])
     await db.query(`UPDATE projects SET active_id=$2, title=$3, updated_at=GREATEST(updated_at+1,$4),
       revision=revision+1 WHERE id=$1`, [p.id, jobId, title, now])
   }
