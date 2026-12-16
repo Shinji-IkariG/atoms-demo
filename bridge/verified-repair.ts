@@ -123,7 +123,8 @@ function staticMatches(root: DefaultTreeAdapterMap['documentFragment'], selector
   return count
 }
 
-export function verifiedRepair(original: SourceFiles, raw: string, architecture: Architecture, scenario: Scenario | null): SourceFiles {
+export function verifiedRepair(original: SourceFiles, raw: string, architecture: Architecture,
+  scenario: Scenario | null, previousScenario?: Scenario | null): SourceFiles {
   try {
     const repaired = applyRepair(original, raw)
     validateFiles(repaired, architecture)
@@ -133,13 +134,19 @@ export function verifiedRepair(original: SourceFiles, raw: string, architecture:
         if (!after.has(item)) throw new Error()
       }
     }
-    if (scenario && original.html !== repaired.html) {
+    if ((scenario || previousScenario) && original.html !== repaired.html) {
       const before = parseFragment(original.html)
       const after = parseFragment(repaired.html)
-      const selectors = new Set(scenario.steps.map(step => step.selector))
-      if (scenario.reopen) {
-        selectors.add(scenario.reopen.input)
-        selectors.add(scenario.reopen.target)
+      // Protect both trials where the controls still exist in the candidate.
+      // Do not require the repair to reintroduce targets already absent before it.
+      const selectors = new Set<string>()
+      for (const trial of [scenario, previousScenario]) {
+        if (!trial) continue
+        for (const step of trial.steps) selectors.add(step.selector)
+        if (trial.reopen) {
+          selectors.add(trial.reopen.input)
+          selectors.add(trial.reopen.target)
+        }
       }
       for (const selector of selectors) {
         const count = staticMatches(before, selector)
