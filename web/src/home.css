@@ -152,7 +152,9 @@ body { background:var(--bg); }
   .submit strong { font-size:12px; }
   .composer-bar { gap:6px; }
   .as-draft { font-size:12px; }
-  .as-draft svg { display:block; }
+  .composer .as-draft span { display:inline; white-space:nowrap; }
+  .composer .create button { min-height:44px; }
+  .composer .proposal-note span { text-wrap:balance; }
   .input-panel textarea { min-height:84px; }
 }
 @media (max-width:410px) {

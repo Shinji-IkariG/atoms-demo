@@ -159,7 +159,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
               {manual ? <strong>存为草稿</strong> : <span>存为草稿</span>}
             </button>
             {!manual && <>
-              <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建，关键操作不明确时可能先提问"
+              <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建可能立即调用模型，关键操作不明确时可能先提问"
                 disabled={disabled || !canGenerate} onClick={() => create('build')}>
                 {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
               </button>
@@ -172,7 +172,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
       {!pending && ready && canGenerate && <p className="small proposal-note">
-        <span>{mode === 'build' ? '先看方案，确认后再生成应用' : '先编辑计划并回答问题，确认后再构建'}</span>
+        <span>草稿不用 AI。AI 先出{mode === 'build' ? '方案' : '计划'}，确认后再构建。直接构建可能立即调用模型。</span>
         <kbd>{saveKey} + Enter</kbd>
       </p>}
       {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
