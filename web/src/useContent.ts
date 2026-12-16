@@ -38,7 +38,18 @@ export function useContent(channel:RefObject<MessagePort | null>, scope:Scope) {
       if (!active) dismiss?.()
       channel.current?.postMessage({ type:'content-access', enabled:active })
     }
-    function visibility() { access(available()) }
+    let recheck:number | undefined
+    function visibility() {
+      if (recheck !== undefined) cancelAnimationFrame(recheck)
+      const active = available()
+      access(active)
+      // Focus can return directly to the iframe after visibilitychange.
+      if (!active && enabled && !pageHidden.current && !document.hidden) {
+        recheck = requestAnimationFrame(() => {
+          if (available()) access(true)
+        })
+      }
+    }
     function hide() { pageHidden.current = true; visibility() }
     function restore() { pageHidden.current = false; visibility() }
     visibility()
@@ -107,6 +118,7 @@ export function useContent(channel:RefObject<MessagePort | null>, scope:Scope) {
       show({ instruction, input, confirm, cancel, waiting:false })
     }
     return () => {
+      if (recheck !== undefined) cancelAnimationFrame(recheck)
       access(false)
       window.removeEventListener('pagehide', hide)
       window.removeEventListener('pageshow', restore)
