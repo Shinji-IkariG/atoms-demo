@@ -37,6 +37,10 @@ function requestedTerms(text: string) {
   const requested = new Set<string>()
   const normalized = normalize(text)
     .replace(/^(?:范围\s*·|处理方式\s*·\s*仅用本地逻辑).*$/gm, '')
+    // PlanCard appends the selected answer after the question and a colon.
+    .replace(/^[^\n?]*\?[ \t]*:/gm, '')
+    // A cancellation followed by a consequence describes a workflow event.
+    .replace(/取消([^。.!?,;\n]{1,32}?)之?后(?=[^\s。.!?;])/g, ' $1 ')
     .replace(/请优先采纳我的反馈:|反馈:/g, '\n')
   const clauses = normalized.split(/[。.!！,;；\n]|(?=不要|不需要|去掉|取消|移除|暂不|改为|只保留|仅保留)/)
   for (const clause of clauses) {

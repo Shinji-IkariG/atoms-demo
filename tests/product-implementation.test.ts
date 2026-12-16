@@ -23,5 +23,6 @@ test('acceptance checks cover real changes, record isolation and capability limi
   assert.match(guide, /no dead navigation.*fake charts.*simulated success/i);
   assert.match(guide, /sharing and permissions.*required consent/i);
   assert.match(guide, /failure or cancellation.*editable/i);
+  assert.match(guide, /Manual acceptance.*two records.*2-8 offline steps without AI/);
   assert.match(guide, /two records.*reopen.*actual values.*other record stayed unchanged/i);
 });

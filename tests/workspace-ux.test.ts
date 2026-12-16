@@ -24,5 +24,6 @@ test('linked workflows require observable changes within existing access', () =>
   assert.match(guide, /never invent.*capabilities/i)
   assert.match(guide, /preserve permissions and sharing scope/i)
   assert.match(guide, /stable IDs/i)
+  assert.match(guide, /Manual acceptance.*chosen date.*2-8 offline steps without AI/)
   assert.match(guide, /another workspace.*verify.*change.*unrelated records/i)
 })
