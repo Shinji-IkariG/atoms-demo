@@ -138,7 +138,7 @@ export async function openStore(schema = 'public') {
     digest: string, expectedAI?: boolean, originalAI?: true,
     manualProposalId?: string, manualRetryOf?: string
   }
-  type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean }
+  type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean, manualBase?: boolean }
   async function submit(owner: string, id: string, input: StartJob, mode?: Provider): Promise<Submission> {
     return txn<Submission>(async db => {
       const p = await project(db, owner, id)
@@ -211,8 +211,8 @@ export async function openStore(schema = 'public') {
       [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now(), approval])
       const job = inserted.rows[0]
       if (!job) throw conflict()
-      const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'> & Pick<Job,'blueprint'>>(
-        `SELECT v.files, v.scenario, ${blueprintField} FROM versions v JOIN jobs j USING (project_id,id)
+      const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario' | 'contentAI'> & Pick<Job,'blueprint'>>(
+        `SELECT v.files, v.scenario, v.content_ai AS "contentAI", ${blueprintField} FROM versions v JOIN jobs j USING (project_id,id)
           WHERE v.project_id=$1 AND v.id=$2`, [id, p.activeId])).rows[0] : null
       await db.query('UPDATE projects SET updated_at=GREATEST(updated_at+1,$2) WHERE id=$1', [id, Date.now()])
       const brief = {
@@ -221,7 +221,7 @@ export async function openStore(schema = 'public') {
         kind: input.kind, instruction: input.instruction,
         selection: input.selection, plan: input.plan,
       }
-      return { job, brief, expectedAI }
+      return { job, brief, expectedAI, manualBase: base?.contentAI === false }
     })
   }
   // Serialize all terminal transitions with the project lock. Late results cannot publish another version.

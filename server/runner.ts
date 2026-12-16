@@ -1,4 +1,5 @@
 import { checkRuntimeAI } from './approved-mode.ts'
+import { upgradeProposal } from './upgrade-proposal.ts'
 import { EventEmitter } from 'node:events'
 import { JOB_TIMEOUT } from '../shared/limits.ts'
 import type { AgentBrief, StartJob } from '../shared/contracts.ts'
@@ -12,14 +13,14 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
   const tasks = new Map<string, { ctrl: AbortController, done: Promise<void> }>()
   const submitting = new Set<Promise<void>>()
   let closing: Promise<void> | undefined
-  async function run(owner: string, id: string, jobId: string, brief: AgentBrief, ctrl: AbortController, expectedAI?: boolean) {
+  async function run(owner: string, id: string, jobId: string, brief: AgentBrief, ctrl: AbortController, expectedAI?: boolean, manualBase?: boolean) {
     const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(JOB_TIMEOUT)])
     // A lost worker expires without automatically spending a second model turn.
     const timer = setInterval(() => {
       store.heartbeat(jobId).then(live => { if (!live) ctrl.abort() }).catch(() => ctrl.abort())
     }, 4000)
     try {
-      const result = await generator.generate(brief, signal, async phase => {
+      let result = await generator.generate(brief, signal, async phase => {
         signal.throwIfAborted()
         if (!await store.progress(jobId, 'generating', phase)) {
           ctrl.abort()
@@ -41,6 +42,9 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
         // An incompatible proposal is still editable. A runnable version must match this host.
         validateFiles(result.files, architecture)
         checkRuntimeAI(generator.mode, !!architecture?.ai)
+        if (manualBase && architecture?.ai && expectedAI === undefined) {
+          result = upgradeProposal(brief, result.blueprint!)
+        }
       }
       // A shutdown or lost lease during checking must not start a completion write.
       signal.throwIfAborted()
@@ -66,7 +70,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       const pending = Promise.withResolvers<void>()
       submitting.add(pending.promise)
       try {
-        const { job, brief, expectedAI } = await store.submit(owner, id, input, generator.mode)
+        const { job, brief, expectedAI, manualBase } = await store.submit(owner, id, input, generator.mode)
         // Replays have no brief and do not own the original job.
         if (!brief) return job
         if (closing) {
@@ -77,7 +81,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
         const ctrl = new AbortController()
         const done = Promise.withResolvers<void>()
         tasks.set(job.id, { ctrl, done: done.promise })
-        done.resolve(run(owner, id, job.id, brief, ctrl, expectedAI))
+        done.resolve(run(owner, id, job.id, brief, ctrl, expectedAI, manualBase))
         return job
       } finally {
         submitting.delete(pending.promise)
