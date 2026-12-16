@@ -1,0 +1,85 @@
+import { type FrameLocator, type Page } from '@playwright/test'
+import { expect, previewPainted, test } from './session.ts'
+
+async function openStation(page: Page, narrow: boolean) {
+  if (narrow) await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await page.getByRole('button', { name: '体验社区维修站' }).click()
+  const app = page.frameLocator('iframe[title="体验应用"]')
+  await expect(app.locator('#records')).toContainText('西厅投影幕')
+  await previewPainted(page)
+  return app
+}
+
+const button = (app: FrameLocator, name: string) => app.getByRole('button', { name })
+
+async function checkWidth(app: FrameLocator) {
+  expect(await app.locator('body').evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}
+
+test('同一师傅接到新单，切换返修单和新单时分别保留草稿', async ({ page, isMobile }) => {
+  const app = await openStation(page, isMobile)
+  await button(app, '去派单').click()
+  await app.getByRole('textbox', { name: '维修师傅' }).fill('林师傅')
+  await button(app, '确认指派').click()
+  await button(app, '林师傅 在手 2 · 返修 1').click()
+  await expect(app.getByRole('article')).toHaveCount(2)
+  await button(app, '处理工单 WX-0004').click()
+  const result = app.getByRole('textbox')
+  await result.fill('清理滑轨')
+  if (isMobile) await button(app, '返回列表').click()
+  await button(app, '处理工单 WX-0001').click()
+  await expect(result).toHaveValue('')
+  await result.fill('找平层板')
+  if (isMobile) await button(app, '返回列表').click()
+  await button(app, '处理工单 WX-0004').click()
+  await expect(result).toHaveValue('清理滑轨')
+  await checkWidth(app)
+  await button(app, '提交验收').click()
+  await button(app, '处理工单 WX-0001').click()
+  await expect(result).toHaveValue('找平层板')
+  await button(app, '前台验收').click()
+  const order = app.getByRole('article').filter({ hasText: 'WX-0004' })
+  await expect(order).toContainText('第 1 轮处理：清理滑轨')
+  await expect(order).toContainText('林师傅')
+  await expect(app.getByRole('main')).not.toContainText('找平层板')
+})
+
+test('再次退回后完成第三轮维修，保存项目并重开核对历次处理', async ({ page, isMobile }) => {
+  const app = await openStation(page, isMobile)
+  await button(app, '师傅工作台').click()
+  await button(app, '处理工单 WX-0001').click()
+  await app.getByRole('textbox', { name: '第 2 轮处理结果' }).fill('更换右侧支架')
+  await button(app, '提交验收').click()
+  await button(app, '前台验收').click()
+  await button(app, '去验收 WX-0001').click()
+  await app.getByRole('textbox', { name: '退回原因' }).fill('左侧松动')
+  await button(app, '退回返修').click()
+  await button(app, '师傅工作台').click()
+  await expect(app.getByRole('article').filter({ hasText: 'WX-0001' })).toContainText('退回原因：左侧松动')
+  await button(app, '处理工单 WX-0001').click()
+  const third = app.getByRole('textbox', { name: '第 3 轮处理结果' })
+  await expect(third).toHaveValue('')
+  await third.fill('加固左侧')
+  await button(app, '提交验收').click()
+  await button(app, '前台验收').click()
+  await button(app, '去验收 WX-0001').click()
+  await button(app, '验收通过').click()
+  await expect(app.getByRole('status')).toContainText('工单已完成')
+  await page.getByRole('button', { name: '保存为项目' }).click()
+  await previewPainted(page)
+  await page.getByRole('button', { name: '创建并打开' }).click()
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/)
+  await page.goto(page.url() + '/preview')
+  const reopened = page.frameLocator('iframe[title="应用预览"]')
+  await previewPainted(page)
+  await button(reopened, '前台验收').click()
+  await expect(reopened.getByRole('article')).toHaveCount(1)
+  await expect(reopened.getByRole('article')).toContainText('WX-0002')
+  await button(reopened, '已完成 1').click()
+  await button(reopened, '查看记录 WX-0001').click()
+  await expect(reopened.getByRole('main')).toContainText(
+    /处理记录.*第 1 轮维修.*右侧仍有轻微晃动.*第 2 轮维修.*更换右侧支架.*左侧松动.*第 3 轮维修.*加固左侧.*验收通过/s,
+  )
+  await checkWidth(reopened)
+})
