@@ -148,3 +148,7 @@
 .copy-form small { display:block; line-height:1.6; color:var(--sub); margin:5px 0 12px; }
 .copy-form p[role=alert] { color:#9e4829; }
 .copy-created p { overflow-wrap:anywhere; }
+
+.version-ideas { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.version-ideas button { max-width:100%; min-height:36px; padding:7px 12px; border:1px solid #dfdaf7; border-radius:16px; color:var(--purple); font-size:13px; white-space:normal; overflow-wrap:anywhere; }
+.version-ideas button:hover, .version-ideas button:focus-visible { background:#f7f6fe; border-color:#bfb4f0; }

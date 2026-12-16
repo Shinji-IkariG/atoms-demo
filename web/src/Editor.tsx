@@ -178,7 +178,7 @@ export function Editor({ initial, standalone }: Props) {
               <h2><MessageSquare size={16}/>对话</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
-            <Chat workspace={workspace} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+            <Chat workspace={workspace} onIdea={current && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer, stagedId) => {

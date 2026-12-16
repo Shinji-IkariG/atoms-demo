@@ -9,7 +9,8 @@ import type { Generator } from './provider.ts'
 
 const frame = readFileSync(new URL('../shared/sandbox.html', import.meta.url))
 export async function serve(store: Store, generator: Generator, host: string, port: number, dev: boolean) {
-  if (!dev && !existsSync('dist/index.html')) throw Error('Run pnpm build first.')
+  const dist = resolve('dist')
+  if (!dev && !existsSync(resolve(dist, 'index.html'))) throw Error('Run pnpm build first.')
   const app = express()
   const http = createServer(app)
   const runner = createRunner(store, generator)
@@ -44,8 +45,8 @@ export async function serve(store: Store, generator: Generator, host: string, po
       res.set('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
       next()
     })
-    app.use(express.static(resolve('dist')))
-    app.get(['/projects', '/projects/:id', '/projects/:id/preview'], (_req, res) => res.sendFile(resolve('dist/index.html')))
+    app.use(express.static(dist))
+    app.get(['/projects', '/projects/:id', '/projects/:id/preview'], (_req, res) => res.sendFile('index.html', { root: dist }))
   }
   http.listen(port, host, () => console.log('Atoms Demo · http://' + host + ':' + port))
   let closed = false
