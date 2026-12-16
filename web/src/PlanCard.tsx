@@ -1,3 +1,4 @@
+import { ManualOnly } from './ManualOnly.tsx'
 import { GenerationContext } from './GenerationContext.ts'
 import { useContext, useRef, useState } from 'react'
 import { Hammer, ListChecks } from 'lucide-react'
@@ -16,7 +17,7 @@ export function outline(job: Job) {
 const adjustedScope = '仅以以下范围为准，未保留的要求已取消，改写项替代原要求。'
 type Item = { value:string, included:boolean }
 type Scope = { steps:Item[], checks:Item[] }
-type Draft = { scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, merged?:string, dismissed:boolean }
+type Draft = { manualOnly?:boolean, scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, merged?:string, dismissed:boolean }
 
 function readDraft(job: Job) {
   return recall<Draft>('proposal-' + job.id, {
@@ -31,7 +32,8 @@ function feedback(draft:Draft) {
 
 function approvalBody(draft:Draft, answered:string[]) {
   const note = feedback(draft).trim()
-  return [draft.plan.trim(), ...answered, note && feedbackLabel + note].filter(Boolean).join('\n')
+  const constraint = draft.manualOnly === true && '本轮只用本地逻辑，不启用应用内 AI。与上述内容冲突时以本项为准。'
+  return [draft.plan.trim(), ...answered, note && feedbackLabel + note, constraint].filter(Boolean).join('\n')
 }
 
 function scopeEdited(job:Job, plan:string) {
@@ -54,14 +56,14 @@ export function OldPlan({ job, disabled, bring }: {
 }) {
   const draft = readDraft(job)
   const { answered, omitted } = planAnswers(job, draft)
-  const text = draft.merged?.trim() ? approvalBody(draft, answered)
+  const text = draft.manualOnly || draft.merged?.trim() ? approvalBody(draft, answered)
     : [draft.plan, ...answered, draft.extra].filter(Boolean).join('\n').trim()
   return <details className="old-plan">
     <summary>查看计划</summary>
     {job.selection && <p>原选元素 · {job.selection}</p>}
     <p>{outline(job)}</p>
     {job.blueprint?.questions.map(q => <p key={q.question}>{q.question}</p>)}
-    {(draft.plan !== outline(job) || answered.length > 0 || feedback(draft)) && <>
+    {(draft.manualOnly || draft.plan !== outline(job) || answered.length > 0 || feedback(draft)) && <>
       <b>本标签页草稿</b>
       {!!omitted.length && <p>草稿未包含 {omitted.length} 组问答</p>}
       <p>{text}</p>
@@ -246,6 +248,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     {state.pending.map(q => <p key={q}>{q}</p>)}
     {empty && <p>请先填写计划内容。</p>}
     {!overflow && instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
+    <ManualOnly checked={draft.manualOnly} disabled={disabled} update={update}/>
     <div className="plan-actions">
       <button className="link" disabled={blocked || error || instruction.length > MAX_PROMPT}
         onClick={() => replan(instruction)}>重新拟定</button>
