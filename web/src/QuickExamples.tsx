@@ -31,19 +31,28 @@ type Props = {manual:boolean, disabled:boolean, draft:string, append:(text:strin
 export function QuickExamples({manual,disabled,draft,append}:Props) {
   const [active,setActive] = useState<typeof trials[number]>()
   const dialog = useRef<HTMLDialogElement>(null)
-  const ids = useRef<Partial<Record<Key, string>>>({})
+  const [ids,setIds] = useState<Partial<Record<Key,string>>>(() => {
+    const cached:Partial<Record<Key,string>>={}
+    for (const {key} of examples) {
+      const id=recall<unknown>('example-'+key,null)
+      if (typeof id==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)) cached[key]=id
+    }
+    return cached
+  })
   const [pending, setPending] = useState<Key>()
   const [error, setError] = useState('')
 
-  async function open(key: Key) {
+  async function open(key: Key, previous?:string) {
     if (pending) return
     setPending(key)
     setError('')
     const storageKey = 'example-' + key
     try {
-      const id = ids.current[key] ??= recall<string>(storageKey, '') || crypto.randomUUID()
+      const id = previous ?? crypto.randomUUID()
+      setIds({...ids,[key]:id})
       remember(storageKey, id)
-      const project = await api.fromExample(id, key)
+      const existing = previous && (await api.list()).find(project=>project.id===id)
+      const project = existing || await api.fromExample(id, key)
       if (project.id !== id) throw Error('Unexpected project')
       remember(storageKey, null)
       location.assign(projectURL(project.id))
@@ -75,15 +84,18 @@ export function QuickExamples({manual,disabled,draft,append}:Props) {
         <h2>从空白副本开始</h2>
         <button className="icon" disabled={!!pending} aria-label="关闭" onClick={() => dialog.current?.close()}><X size={18}/></button>
       </div>
-      <p>选择应用会创建可编辑副本，不含示例数据和原项目记录。{manual ?
+      <p>新建的副本可编辑，不含示例数据和原项目记录。{manual ?
         '可手动操作，AI 生成和应用内 AI 均未启用。' : '创建不消耗构建次数，每次调用 AI 都需你确认。'}</p>
       <div className="example-grid">
       {examples.map(({ key, title, description, icon: Icon }) =>
-        <button key={key} className="quick-choice" disabled={!!pending} onClick={() => open(key)}>
-          <Icon size={20}/>
-          <span><strong>{title}</strong>{manual ? manualDescriptions[key] ?? description : description}</span>
-          <ChevronRight size={16}/>
-        </button>)}
+        <div key={key}>
+          <button className="quick-choice" disabled={!!pending} onClick={() => open(key,ids[key])}>
+            <Icon size={20}/>
+            <span><strong>{title}</strong>{ids[key] ? '重试上次请求，已有副本会直接打开，可能包含后续编辑。未找到时将创建副本。' : manual ? manualDescriptions[key] ?? description : description}</span>
+            <ChevronRight size={16}/>
+          </button>
+          {ids[key] && <button className="tool" aria-description={title} disabled={!!pending} onClick={()=>open(key)}>另建空白副本</button>}
+        </div>)}
       </div>
       {pending && <p role="status">正在打开副本…</p>}
       {error && <p className="error" role="alert">{error} 可再次选择同一应用重试。</p>}
