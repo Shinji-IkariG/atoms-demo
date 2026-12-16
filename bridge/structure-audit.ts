@@ -127,6 +127,72 @@ function member(node: AnyNode) {
   return node.property.type === 'Literal' && typeof node.property.value === 'string' ? node.property.value : ''
 }
 
+// Follow simple bindings in source order. These are candidate references only:
+// scope, mutations and the actual use of a read result still need review.
+function retentionHints(nodes: AnyNode[], effects: { storeReads: number, storeWrites: number }, incomplete: boolean) {
+  type Ref = 'window' | 'store' | 'get' | 'set' | 'array' | { key: string }
+  const refs = new Map<string, Ref | undefined>([
+    ['window', 'window'], ['globalThis', 'window'], ['appStore', 'store'],
+  ])
+  const reads = new Set<string>(), writes = new Set<string>()
+  let unknown = incomplete, literalArrayRenders = 0
+
+  function property(owner: Ref | undefined, name: string): Ref | undefined {
+    if (owner === 'window' && name === 'appStore') return 'store'
+    if (owner === 'store' && (name === 'get' || name === 'set')) return name
+  }
+
+  function resolve(node?: AnyNode, depth = 0): Ref | undefined {
+    if (!node || depth > 6) return
+    if (node.type === 'Identifier') return refs.get(node.name)
+    if (node.type === 'Literal' && typeof node.value === 'string') return { key: node.value }
+    if (node.type === 'ArrayExpression' && node.elements.length &&
+      node.elements.every(item => item?.type === 'Literal' || item?.type === 'ObjectExpression')) return 'array'
+    if (node.type === 'MemberExpression') return property(resolve(node.object, depth + 1), member(node))
+  }
+
+  // The audit stack visits siblings last-first. Reverse it to see declarations
+  // before subsequent uses without changing the existing sample order.
+  for (const node of nodes.reverse()) {
+    if (node.type === 'VariableDeclarator') {
+      const source = resolve(node.init ?? undefined)
+      if (node.id.type === 'Identifier') refs.set(node.id.name, source)
+      if (node.id.type === 'ObjectPattern') {
+        for (const part of node.id.properties) {
+          if (part.type === 'Property' && !part.computed && part.value.type === 'Identifier')
+            refs.set(part.value.name, property(source, member(part.key)))
+        }
+      }
+    }
+    if (node.type === 'AssignmentExpression' && node.left.type === 'Identifier')
+      refs.set(node.left.name, node.operator === '=' ? resolve(node.right) : undefined)
+    if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' &&
+      /^(innerHTML|textContent|innerText)$/.test(member(node.left))) {
+      let value: AnyNode = node.right
+      if (value.type === 'CallExpression' && value.callee.type === 'MemberExpression' &&
+        member(value.callee) === 'join') value = value.callee.object
+      if (value.type === 'CallExpression' && value.callee.type === 'MemberExpression' &&
+        member(value.callee) === 'map' && resolve(value.callee.object) === 'array') literalArrayRenders++
+    }
+    if (node.type !== 'CallExpression') continue
+    if (node.callee.type === 'MemberExpression' && !member(node.callee) &&
+      resolve(node.callee.object) === 'store') unknown = true
+    const method = resolve(node.callee)
+    if (method !== 'get' && method !== 'set') continue
+    if (method === 'get') effects.storeReads++
+    else effects.storeWrites++
+    const key = resolve(node.arguments[0])
+    if (typeof key !== 'object') unknown = true
+    else if (method === 'get') reads.add(key.key)
+    else writes.add(key.key)
+  }
+  return {
+    unmatchedWriteKeys: unknown ? null : [...writes].filter(key => !reads.has(key)).length,
+    literalArrayRenders,
+    guidance: '仅按需人工复核。未匹配写入键只统计可识别调用，null 表示未知。同键读取不证明恢复。数组可能是初始值，请追踪保存后切页与重开时同一记录的回显。',
+  }
+}
+
 // Only syntactic observations. Samples are untrusted, and even dead code contributes.
 export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
   const html = markup()
@@ -146,6 +212,7 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
   }
 
   const incomplete: string[] = []
+  const retentionNodes: AnyNode[] = []
   try {
     inspect(files.html, html)
   } catch {
@@ -163,6 +230,8 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
         if (Array.isArray(value)) value.forEach(enqueue)
         else enqueue(value)
       }
+      if (node.type === 'VariableDeclarator' || node.type === 'CallExpression' || node.type === 'AssignmentExpression')
+        retentionNodes.push(node)
       if (node.type === 'TemplateLiteral') template(node.quasis.map(q => q.value.cooked ?? '').join('…'))
       if (node.type === 'Literal' && typeof node.value === 'string') template(node.value)
       if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') {
@@ -174,8 +243,6 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
       const name = member(node.callee)
       const owner = node.callee.type === 'MemberExpression' ? member(node.callee.object) : ''
       sample(calls, owner ? owner + '.' + name : name)
-      if (owner === 'appStore' && name === 'get') effects.storeReads++
-      if (owner === 'appStore' && name === 'set') effects.storeWrites++
       if (owner === 'appAI' && name === 'generate') effects.aiRequests++
       if (name === 'alert') effects.alerts++
       if (/^(createElement|append|appendChild|prepend|replaceChildren|replaceWith|insertAdjacentHTML|remove|setAttribute)$/.test(name) ||
@@ -192,6 +259,7 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
   }
   return {
     ...(context ? { workflow: workflowHints(context) } : {}),
+    retention: retentionHints(retentionNodes, effects, incomplete.includes('js')),
     scope: 'Untrusted static hints only. Samples are capped. Reachability and business behavior are unverified.',
     html, possibleTemplates, templatesLimited, calls, events, possibleDomChanges, effects, incomplete,
   }
