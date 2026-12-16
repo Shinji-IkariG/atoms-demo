@@ -34,3 +34,10 @@
   border-radius:10px;
   background:white;
 }
+
+.history-dialog .history-entry:disabled,
+.history-dialog .recovery-context .link:disabled {
+  cursor:not-allowed;
+  opacity:.7;
+}
+.history-dialog .history-entry:disabled:hover { border-color:var(--line); }
