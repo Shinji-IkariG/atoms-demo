@@ -251,7 +251,7 @@ export async function openStore(schema = 'public') {
       const result = agentBuild.parse(sample.result)
       validateFiles(result.files, result.blueprint?.architecture)
       const blueprint = result.blueprint
-      if (!blueprint?.architecture?.ai || !result.scenario || !result.suggestions?.length) throw new Error('Invalid example')
+      if (!blueprint?.architecture || !result.scenario || !result.suggestions?.length) throw new Error('Invalid example')
       return txn(async db => {
         const destination = await reserveCopy(db, owner, id, result.title, prompt, { example: key })
         if (!destination.created) return destination
