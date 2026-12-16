@@ -26,6 +26,8 @@ Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from 
 
 The remaining sections cover a separate Linux source installation. Use a different checkout and database.
 
+[Back up PostgreSQL and rehearse an isolated restore](image-recovery.en.md) before changing the image or moving the installation.
+
 ## Prerequisites
 
 Install Node.js 24.14+, pnpm 10.34.10 and, for AI, a [Codex CLI](https://developers.openai.com/codex/cli/) that supports `codex exec --ephemeral --ignore-user-config`. Install all dependencies, including the SDK used by the host bridge.
@@ -50,7 +52,9 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API key** supports planning, building and editing. Built-in examples and in-app AI are unavailable in this mode. Get an [API key](https://platform.openai.com/api-keys), use a secret manager or owner-only file outside the checkout, and substitute the actual path below. Only the bridge needs access. Keep the key out of shell arguments, Git, `.env` and Docker builds.
+**OpenAI API key** supports planning, building and editing without a ChatGPT login. Built-in examples and in-app AI are unavailable in this mode. If the app needs to generate text from new input, choose local Codex login before building or revise the plan to use manual entry.
+
+Get an [API key](https://platform.openai.com/api-keys), use a secret manager or owner-only file outside the checkout, and substitute the actual path below. Only the bridge needs access. Keep the key out of shell arguments, Git, `.env` and Docker builds.
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
@@ -124,14 +128,17 @@ Run `node scripts/doctor.ts --basic` to check the basic service. For manual tria
 
 ## Check and restart
 
-For a build from source, open the [workspace](http://127.0.0.1:5173/) and check [health](http://127.0.0.1:5173/api/health). For a connected bridge, expect `generation` to be `true` and `provider` to match your mode. For a more detailed check use the commands below. In a new shell, restore your original environment variables, including any custom port. The diagnostic command does not load `.env` or call a model.
+For a build from source, open the [workspace](http://127.0.0.1:5173/) and check [health](http://127.0.0.1:5173/api/health). When the bridge is ready, expect `generation: true` and `availability: "ready"`. The `provider` field should be `local` for Codex login or `service` for an API key. For a more detailed check use the commands below. In a new shell, restore your original environment variables, including any custom port. The diagnostic command does not load `.env` or call a model.
 
 | Deployment | Local login | API key |
 | --- | --- | --- |
 | Source | `node scripts/doctor.ts` | `node scripts/doctor.ts --service` |
 | Docker | `node scripts/doctor.ts --compose` | `node scripts/doctor.ts --compose --service` |
 
-Check the selected mode, bridge socket and port if the service is offline or incompatible. A passing check does not verify quota. First try saving a draft. When ready to use your own credits, choose **Preview plan** (先看方案).
+Check the selected mode, bridge socket and port if the service is offline or incompatible. A passing check verifies connectivity only. Model access and quota remain untested. First try saving a draft. When ready to use your own credits, choose **Preview plan** (先看方案).
+
+- In API key mode, if `availability` shows `login`, check the `OPENAI_API_KEY_FILE` path, read permissions and API key authorization. You do not need `codex login`. The bridge reads the key only at startup. After key rotation, wait for tasks to finish and press Ctrl+C in terminal 1. Update the exported path if it changed, then rerun `BRIDGE_AUTH=service pnpm agent`.
+- For `limit`, check usage and rate limits for the selected mode. The bridge retains an authentication or rate-limit warning for up to 60 seconds. Returning to `ready` does not verify quota or retry the job. Retry manually after addressing the cause.
 
 **Source.** Finish pending tasks and stop the web process with Ctrl+C. Restart with the same settings. Only if you created the private cluster above, use [pg_ctl](https://www.postgresql.org/docs/17/app-pg-ctl.html) to stop and later restart that cluster from the same directory.
 

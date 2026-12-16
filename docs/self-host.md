@@ -26,6 +26,8 @@ cd atoms-demo &&
 
 以下章节用于从源码部署独立的 Linux 实例，请使用另一份仓库目录和数据库。
 
+升级或迁移镜像版前，请[备份数据库，并在独立新卷中演练恢复](image-recovery.md)。
+
 ## 准备环境
 
 准备 Node.js 24.14 或更高版本、pnpm 10.34.10。使用 AI 时还需要安装支持 `codex exec --ephemeral --ignore-user-config` 的 [Codex CLI](https://developers.openai.com/codex/cli/)。安装完整依赖，宿主机的连接服务也会用到其中的 SDK。
@@ -50,7 +52,9 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API Key** 支持拟定方案、构建和修改，不提供内置示例或应用内 AI。用密钥管理工具或仓库外的私有文件保存[自己的密钥](https://platform.openai.com/api-keys)，替换下面的文件路径。仅允许运行连接服务的用户读取。不要把密钥值写进命令行、Git、`.env` 或镜像。
+**OpenAI API Key** 支持拟定方案、构建和修改，无需登录 ChatGPT。此模式不提供内置示例或应用内 AI。若成品需要根据新输入生成文字，请在构建前选择本机 Codex 登录，或把方案改为手动录入。
+
+用密钥管理工具或仓库外的私有文件保存[自己的密钥](https://platform.openai.com/api-keys)，替换下面的文件路径。仅允许运行连接服务的用户读取。不要把密钥值写进命令行、Git、`.env` 或镜像。
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
@@ -124,14 +128,17 @@ export PORT=5173 PG_LOCAL_PORT=55432
 
 ## 检查和重启
 
-从源码构建后，打开[工作区](http://127.0.0.1:5173/)并查看[健康状态](http://127.0.0.1:5173/api/health)。接好 AI 后应显示 `generation: true`，且 `provider` 与所选方式一致。也可以按下表检查。新终端需要恢复原项目名、端口等环境变量。检查命令不读取 `.env`，也不调用模型。
+从源码构建后，打开[工作区](http://127.0.0.1:5173/)并查看[健康状态](http://127.0.0.1:5173/api/health)。连接服务就绪时应显示 `generation: true`、`availability: "ready"`，且 `provider` 为本机登录的 `local` 或密钥模式的 `service`。也可以按下表检查。新终端需要恢复原项目名、端口等环境变量。检查命令不读取 `.env`，也不调用模型。
 
 | 部署方式 | 本机登录 | API Key |
 | --- | --- | --- |
 | 源码 | `node scripts/doctor.ts` | `node scripts/doctor.ts --service` |
 | Docker | `node scripts/doctor.ts --compose` | `node scripts/doctor.ts --compose --service` |
 
-服务离线或模式不兼容时，核对身份、套接字和端口。检查通过只说明连接正常。可先保存草稿，准备使用额度时再点「先看方案」。
+服务离线或模式不兼容时，核对身份、套接字和端口。检查通过只说明连接正常，无法确认模型权限和额度。可先保存草稿，准备使用额度时再点「先看方案」。
+
+- 密钥模式下，若 `availability` 为 `login`，请检查 `OPENAI_API_KEY_FILE` 路径、读取权限和密钥授权，无需运行 `codex login`。密钥文件只在启动时读取。更换密钥后，等任务结束，在终端一按 Ctrl+C 停止连接服务。如路径有变，先更新环境变量。然后执行 `BRIDGE_AUTH=service pnpm agent`。
+- 若状态为 `limit`，请核对当前模式的用量和频率限制。鉴权或限流提示最多保留 60 秒。回到 `ready` 并不保证额度恢复，也不会自动重发任务。排除原因后再手动重试。
 
 **源码部署**等任务结束后按 Ctrl+C 停止 Web，重新启动时使用原来的配置。只有按上面步骤新建了本机数据库的用户，才需要在同一目录用 [pg_ctl](https://www.postgresql.org/docs/17/app-pg-ctl.html) 暂停和重启该数据库。
 
