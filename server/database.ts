@@ -149,7 +149,8 @@ export async function openStore(schema = 'public') {
       return (await pool.query<Project>(`SELECT ${projects},
         (SELECT number FROM versions WHERE project_id=p.id AND id=p.active_id) AS "activeNumber",
         j.kind AS "latestKind", j.status AS "latestStatus", j.base_id AS "latestBaseId",
-        (j.status='complete' AND j.blueprint->'questions'->0 IS NOT NULL) AS "latestNeedsInput"
+        (j.status='complete' AND j.base_id IS NOT DISTINCT FROM p.active_id
+          AND j.blueprint->'questions'->0 IS NOT NULL) AS "latestNeedsInput"
         FROM projects p LEFT JOIN LATERAL (
           SELECT kind, status, base_id, blueprint FROM jobs WHERE project_id=p.id ORDER BY seq DESC LIMIT 1
         ) j ON true

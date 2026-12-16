@@ -102,6 +102,32 @@ test('plans and paused builds preserve the active version and data through repla
   assert.equal((await complete(late, clarify)).blueprint, null)
 })
 
+test('latest questions apply only to their active base, including the initial empty project', async t => {
+  const { owner, id, store, submit, complete } = await fixture(t)
+  const needsInput = async () => (await store.list(owner))[0]!.latestNeedsInput ?? false
+  const initial = input()
+  await submit(initial)
+  await complete(initial, clarify)
+  assert.equal(await needsInput(), true)
+
+  const v1 = { ...input(), plan: '按日期' }
+  await submit(v1)
+  await complete(v1, build)
+  assert.equal(await needsInput(), false)
+  const v2 = input(v1.id)
+  await submit(v2)
+  await complete(v2, build)
+  const question = input(v2.id)
+  await submit(question)
+  await complete(question, clarify)
+  assert.equal(await needsInput(), true)
+
+  await store.restore(owner, id, v1.id, v2.id)
+  assert.equal(await needsInput(), false)
+  await store.restore(owner, id, v2.id, v1.id)
+  assert.equal(await needsInput(), true)
+})
+
 test('copies and manual edits have no generated decision context', async t => {
   const { owner, id, store, submit, complete } = await fixture(t)
   const first = input()
