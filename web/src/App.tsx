@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { GenerationContext } from './GenerationContext.ts'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { CircleHelp, FolderClosed, ChevronRight, House, Menu, Palette, Star, Plus, Zap, CircleDot, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
 import type { Health } from './client.ts'
@@ -52,6 +53,7 @@ function examplesFor(health?: Health) {
 }
 
 function Help({ manual }: { manual: boolean }) {
+  const mode = useContext(GenerationContext)
   const ref = useRef<HTMLDialogElement>(null)
   return <>
     <button className="nav-item" title="使用帮助" onClick={() => ref.current?.showModal()}>
@@ -73,9 +75,14 @@ function Help({ manual }: { manual: boolean }) {
         <p>两种模式下都可以点「直接构建」跳过方案预览。需求清楚时直接生成应用，关键操作不明确时，AI 可能先提问。</p>
         <p>计划和追问都不会创建版本。只有成功保存代码才会创建新版本。恢复旧版只切换代码，应用数据不会回退。</p>
         <p>自动检查只覆盖报告中列出的离线步骤。请在预览中亲自试用关键功能，确认数据能保存。你可以点选界面元素描述修改，也可以直接改代码。</p>
-        <p><strong>应用内 AI</strong>　你可以要求应用根据新输入生成文本，例如把笔记整理成摘要。排序、计算等可用本地逻辑完成。</p>
-        <p>批准构建只授权生成应用。复杂任务可多轮设计、生成和复核。预览内每次 AI 起稿须另行核对并确认。各次调用均计入登录账户的个人用量。</p>
-        <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
+        {mode === 'service' ? <>
+          <p><strong>生成费用</strong>　拟定方案、构建和 AI 修改使用服务端配置的 API 密钥，费用按 API 提供方的规则计算。一次任务可能调用模型多次。</p>
+          <p><strong>应用内 AI</strong>　成品当前无法实时调用 AI。可以要求改为手动填写，或用本地逻辑完成排序、计算等操作。</p>
+        </> : mode === 'local' ? <>
+          <p><strong>应用内 AI</strong>　你可以要求应用根据新输入生成文本，例如把笔记整理成摘要。排序、计算等可用本地逻辑完成。</p>
+          <p>批准构建只授权生成应用。复杂任务可多轮设计、生成和复核。预览内每次 AI 起稿须另行核对并确认。各次调用均计入登录账户的个人用量。</p>
+          <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
+        </> : <p>生成服务未就绪，请先确认服务状态和计费方式。</p>}
       </>}
       <p>请勿输入密钥或隐私信息。项目保存在服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
     </dialog>
@@ -129,7 +136,7 @@ function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean,
       <div className="side-bottom">
         <Help manual={examplesFor(health) === 'manual'}/>
         <button type="button" className="workspace" title="重新检查生成服务" onClick={refresh}>
-          <Zap size={17}/><span>Codex <small>· {healthName(health)}</small></span>
+          <Zap size={17}/><span>{health?.provider === 'service' ? 'API' : 'Codex'} <small>· {healthName(health)}</small></span>
           <CircleDot size={13} className={health?.generation ? 'online' : ''}/>
         </button>
       </div>
@@ -224,11 +231,13 @@ function Dashboard() {
       return [{ ...previous, ...project }, ...current.filter(p => p.id !== project.id)]
     })
   }
-  return <div className="app">
+  return <GenerationContext.Provider value={connection?.provider === 'disabled' ? 'unknown' : connection?.provider ?? 'unknown'}>
+    <div className="app">
     <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
         samples={samples} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
+      {home && connection?.provider === 'service' && <p className="wrap">生成使用服务端配置的 API 密钥，按提供方规则计费。成品当前无法调用应用内 AI。</p>}
       {state.data ? <>
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">
@@ -244,7 +253,8 @@ function Dashboard() {
         {(!home || !styles) && <Library manual={connection && samples === 'manual'} favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update} refresh={state.retry}/>}
       </> : <Status {...state}/>}
     </main>
-  </div>
+    </div>
+  </GenerationContext.Provider>
 }
 
 function Detail({ id }: { id: string }) {

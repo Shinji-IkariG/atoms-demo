@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { GenerationContext } from './GenerationContext.ts'
+import { useContext, useRef, useState } from 'react'
 import { Hammer, ListChecks } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { planText } from '../../shared/intent-view.ts'
@@ -104,6 +105,7 @@ export function usePlan(job?: Job) {
 export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
   replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
 }) {
+  const unavailable = useContext(GenerationContext) === 'unavailable'
   const { cardDraft:draft, updateCard:update, questions, answers, editable, omitted, answered, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
@@ -160,7 +162,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <p><strong>{brief.goal}</strong></p>
       <p>数据保存 · {brief.storage}</p>
       {brief.architecture && <p>{brief.architecture.ai
-        ? '按新输入生成 · ' + brief.architecture.ai.purpose + '（发送：' + brief.architecture.ai.input + '，返回：' + brief.architecture.ai.output + '）'
+        ? (unavailable ? '原方案中的应用内 AI 当前不可用 · ' : '按新输入生成 · ') + brief.architecture.ai.purpose + '（发送：' + brief.architecture.ai.input + '，返回：' + brief.architecture.ai.output + '）'
         : '按本地规则处理，无需每次生成。'}</p>}
     </>}
     {!!questions.length && <div className="plan-actions">
@@ -225,7 +227,8 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <textarea aria-label="已合入的反馈" value={draft.merged} readOnly={disabled}
         onChange={e => update({ merged:e.target.value })}/>
     </label>}
-    {state.proposal?.blueprint?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
+    {unavailable ? <p>重拟和构建可能产生模型调用费用。<strong>{brief?.architecture?.ai && '原方案依赖应用内 AI。'}成品当前无法调用应用内 AI。</strong>可补充手动输入的要求，再点「重新拟定」。</p>
+      : brief?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
     {!missing && draft.plan.trim() && !draft.extra.trim() && <details className="plan-review">
       <summary>核对提交内容 · {final.length} / {MAX_PROMPT}</summary>
       <p>{final}</p>

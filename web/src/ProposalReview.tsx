@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { GenerationContext } from './GenerationContext.ts'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Check, ListChecks, X } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { incompleteDesign } from '../../shared/review-notice.ts'
@@ -16,6 +17,7 @@ type Props = {
 }
 
 export function ProposalReview({ job, plan, auto, disabled, error, reconnecting, message, send, stop, refresh }: Props) {
+  const unavailable = useContext(GenerationContext) === 'unavailable'
   const modal = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const feedback = useRef<HTMLTextAreaElement>(null)
@@ -101,7 +103,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
                     {brief.limits.length > 0 && <ul>{brief.limits.map((text,i) => <li key={i}>{text}</li>)}</ul>}
                     <p>数据保存 · {brief.storage}</p>
                   </details>
-                  {brief.architecture?.ai && <p className="review-note">应用内 AI 将处理{brief.architecture.ai.input}，用于{brief.architecture.ai.purpose}。每次调用前还会单独确认。</p>}
+                  {!unavailable && brief.architecture?.ai && <p className="review-note">应用内 AI 将处理{brief.architecture.ai.input}，用于{brief.architecture.ai.purpose}。每次调用前还会单独确认。</p>}
                 </> : <p>{draft.plan}</p>}
               </div>
               {!!omitted.length && <p className="review-note">本次已排除 {omitted.length} 组问答，可收起弹窗在对话中恢复。</p>}
@@ -137,6 +139,9 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         </>}
       </section>
       <div className="review-status" aria-live="polite">
+        {!waiting && unavailable && brief?.architecture?.ai && <p role="alert">
+          <strong>原方案依赖应用内 AI，当前无法调用。</strong>可在「方案反馈」中要求改为手动输入，再点「按反馈重拟」。
+        </p>}
         {error && <p role="alert">{error} <button disabled={frozen} onClick={() => void refresh()}>同步最新状态</button></p>}
         {waiting && reconnecting && !error && <p>正在重新连接以同步任务，请勿重复发送。</p>}
         {submitting && <p>{submitting === 'build' ? '正在提交已批准的方案…' : '正在提交修改意见…'}</p>}
@@ -149,7 +154,8 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
             goTo(modal.current?.querySelector<HTMLFieldSetElement>('fieldset[data-blank=true]'))}>
             待答 {pending} 题 <ArrowDown size={14} aria-hidden="true"/>
           </button> : total > 0 && <span className="review-complete"><Check size={15} aria-hidden="true"/>已答 {total} 题</span>}
-          <span>重拟和构建均使用个人 Codex 额度</span>
+          <span>{unavailable ? '重拟和构建可能产生模型调用费用' : '重拟和构建均使用个人 Codex 额度'}</span>
+          {unavailable && !brief?.architecture?.ai && <span>成品当前无法调用应用内 AI</span>}
         </div>
         <button className="review-later" onClick={close}>稍后</button>
         {canRevise ? <button disabled={frozen || empty || revised.length > MAX_PROMPT}

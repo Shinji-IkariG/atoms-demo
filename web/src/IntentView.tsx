@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { GenerationContext } from './GenerationContext.ts'
+import { useContext, useRef, useState } from 'react'
 import type { Job, VersionInfo } from '../../shared/contracts.ts'
 import type { Blueprint } from '../../shared/intent.ts'
 import { architectureRows } from '../../shared/intent-view.ts'
@@ -16,6 +17,7 @@ function origin(job:Job) {
 }
 
 export function IntentView({ manual, projectId, version, brief, job, jobs, suggest }: Props) {
+  const unavailable = useContext(GenerationContext) === 'unavailable'
   const matching = job?.id === version.id ? job : jobs?.find(item => item.id === version.id)
   const source = matching?.status === 'complete' && matching.kind !== 'plan' &&
     !matching.blueprint?.questions.length ? matching : undefined
@@ -55,7 +57,7 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
         </> : <div><dt>版本来源</dt><dd>未取得对应的构建记录。</dd></div>}
         <div><dt>本版说明</dt><dd>{version.notes}</dd></div>
         <div><dt>应用内 AI 发送范围</dt>
-          {manual ? <dd>手动模式下不会向 AI 发送资料。</dd> : version.contentAI ? <>
+          {manual ? <dd>手动模式下不会向 AI 发送资料。</dd> : unavailable ? <dd>当前工作区无法调用应用内 AI，可要求改为手动输入。</dd> : version.contentAI ? <>
             {brief.architecture?.ai && <dd>计划发送的内容 · {brief.architecture.ai.input}</dd>}
             <dd>确认构建不会授权发送。每次只发送在工作区单独确认的指令和原文，请勿提交敏感信息。</dd>
           </> : <dd>此版本未开启应用内 AI 请求。</dd>}
@@ -73,7 +75,8 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
           <dt>{label}</dt>
           {lines.map((line,i) => <dd key={i}>{line}</dd>)}
         </div>)}</dl>
-      {!manual && brief.architecture.ai && <p>构建只生成应用。使用应用内 AI 时，每次都要核对指令和原文，单独确认并计入个人 Codex 用量。自动检查只覆盖离线行为。</p>}
+      {unavailable && brief.architecture.ai && <p><strong>原方案中的应用内 AI 当前无法调用。</strong>可要求改为手动输入。</p>}
+      {!manual && !unavailable && brief.architecture.ai && <p>构建只生成应用。使用应用内 AI 时，每次都要核对指令和原文，单独确认并计入个人 Codex 用量。自动检查只覆盖离线行为。</p>}
     </>}
     <h3>操作步骤</h3>
     <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>

@@ -1,3 +1,4 @@
+import { GenerationContext } from './GenerationContext.ts'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
@@ -259,7 +260,9 @@ export function Editor({ initial, standalone }: Props) {
     {warnings}{canvas()}
   </main>
 
-  return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
+  const mode = !manual && workspace.contentEnabled === false ? 'unavailable' : 'local'
+  return <GenerationContext.Provider value={mode}>
+  <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
       <a href={recall<{ id?: string }>('library', {}).id === initial.project.id ? '/projects#return-' + initial.project.id : '/projects'} className="text-link" aria-label="项目"><ArrowLeft size={17}/><span>项目</span></a>
       <span className="rule"/>
@@ -436,4 +439,5 @@ export function Editor({ initial, standalone }: Props) {
       </div>
     </dialog>
   </main>
+  </GenerationContext.Provider>
 }
