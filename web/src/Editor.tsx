@@ -345,7 +345,7 @@ export function Editor({ initial, standalone }: Props) {
                 onApply={css => stageSelected('css', css)}/>
               {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}
             </section>}
-            <Chat plan={plan} workspace={workspace} onIdea={!manual && current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+            <Chat reconnecting={state.reconnecting} plan={plan} workspace={workspace} onIdea={!manual && current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               inspecting={inspecting} checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view} rethink={openRethink}
               reviewApproved={canReview ? () => { setFollowing(false); setHistory(false); switchToPreview('intent') } : undefined}

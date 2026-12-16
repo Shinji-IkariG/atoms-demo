@@ -52,18 +52,18 @@ function Elapsed({ start }: { start: number }) {
     return () => clearInterval(timer)
   }, [])
   const seconds = Math.max(0, Math.floor((now - start)/1000))
-  return <span>已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
+  return <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
 }
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId' | 'retryOf'>
 type Props = {
-  plan:ReturnType<typeof usePlan>,
+  reconnecting:boolean, plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, inspecting: boolean, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   reviewApproved?: () => void, rethink: () => void, inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const manual = workspace.manualTrials === true
   const running = jobs.find(job => job.status === 'running')
@@ -243,10 +243,14 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
               {active && <small>当前版本 v{active.number}</small>}
               <p className="job-context">本次参考　{references}</p>
               <div className="job-live">
-                <LoaderCircle size={16} className="spin"/><b role="status">{stageLabel(job)}</b>
+                <LoaderCircle size={16} className="spin"/><b role="status">{reconnecting && '正在重新连接，上次状态为'}{stageLabel(job)}</b>
                 <Elapsed start={job.createdAt}/>
               </div>
-              {context && <p className="job-context">{context}</p>}
+              {!reconnecting && context && <p className="job-context">{context}</p>}
+              {!manual && !active && <p className="job-context">
+                {isPlan ? '目前只生成方案，批准后才会构建应用。' : '目标是生成可试用的应用。'}
+                离开页面不会取消任务。可在同一浏览器中重新打开项目，无需重复提交。要取消本次任务，请点「停止」。
+              </p>}
               {!manual && <p className="job-context">{waitingHint}</p>}
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
