@@ -67,13 +67,14 @@ function warning(candidate:Built,note:string):Built {
   return {...candidate, notes:text}
 }
 
+const writeRecovery = `For appStore writes, stage changes separately and check set in try/catch. Only on true adopt changes, clear drafts or show success. On false or throw clear stale success, show a visible save error, keep drafts editable and prior records intact, and allow retry. On false explain the capacity limit and suggest reducing data.`
+
 async function assess(brief:AgentBrief,built:Built,ask:Ask, followup?:{
   before:Built['files'], blockers:Assessment['issues']
 }):Promise<Assessment> {
   const evidence = reviewEvidence(brief,built)
-  const prompt = followup
-    ? followupRules + '\n' + criticPrompt(brief,built,{...evidence,followup})
-    : criticPrompt(brief,built,evidence)
+  const prompt = (followup ? followupRules + '\n' : '') + writeRecovery + '\n' +
+    criticPrompt(brief,built,followup ? {...evidence,followup} : evidence)
   const raw = await ask(prompt,criticSchema,'medium','review')
   return parseCritique(raw)
 }
@@ -101,7 +102,9 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
   }
   let patched:Built|undefined
   try {
-    const instructions = repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
+    const instructions = writeRecovery + '\n' +
+      'appStore.set true confirms only the current view. The host reports online save status. Never claim server confirmation or fake network retries.\n' +
+      repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
     const raw = await ask(instructions,repairSchema,'medium','repair')
     const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null,brief.previousScenario) : applyRepair(built.files,raw)
     patched = validate({...built,files})
