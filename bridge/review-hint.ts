@@ -34,7 +34,7 @@ export function flagReview(candidate: Built, status: string, findings: Issue[] =
   const extra = others.map(({checkpoint,risk}) =>
     (checks?.[checkpoint-1] ? '第' + checkpoint + '项' : '') + riskLabel[risk])
   const pending = extra.length ? '另需核实：' + extra.join('、') + '。' : ''
-  const label = status + '操作流程尚未自动验证。' + warning + location + action
+  const label = status + '生成时尚未自动验证操作流程。' + warning + location + action
   // Do not truncate a condition (especially a negative) in a numbered check.
   const detail = check ? '对照「' + check + '」。' : ''
   const context = (label + detail + pending).length <= 180 ? detail : ''
