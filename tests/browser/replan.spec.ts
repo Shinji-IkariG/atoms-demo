@@ -22,6 +22,7 @@ test('重新拟定仅发送当前范围和已答内容，保留旧计划与独�
     return route.fulfill({ json:next })
   })
   await page.goto('/projects/' + id)
+  await page.getByRole('dialog', { name:'确认初步方案' }).getByRole('button', { name:'稍后' }).click()
   await page.getByLabel('保留执行步骤2').uncheck()
   await page.getByLabel('保留验收步骤2').uncheck()
   await page.getByLabel('执行步骤1', { exact:true }).fill('快速添加')

@@ -10,6 +10,7 @@ export function outline(job: Job) {
   return job.blueprint ? planText(job.blueprint) : job.notes
 }
 
+const adjustedScope = '仅以以下范围为准，未保留的要求已取消，改写项替代原要求。'
 type Item = { value:string, included:boolean }
 type Scope = { steps:Item[], checks:Item[] }
 type Draft = { scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, dismissed:boolean }
@@ -70,10 +71,13 @@ export function usePlan(job?: Job) {
   }
   const rules = planAnswers(job, draft)
   const { decisions } = rules
+  const first = rules.answers.findIndex((answer,i) => !answer && !rules.omitted.includes(i))
+  const missing = first >= 0
+  const empty = !draft.plan.trim() || draft.plan.trim() === adjustedScope
   const final = [draft.plan.trim(), ...decisions].join('\n')
   const appended = [draft.plan.trimEnd(), draft.extra.trim()].filter(Boolean).join('\n')
   const overflow = [appended.trim(), ...decisions].join('\n').length > MAX_PROMPT
-  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, final, appended, overflow, error:saved?.key === key && saved.error }
+  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, first, missing, empty, final, appended, overflow, error:saved?.key === key && saved.error }
 }
 
 export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
@@ -82,8 +86,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const { draft, update, questions, answers, editable, omitted, answered, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
-  const first = answers.findIndex((answer,i) => !answer && !omitted.includes(i))
-  const missing = first >= 0
+  const { first, missing, empty } = state
   const brief = state.proposal?.blueprint
   const original = state.proposal ? outline(state.proposal) : ''
   const item = (value:string) => ({ value, included:true })
@@ -94,7 +97,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     const selected = (items:Item[]) => items.filter(row => row.included && row.value.trim()).map(row => row.value.trim())
     if (!brief || !revised(rows)) return original
     return [
-      '仅以以下范围为准，未保留的要求已取消，改写项替代原要求。',
+      adjustedScope,
       ...selected(rows.steps).map((step,i) => (i+1) + '. ' + step),
       ...selected(rows.checks).map(check => '验收 · ' + check),
     ].join('\n')
@@ -103,7 +106,6 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const prefix = renderScope(scope)
   const structured = brief && (draft.plan === prefix || draft.plan.startsWith(prefix + '\n'))
   const changed = structured && revised(scope)
-  const empty = !draft.plan.trim() || (changed && draft.plan === prefix && !prefix.includes('\n'))
   const instruction = ['请按以下正文和已答内容重新拟定计划。', draft.plan.trim(),
     ...answered,
   ].join('\n')

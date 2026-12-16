@@ -23,12 +23,29 @@
 .proposal-review footer button:first-child { margin-right:auto; }
 .proposal-review button.review-go,.review-open { color:white; background:var(--purple); font-weight:600; }
 .proposal-review button.review-go:hover,.review-open:hover { background:#5343b3; }
-.review-open { position:fixed; z-index:8; right:16px; top:66px; }
+.review-open { flex:none; }
+.review-boundary { background:#f7f6fc; padding:10px 13px; margin:12px 0; border-radius:10px; }
+.review-boundary p { margin:4px 0 0; font-size:13px; }
+.review-scroll .planning-now { padding:6px 0; border:0; }
+.review-scroll .planning-now ol { padding-left:0; list-style:none; }
+.review-scroll fieldset button { overflow-wrap:anywhere; max-width:100%; }
+.review-scroll fieldset button svg { vertical-align:middle; margin-right:5px; }
+.review-scroll legend { overflow-wrap:anywhere; }
+.proposal-review .review-status { padding:0 22px; font-size:13px; color:#53449c; }
+.proposal-review .review-status p { padding-block:7px; }
+.proposal-review .review-scroll .review-note:last-child { margin:0; }
+.proposal-review .review-scroll details textarea { font-size:14px; }
+.proposal-review:has(.review-go:disabled) .review-go { cursor:not-allowed; }
+.proposal-review header h2 { font-size:18px; }
 .proposal-review button:disabled { opacity:.48; }
 .proposal-review [role=alert] { color:#a51c44; }
 @media(max-width:520px) {
   .proposal-review header,.proposal-review footer,.review-scroll { padding:12px; gap:5px; }
   .proposal-review button { font-size:13px; padding:9px; }
   .review-scroll textarea,.review-scroll input { font-size:16px; }
-  .review-open { top:100px; right:8px; font-size:12px; }
+  .review-open { padding:7px 9px; font-size:12px; }
+  .proposal-review .review-status { padding:0 12px; }
+  .proposal-review .review-scroll details textarea { font-size:16px; }
+  .proposal-review footer button { min-height:42px; }
+  .proposal-review legend { max-width:100%; }
 }

@@ -217,17 +217,6 @@ export function Editor({ initial, standalone }: Props) {
   if (standalone) return <main className="standalone">{warnings}{guide}{canvas()}</main>
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
-    {!active && !past && last && (pendingPlan || (last.kind === 'plan' && last.status === 'running')) &&
-      <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop}
-        auto={recall('review-' + project.id, false) || (last.kind === 'build' && !!last.blueprint?.questions.length)}
-        disabled={busy || changed || !!textDraft || editingText || !!stylePreview}
-        send={(kind,body) => {
-          if (kind === 'plan') remember('review-' + project.id, true)
-          return state.send(kind === 'build'
-            ? { kind, instruction:last.instruction, plan:body, selection:last.selection ?? undefined }
-            : { kind, instruction:body, selection:last.selection ?? undefined })
-        }}/>
-    }
     <header className="studio-nav">
       <a href={recall<{ id?: string }>('library', {}).id === initial.project.id ? '/projects#return-' + initial.project.id : '/projects'} className="text-link" aria-label="项目"><ArrowLeft size={17}/><span>项目</span></a>
       <span className="rule"/>
@@ -241,6 +230,19 @@ export function Editor({ initial, standalone }: Props) {
       </button>
       <span className="spacer"/>
       {state.reconnecting && <span className="reconnecting"><LoaderCircle size={14} className="spin"/>重新连接中</span>}
+      {!active && !past && last && (pendingPlan || (last.kind === 'plan' && last.status === 'running')) &&
+        <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop}
+          reconnecting={state.reconnecting} message={recall('message-' + project.id, '')}
+          auto={last.kind === 'build' || recall('review-' + project.id, true)}
+          disabled={busy || changed || !!textDraft || editingText || !!stylePreview}
+          send={(kind,body) => {
+            const source = { proposalId:last.id, selection:last.selection ?? undefined }
+            if (kind === 'plan') remember('review-' + project.id, true)
+            return state.send(kind === 'build'
+              ? { ...source, kind, instruction:last.instruction, plan:body }
+              : { ...source, kind, instruction:body })
+          }}/>
+      }
       {!!version && <>
         <button className="tool versions" onClick={() => setHistory(true)} title="版本历史" aria-label="版本历史">
           <History size={16}/><span>版本历史</span><small>v{version.number}</small>
@@ -298,7 +300,10 @@ export function Editor({ initial, standalone }: Props) {
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer, stagedId) => {
                 if (textDraft || editingText || stylePreview) return false
-                const sent = await state.send(item, project, fromComposer, stagedId)
+                const reviewing = pendingPlan && (item.plan || item.kind === 'plan') ? plan.proposal : undefined
+                const request = reviewing ? { ...item, proposalId:reviewing.id } : item
+                if (reviewing && item.kind === 'plan') remember('review-' + project.id, false)
+                const sent = await state.send(request, project, fromComposer, stagedId)
                 if (sent) { clearSelection(); setInspecting(false) }
                 return sent
               }} stop={state.stop}/>

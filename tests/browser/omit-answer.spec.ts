@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
   } }))
   await page.route('**/projects/*/jobs', route => route.fulfill({ json:{ ...job, ...route.request().postDataJSON() } }))
   await page.goto('/projects/' + id)
+  await page.getByRole('dialog', { name:'确认初步方案' }).getByRole('button', { name:'稍后' }).click()
 })
 
 test('移除和找回问答保留原序号，构建与预览一致', async ({ page }) => {
@@ -28,6 +29,7 @@ test('移除和找回问答保留原序号，构建与预览一致', async ({ pa
   await page.getByLabel('自定义答案 1').fill('旧'.repeat(6000))
   await keep.uncheck()
   await page.reload()
+  await page.getByRole('dialog', { name:'确认初步方案' }).getByRole('button', { name:'稍后' }).click()
   await expect(page.getByText('本次未包含 1 组问答')).toBeVisible()
   await keep.check()
   await expect(page.getByLabel('自定义答案 1')).toHaveValue('旧'.repeat(6000))
