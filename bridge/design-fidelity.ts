@@ -1,5 +1,6 @@
 import type { AgentBrief } from '../shared/contracts.ts'
 import type { Blueprint } from '../shared/intent.ts'
+import { dropsRequirement } from './plan-reflection.ts'
 import { featureCoverage } from './feature-coverage.ts'
 import { resolvedScope } from './resolved-scope.ts'
 import { approvedWork } from './studio/coverage.ts'
@@ -56,7 +57,7 @@ export function designFidelity(brief: AgentBrief, draft: Proposal, complex: bool
     return items.length >= 3 && absent.length >= 2 && absent.length * 3 >= items.length
   })
   return {
-    review: !draft.questions.length && !focused && (mismatch(draft) || (complex && (unrelated || missingItems))),
+    review: !draft.questions.length && !focused && (mismatch(draft) || (complex && (unrelated || missingItems || dropsRequirement(input.instruction, text, draft)))),
     retainDraft(next: Proposal) {
       // Never silence a new blocker. The caller separately protects old questions.
       if (!next?.architecture || next.questions.length > draft.questions.length) return false
