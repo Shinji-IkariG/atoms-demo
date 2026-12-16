@@ -1,7 +1,8 @@
-import { useId, useState } from 'react'
+import { useContext, useId, useState } from 'react'
 import { ArrowRight, Check, CircleAlert, CircleCheck, ListChecks, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { Observation, Report, Scenario } from '../../shared/checks.ts'
 import type { Version } from '../../shared/contracts.ts'
+import { GenerationContext } from './GenerationContext.ts'
 import type { useChecks } from './useChecks.ts'
 
 const names = {
@@ -119,6 +120,7 @@ type Props = {
 
 export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
   const report = version.verification
+  const unavailable = useContext(GenerationContext) === 'unavailable'
   const rows = details(version)
   const attention = rows.filter(row => !good(row.item))
   const same = attention.length === 2 && !attention[1]?.name.startsWith('沿用') &&
@@ -152,7 +154,8 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
     {version.number > 1 && version.scenario && !version.previousScenario && version.notes &&
       <p><b>本版说明</b>　{version.notes}</p>}
     {version.contentAI && !suggest && <p><b>应用内 AI 未启用</b>。请手动验证可用操作。</p>}
-    {version.contentAI && suggest && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
+    {version.contentAI && suggest && unavailable && <p><b>当前工作区无法调用应用内 AI</b>。自动检查仅覆盖离线操作。可在对话中要求改为手动输入。</p>}
+    {version.contentAI && suggest && !unavailable && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
     <p>自动检查只覆盖离线行为。在空白数据副本中操作。试写只在检查时有效，不会改动项目记录或调用 AI。</p>
     {checks.error && <p className="problem" role="alert">{checks.error}</p>}
     <div className="result-row">
