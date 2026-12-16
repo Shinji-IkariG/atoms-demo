@@ -39,7 +39,7 @@ async function fixture(t: TestContext, proposal: Blueprint) {
   async function run(request: StartJob, ai: boolean) {
     const worker = await openStore(schema)
     const runner = createRunner(worker, {
-      mode:'service', ready:async () => true,
+      mode:'local', ready:async () => true,
       async generate(brief) {
         calls++
         agentBrief.parse(brief)

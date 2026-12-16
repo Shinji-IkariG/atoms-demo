@@ -35,7 +35,7 @@ for (const note of [...off,...open]) {
     const pool = connect(schema)
     let withAI = true
     const runner = createRunner(store,{
-      mode:'service', ready:async () => true,
+      mode:'local', ready:async () => true,
       async generate() {
         const architecture = proposal.architecture!
         return {

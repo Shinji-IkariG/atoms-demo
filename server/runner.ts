@@ -38,9 +38,10 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
             ? '已批准的方案需要应用内 AI，但生成结果未声明此能力。请重新生成。'
             : '已批准的方案仅使用本地逻辑，但生成结果未明确保持应用内 AI 关闭。请重新生成。')
         }
+        // An incompatible proposal is still editable. A runnable version must match this host.
+        checkRuntimeAI(generator.mode, !!architecture?.ai)
+        validateFiles(result.files, architecture)
       }
-      checkRuntimeAI(generator.mode, !!architecture?.ai)
-      if ('files' in result) validateFiles(result.files, architecture)
       // A shutdown or lost lease during checking must not start a completion write.
       signal.throwIfAborted()
       await store.finish(owner, id, jobId, { status: 'complete', result })

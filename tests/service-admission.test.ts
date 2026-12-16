@@ -87,14 +87,19 @@ test('service accepts a local-only plan and its unchanged approval', async t => 
   assert.deepEqual(calls, ['service','service'])
 })
 
-test('service rejects AI declarations in returned plans and builds without saving versions', async t => {
-  const { run, calls, workspace, plan } = await project(t)
-  for (const result of [proposal, aiBuild]) {
-    const job = await run('service', { ...plan, id:randomUUID(), kind:'files' in result ? 'build' : 'plan' }, result)
-    assert.equal(job.status, 'failed')
-    assert.match(job.notes!, denied.message)
-    assert.equal((await workspace()).active, null)
-  }
-  assert.equal((await run('service', plan, { title:'摘要', notes:instruction })).status, 'complete')
+test('service keeps proposals editable but refuses an unsupported build before dispatch or storage', async t => {
+  const { run, calls, workspace, plan, build } = await project(t)
+  assert.equal((await run('service', plan, proposal)).status, 'complete')
+  const before = await workspace()
+  await assert.rejects(run('service', build, aiBuild), denied)
+  assert.deepEqual(await workspace(), before)
+  assert.deepEqual(calls, ['service'])
+
+  const direct = { ...plan, id:randomUUID(), kind:'build' as const }
+  const job = await run('service', direct, aiBuild)
+  assert.equal(job.status, 'failed')
+  assert.match(job.notes!, denied.message)
+  assert.equal((await workspace()).active, null)
+  assert.equal((await run('service', { ...plan, id:randomUUID() }, { title:'摘要', notes:instruction })).status, 'complete')
   assert.deepEqual(calls, ['service','service','service'])
 })
