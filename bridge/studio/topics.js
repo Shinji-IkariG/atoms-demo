@@ -2,7 +2,22 @@ function topics(s) {
   const { el,btn,field,brand,cfg } = s
   const all = () => s.db.topics.filter(x => x.brandId===brand.id).sort((a,b) => b.updated-a.updated)
   const current = all().find(x=>x.id===s.params.topicId)
-  const connected = item => s.docs.filter(doc=>doc.topicId===item.id)
+  const byTopic = new Map()
+  for (const doc of s.docs) {
+    if(doc.brandId!==brand.id || !doc.topicId) continue
+    if(!byTopic.has(doc.topicId)) byTopic.set(doc.topicId,[])
+    byTopic.get(doc.topicId).push(doc)
+  }
+  const connected = item => byTopic.get(item.id) || []
+  function manuscript(doc) {
+    const format=cfg.formats.find(f=>f.id===doc.format)
+    return el('div',{class:'topic-doc'},
+      row(el('strong',{},format?.label || doc.format+'（只读）'),
+        el('span',{class:'pill'},doc.status==='approved'?'已审核':'草稿')),
+      el('div',{class:'topic-text'},doc.title || '未命名稿件'),
+      row(btn('查看详情',()=>s.go('library',{docId:doc.id})),
+        format && btn(doc.status==='approved'?'打开编辑':'继续审核',()=>s.go('compose',{docId:doc.id}))))
+  }
   const row = (...nodes) => el('div',{class:'row'},nodes)
   const text = (item) => [item.question,item.intent && '意图：'+item.intent,
     item.answer && '核心回答：'+item.answer,item.evidence && '可核对依据：'+item.evidence].filter(Boolean).join('\n')
@@ -16,14 +31,18 @@ function topics(s) {
         el('span',{class:'muted'},item.evidence?'有参考线索':'待补充来源'),el('small',{},'已有 '+docs.length+' 份稿件')),
       el('h3',{},item.question),item.answer && el('div',{class:'topic-text'},item.answer),
       item.evidence && el('details',{},el('summary',{},'参考依据'),el('p',{class:'topic-text'},item.evidence)),
-      docs.length>0 && row(docs.map(d=>btn('查看'+s.fmt(d.format).label+' · '+d.title,()=>s.go('library',{docId:d.id})))),
+      docs.map(manuscript),
       row(cfg.formats.map(fmt=>btn('写'+fmt.label,()=>createFrom(item,fmt)))),
-      row(btn('修改选题',()=>s.go('topics',{topicId:item.id})),
+      row(btn('修改选题',()=>s.go('topics',{topicId:item.id,edit:true})),
         !docs.length && btn('移除选题',()=>s.confirm('移除这个尚未关联稿件的选题？',()=>{
           if(connected(item).length) return
           const topics=s.db.topics.filter(x=>x.brandId!==brand.id||x.id!==item.id)
           if(s.commit({...s.db,topics},'选题已移除')) s.refresh()
         }),'danger')))
+  }
+  if(current && !s.params.edit) {
+    s.main.append(el('section',{class:'stack'},row(btn('返回选题库',()=>s.go('topics'))),record(current)))
+    return
   }
   if(current||s.params.create) {
     let revision=0, busy=false, changed=false
@@ -56,7 +75,8 @@ function topics(s) {
   function render(){
     const query=search.value.trim().toLowerCase()
     const items=all().filter(x=>text(x).toLowerCase().includes(query))
-    counter.textContent=items.length+' 个选题 · '+items.filter(x=>connected(x).length).length+' 个已有稿件'
+    const counts=items.map(item=>connected(item).length)
+    counter.textContent=items.length+' 个选题 · '+counts.filter(Boolean).length+' 个已有稿件 · 共 '+counts.reduce((sum,n)=>sum+n,0)+' 份稿件'
     list.replaceChildren(...items.map(record))
     if(!items.length) list.append(s.empty(query?'没有符合条件的选题':'从一个真实问题开始',
       query?'可以更换关键词。':'记录客户在研究产品时会提出的问题，再转为文章、图文或脚本。'))

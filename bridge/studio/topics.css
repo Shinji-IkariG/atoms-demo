@@ -1,1 +1,2 @@
 .st-topics .topic-text{white-space:pre-wrap;word-break:break-word}.st-topics .grid{align-items:start}.st-topics .stack input[type=search]{max-width:42rem}
+.st-topics .topic-doc{display:grid;gap:.5rem;min-width:0;padding:.75rem 0;border-top:1px solid currentColor;overflow-wrap:anywhere}.st-topics .topic-doc .topic-text{font-weight:600}
