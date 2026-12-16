@@ -169,6 +169,7 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
             <summary>{scenario.name} · {item.result === 'ok' ? scenario.steps.length + ' 步通过' : '查看步骤'}</summary>
             <ol>{scenario.steps.map(({ action, selector, value }, index) => <li key={index}>
               {index < item.step - (item.result === 'ok' ? 0 : 1) && <Check size={13}/>}
+              {item.result !== 'ok' && index + 1 === item.step && <strong className="problem">此步未通过 · </strong>}
               {index + 1}. {names[action]} <code>{selector}</code> {value && '“' + value + '”'}
             </li>)}</ol>
           </details> : <p>没有可执行的交互步骤，请手动试用。</p>}
