@@ -1,0 +1,24 @@
+.st-insights .stack,
+.st-insights .grid > *,
+.st-insights .row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.st-insights :is(input, textarea, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.st-insights .evidence {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.st-insights div.evidence {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 0.9em;
+}
+@media (max-width: 540px) {
+  .st-insights .grid { grid-template-columns: minmax(0, 1fr); }
+}
