@@ -74,6 +74,8 @@ export function Preview(props: Props) {
     if (!alive.current || !msg || typeof msg !== 'object') return
     if (msg.type === 'content-request' && e.target === channel.current) content.receive.current(msg)
     if (msg.type === 'ready') setReady(true)
+    if (msg.type === 'form-draft' && e.target === channel.current && frameRef.current)
+      frameRef.current.dataset.formDraft = String(msg.pending === true)
     if (msg.type === 'form-edited' && e.target === channel.current && frameRef.current)
       frameRef.current.dataset.edited = 'true'
     if (msg.type === 'form-submitted' && e.target === channel.current && frameRef.current)
