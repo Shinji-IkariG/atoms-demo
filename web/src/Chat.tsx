@@ -169,8 +169,14 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
   }
   function bringDraft() {
     const input = message.trim()
-    if ([plan.draft.plan, plan.cardDraft.merged].some(value => value && ('\n' + value + '\n').includes('\n' + input + '\n'))) {
+    const containsDraft = (value?:string) => value && ('\n' + value + '\n').includes('\n' + input + '\n')
+    if ([plan.draft.plan, plan.cardDraft.merged].some(containsDraft)) {
       setIssue('计划里已有这份草稿。')
+      return
+    }
+    // ProposalReview separates copied feedback with a single newline.
+    if (containsDraft(text)) {
+      setInsertion({ end:text.length })
       return
     }
     if (!insert(input)) setIssue('带入后超过 6000 字，请先精简补充。')
