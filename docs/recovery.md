@@ -4,47 +4,66 @@
 
 以下以本机生成模式为例。操作者逐段执行，任一步失败立即停止并保留现场。暂停写入和新请求，等任务及独立 bridge 请求结束，全程串行操作。核对提交、原目录、用户、项目和端口，保留旧源码、锁定依赖及配套 bridge。在独立工作树完成测试、构建和迁移检查。
 
-在原仓库根目录用专用 Bash，按 README 导出 ATOMS_UID、ATOMS_GID、COMPOSE_PROJECT_NAME 和实际 PORT。保持本机 Docker 上下文不变。**原终端丢失就停止，不得用升级后的实例重新取值。**
+在原仓库根目录以启动实例的普通用户打开专用 Bash，按原实例配置显式导出 COMPOSE_PROJECT_NAME、实际 Web 端口 PORT 和数据库宿主端口 PG_LOCAL_PORT，即使使用默认端口也要填写。以下命令固定当前用户的 UID 和主组 GID。保持本机 Docker 上下文不变。**原终端丢失就停止，不得用升级后的实例重新取值。**
 
 ```bash
 set -eu
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:?}" PORT="${PORT:?}"
+export PG_LOCAL_PORT="${PG_LOCAL_PORT:?}"
+origin_uid=$(id -u </dev/null)
+origin_gid=$(id -g </dev/null)
+test "$origin_uid" -ne 0
+test "$origin_gid" -ne 0
+readonly origin_uid origin_gid origin_pg_port="$PG_LOCAL_PORT"
+export ATOMS_UID="$origin_uid" ATOMS_GID="$origin_gid"
 origin_dir=$(pwd -P)
 readonly origin_dir origin_project="$COMPOSE_PROJECT_NAME" origin_port="$PORT"
 instance_compose() {
-  PORT="$origin_port" docker compose -p "$origin_project" --project-directory "$origin_dir" \
+  PG_LOCAL_PORT="$origin_pg_port" ATOMS_UID="$origin_uid" ATOMS_GID="$origin_gid" \
+    PORT="$origin_port" docker compose -p "$origin_project" --project-directory "$origin_dir" \
     -f "$origin_dir/compose.yaml" -f "$origin_dir/compose.local.yaml" "$@"
 }
 check_owner() {
-  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$1")" = "$origin_project"
-  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$1")" = "$origin_dir"
+  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$1" </dev/null)" = "$origin_project"
+  test "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$1" </dev/null)" = "$origin_dir"
 }
 check_instance() {
+  local key db_binding
   test "$(pwd -P)" = "$origin_dir"
   test "$COMPOSE_PROJECT_NAME" = "$origin_project"
   test "$PORT" = "$origin_port"
-  test "$(instance_compose ps -q db)" = "$origin_db"
+  test "$PG_LOCAL_PORT" = "$origin_pg_port"
+  test "$ATOMS_UID" = "$origin_uid"
+  test "$ATOMS_GID" = "$origin_gid"
+  test "$(id -u </dev/null)" = "$origin_uid"
+  test "$(id -g </dev/null)" = "$origin_gid"
+  for key in COMPOSE_PROJECT_NAME PORT PG_LOCAL_PORT ATOMS_UID ATOMS_GID; do
+    test "$(printenv "$key" </dev/null)" = "${!key}"
+  done
+  test "$(instance_compose ps -q db </dev/null)" = "$origin_db"
   check_owner "$origin_db"
-  web=$(instance_compose ps -aq web)
+  db_binding=$(docker inspect -f '{{range index .NetworkSettings.Ports "5432/tcp"}}{{.HostIp}}:{{.HostPort}}|{{end}}' "$origin_db" </dev/null)
+  test "$db_binding" = "127.0.0.1:$origin_pg_port|"
+  web=$(instance_compose ps -aq web </dev/null)
   check_owner "$web"
-  binding=$(docker inspect -f '{{range index .HostConfig.PortBindings "5173/tcp"}}{{.HostIp}}:{{.HostPort}}|{{end}}' "$web")
+  binding=$(docker inspect -f '{{range index .HostConfig.PortBindings "5173/tcp"}}{{.HostIp}}:{{.HostPort}}|{{end}}' "$web" </dev/null)
   test "$binding" = "127.0.0.1:$origin_port|"
   active=$(docker exec "$origin_db" psql -XAtw -U atoms -d atoms \
-    -c "SELECT count(*) FROM public.jobs WHERE status='running'")
+    -c "SELECT count(*) FROM public.jobs WHERE status='running'" </dev/null)
   test "$active" = 0
 }
-origin_db=$(instance_compose ps -q db)
+origin_db=$(instance_compose ps -q db </dev/null)
 test -n "$origin_db"
 readonly origin_db
 check_instance
-test "$(instance_compose ps -q web)" = "$web"
-previous=$(docker inspect -f '{{.Image}}' "$web")
-backup_image="$origin_project-web:before-$(date -u +%Y%m%d%H%M%S)"
+test "$(instance_compose ps -q web </dev/null)" = "$web"
+previous=$(docker inspect -f '{{.Image}}' "$web" </dev/null)
+backup_image="$origin_project-web:before-$(date -u +%Y%m%d%H%M%S </dev/null)"
 readonly previous backup_image
-docker image tag "$previous" "$backup_image"
+docker image tag "$previous" "$backup_image" </dev/null
 check_rollback() {
   check_instance
-  test "$(docker image inspect -f '{{.Id}}' "$backup_image")" = "$previous"
+  test "$(docker image inspect -f '{{.Id}}' "$backup_image" </dev/null)" = "$previous"
 }
 check_rollback
 readonly -f instance_compose check_owner check_instance check_rollback
@@ -72,7 +91,7 @@ export LC_ALL=C
 project=${COMPOSE_PROJECT_NAME:?}
 [[ $project =~ ^rehearsal-[a-z0-9]+$ ]]
 for key in COMPOSE_PROJECT_NAME PORT PG_LOCAL_PORT; do
-  value=$(printenv "$key")
+  value=$(printenv "$key" </dev/null)
   test "$value" = "${!key}"
 done
 for port in "$PORT" "$PG_LOCAL_PORT"; do
@@ -80,10 +99,10 @@ for port in "$PORT" "$PG_LOCAL_PORT"; do
   (( port >= 1024 && port <= 65535 && port != 5173 && port != 55432 ))
 done
 test "$PORT" != "$PG_LOCAL_PORT"
-export ATOMS_UID="$UID" ATOMS_GID="$(id -g)"
-dir=$(mktemp -d /tmp/atoms-rehearsal-XXXXXXXX)
+export ATOMS_UID="$UID" ATOMS_GID="$(id -g </dev/null)"
+dir=$(mktemp -d /tmp/atoms-rehearsal-XXXXXXXX </dev/null)
 cd "$dir"
-tar -xzf "$ARCHIVE"
+tar -xzf "$ARCHIVE" </dev/null
 test -f compose.yaml
 check_clean() {
   test "$(pwd -P)" = "$dir"
@@ -100,9 +119,9 @@ check_clean() {
   done
 }
 check_clean
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile </dev/null
 check_clean
-projects=$(docker compose ls --all --format json)
+projects=$(docker compose ls --all --format json </dev/null)
 node -e 'if (JSON.parse(require("fs").readFileSync(0, "utf8")).some(
   p => p.Name === process.env.COMPOSE_PROJECT_NAME)) process.exit(1)' <<< "$projects"
 for kind in container network volume image; do
@@ -112,21 +131,21 @@ for kind in container network volume image; do
     image) args+=(-a); field=Repository ;;
     *) field=Name ;;
   esac
-  hits=$(docker "${args[@]}" --filter "label=com.docker.compose.project=$project" -q)
+  hits=$(docker "${args[@]}" --filter "label=com.docker.compose.project=$project" -q </dev/null)
   test -z "$hits"
-  names=$(docker "${args[@]}" --format "{{.$field}}")
+  names=$(docker "${args[@]}" --format "{{.$field}}" </dev/null)
   [[ ! $names =~ (^|[[:space:]])$project([-_.[:space:]]|$) ]]
 done
-pnpm workspace:up
+pnpm workspace:up </dev/null
 rehearsal_compose() { docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml "$@"; }
 rehearsal_compose exec -T db pg_restore -l < "$DUMP" >/dev/null
-rehearsal_compose exec -T db createdb -U atoms -T template0 rehearsal
+rehearsal_compose exec -T db createdb -U atoms -T template0 rehearsal </dev/null
 rehearsal_compose exec -T db pg_restore -U atoms -d rehearsal \
   --no-privileges --no-owner --exit-on-error --single-transaction < "$DUMP"
 printf '%s\n' 'services:' '  web:' '    environment:' '      PGDATABASE: rehearsal' \
   > .local/rehearsal.yaml
-rehearsal_compose -f .local/rehearsal.yaml up -d --no-deps --no-build --wait web
-node scripts/doctor.ts --basic
+rehearsal_compose -f .local/rehearsal.yaml up -d --no-deps --no-build --wait web </dev/null
+node scripts/doctor.ts --basic </dev/null
 ```
 
 核对四表计数，并用相同主机名、原浏览器配置打开隔离端口，在项目列表确认原记录、当前版、历史和实际交互。数据恢复不会找回丢失的浏览器 Cookie。若导入出现已有对象等冲突，应停止并新建空演练库排查。禁止将备份覆盖到运行中的原库。
@@ -150,8 +169,8 @@ node scripts/doctor.ts --basic
 (
   set -eu
   check_rollback
-  pnpm local:up
-  node scripts/doctor.ts --compose
+  pnpm local:up </dev/null
+  node scripts/doctor.ts --compose </dev/null
 )
 ```
 
@@ -161,7 +180,7 @@ node scripts/doctor.ts --basic
 (
   set -eu
   check_rollback
-  instance_compose ps -a
+  instance_compose ps -a </dev/null
 )
 ```
 
@@ -173,7 +192,7 @@ node scripts/doctor.ts --basic
 (
   set -eu
   check_rollback
-  instance_compose stop web
+  instance_compose stop web </dev/null
 )
 ```
 
@@ -189,8 +208,8 @@ services:
     image: $backup_image
 EOF
   check_instance
-  test "$(docker inspect -f '{{.Image}}' "$web")" = "$previous"
-  curl -fsS "http://127.0.0.1:$origin_port/api/health"
+  test "$(docker inspect -f '{{.Image}}' "$web" </dev/null)" = "$previous"
+  curl -fsS "http://127.0.0.1:$origin_port/api/health" </dev/null
 )
 ```
 
