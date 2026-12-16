@@ -7,7 +7,9 @@ const seed = reviewCases[3]!.candidate
 const instruction = '库存、商品与订单联动的店铺管理工作台'
 const count = {priority:'must',checkpoint:1,risk:'calculation',gap:'private 总数不变',change:'扣减后核对合计'}
 const save = {...count,checkpoint:2,risk:'persistence',gap:'刷新丢失',change:'保存后重开'}
-const patch = {edits:[{file:'css',find:'38rem',replace:'43rem'}]}
+const patch = {edits:[{file:'css',find:'38rem',replace:'43rem'},
+  {file:'js',find:"'已追加'",replace:"'已追加，合计 ' + load().length"},
+  {file:'js',find:"el('write').onclick",replace:"showHistory(load().length > 0); el('write').onclick"}]}
 
 async function run(issues:unknown[]) {
   const replies = [seed,{issues:[count,save]},patch,{issues}]

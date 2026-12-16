@@ -8,8 +8,8 @@ const instruction = '交班工作台，录入和查阅两个模块联动'
 const blocker = {priority:'must',risk:'persistence',checkpoint:1,gap:'刷新后记录消失',change:'保存记录并在重开时读取'}
 const patch = {edits:[{file:'css',find:'38rem',replace:'43rem'}]}
 
-async function followup(labels:Partial<typeof blocker>) {
-  const replies = [seed,{issues:[blocker]},patch,{issues:[{...blocker,...labels,priority:'should'}]}]
+async function followup(labels:Partial<typeof blocker>, repair=patch) {
+  const replies = [seed,{issues:[blocker]},repair,{issues:[{...blocker,...labels,priority:'should'}]}]
   const phases:string[] = []
   const result = await createProduct({kind:'build',original:instruction,instruction,current:null,plan:instruction},
     async (_prompt,_schema,_effort,phase)=>{
@@ -31,7 +31,7 @@ for (const labels of [{checkpoint:0},{risk:'outcome'},{checkpoint:0,risk:'outcom
 
 test('仅风险或检查点相同的其他轻微建议允许采纳修订',async()=>{
   for (const labels of [{checkpoint:0},{risk:'outcome'}]) {
-    const result = await followup({...labels,gap:'保存时间显示过长',change:'缩短日期格式'})
+    const result = await followup({...labels,gap:'保存时间显示过长',change:'缩短日期格式'}, {edits:[...patch.edits,{file:'js',find:"el('write').onclick",replace:"showHistory(load().length > 0); el('write').onclick"}]})
     assert.equal(result.files.css,seed.files.css.replace('38rem','43rem'))
     assert.doesNotMatch(result.notes,/仍需核实/)
   }

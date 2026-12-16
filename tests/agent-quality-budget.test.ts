@@ -9,7 +9,7 @@ import { reviewCases } from './fixtures/product-reviews.ts'
 const cutoff = JOB_TIMEOUT - 3_000 - 20_000
 const seed = reviewCases[3]!.candidate
 const issue = { priority:'must', risk:'calculation', checkpoint:1, gap:'合计未更新', change:'重算合计' }
-const patch = { edits:[{ file:'css', find:'38rem', replace:'43rem' }] }
+const patch = { edits:[{ file:'css', find:'38rem', replace:'43rem' }, {file:'js',find:"'已追加'",replace:"'已追加，合计 ' + load().length"}] }
 const clear = { issues:[] }
 
 function start(instruction:string, composed:Promise<void>, assess: (signal:AbortSignal) => Promise<unknown>) {
