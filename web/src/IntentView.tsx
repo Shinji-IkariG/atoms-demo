@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { VersionInfo } from '../../shared/contracts.ts'
 import type { Blueprint } from '../../shared/intent.ts'
+import { architectureRows } from '../../shared/intent-view.ts'
 import { recall, remember } from './client.ts'
 import './intent.css'
 
@@ -21,6 +22,15 @@ export function IntentView({ projectId, version, brief }: Props) {
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
     <p>{brief.goal}</p>
+    {brief.architecture && <>
+      <h3>应用设计</h3>
+      <dl>{architectureRows(brief.architecture).map(([label, lines]) =>
+        <div key={label}>
+          <dt>{label}</dt>
+          {lines.map((line,i) => <dd key={i}>{line}</dd>)}
+        </div>)}</dl>
+      {brief.architecture.ai && <p>构建只生成应用。使用应用内 AI 时，每次都要核对指令和原文，单独确认并计入个人 Codex 用量。自动检查只覆盖离线行为。</p>}
+    </>}
     <h3>操作步骤</h3>
     <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>
     <h3>数据</h3>
