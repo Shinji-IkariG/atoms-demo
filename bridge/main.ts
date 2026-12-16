@@ -6,8 +6,7 @@ import { agentBrief } from '../shared/contracts.ts'
 import { contentBrief } from '../shared/content.ts'
 import { contentPrompt, contentSchema, parseContent } from './content.ts'
 import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT, JOB_TIMEOUT } from '../shared/limits.ts'
-import { promptFor, schemaFor } from './prompt.ts'
-import { normalizeDecision } from './decision.ts'
+import { createProduct } from './product.ts'
 import { runCodex } from './sdk.ts'
 
 process.umask(0o077)
@@ -95,9 +94,15 @@ const server = createServer(async (req, res) => {
     const input = parsed.data
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
     res.flushHeaders()
-    const result = await runCodex(promptFor(input), schemaFor(input.kind), signal, () => send({ type: 'started' }), credential)
+    let started=false
+    const result = await createProduct(input, async (prompt,schema,effort) =>
+      runCodex(prompt, schema, signal, () => {
+        if (!started) { send({ type:'started' }); started=true }
+      }, credential, effort),
+    signal, phase => send({type:'phase',phase}))
+    signal.throwIfAborted()
     recent = null
-    send({ type: 'result', result: normalizeDecision(input, result) })
+    send({ type: 'result', result })
   } catch (e) {
     if (ctrl.signal.aborted) return
     const detail = e instanceof Error ? e.message : ''

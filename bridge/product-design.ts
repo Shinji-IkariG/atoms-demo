@@ -23,6 +23,7 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   const platform = scopeShape(brief)
   const prompt = [
     'Also report shape for routing. Use platform when recurring work needs multiple distinct linked workflows, even for a brief request. Use focused for a single outcome, static page or one tool. Do not expand the request to fit either category.',
+    'Keep the proposal reviewable within a screen or two. Short specific steps and checks, concise module names and responsibilities. No invented file uploads, renderers, user accounts or phases. Omit extra functionality. All material is text provided by the user.',
     'When someone asks for multiple deliverables, name each explicitly. Describe their actual different production and review steps. Use concrete, readily distinguishable working surfaces where the user should switch tasks. Avoid navigation that only renames the same input.',
     'For editorial operations, local typesetting for illustrated cards and timed text storyboards can be built. They are NOT AI image/video files. Ask explicitly before using previews or an execution calendar in lieu of unsupported rendering or background publishing. Preserve copywriting and distinct script generation. Use local date and time for manual schedules.',
     promptFor(brief),
@@ -35,7 +36,9 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
     shape=kind
     draft=agentPlan.parse(normalizeDecision({...brief,kind:'plan'}, JSON.stringify(plan)))
   } catch { throw Error('Invalid planning response') }
-  if (!platform && shape==='focused') return draft
+  const b=draft.blueprint
+  const actionable=b?.architecture && b.architecture.modules.length>=3 && b.steps.length>=3 && b.checks.length>=2
+  if ((!platform && shape==='focused') || actionable) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   const reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design')
   const result = agentPlan.parse(normalizeDecision({...brief,kind:'plan'},reviewed))

@@ -1,0 +1,127 @@
+import type { z } from 'zod'
+import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '../shared/contracts.ts'
+import { normalizeDecision } from './decision.ts'
+import { designProduct, scopeShape, type Ask, type Checkpoint } from './product-design.ts'
+import { chooseStudio, couldCompose } from './studio/selection.ts'
+import { studioBuild, isLargeEdit } from './studio/delivery.ts'
+import { readComposition } from './studio/compile.ts'
+import { promptFor, schemaFor } from './prompt.ts'
+import { validateFiles } from '../server/validate.ts'
+import { applyRepair, repairPrompt, repairSchema } from './source-repair.ts'
+import { verifiedRepair } from './verified-repair.ts'
+import { incrementalPrompt } from './incremental.ts'
+import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
+import { reviewEvidence } from './quality-review.ts'
+
+type Built = z.infer<typeof agentBuild>
+type Assessment = ReturnType<typeof parseCritique>
+
+// Editing a large, multi-view app must not require regenerating the entire source in a single reply.
+async function editExisting(brief:AgentBrief, ask:Ask) {
+  const schema = schemaFor('plan')
+  const output = {
+    ...schema,
+    properties:{...schema.properties,patch:repairSchema},
+    required:[...schema.required,'patch'],
+  }
+  const instructions = [
+    'Include blueprint (actual design after the edits, questions:[], accurate runtime AI declaration), title, notes and patch. Never claim tests ran.',
+    'The patch has 1–12 edits with file, find, replace. Match literal text exactly once each in the original file. Keep anchors short (max 2000 chars), unique and nonoverlapping. No more than half a file may be matched. Each replacement ≤8000 characters. Keep all edits under 24000 characters together.',
+    incrementalPrompt(brief),
+  ].join('\n')
+  const raw = await ask(instructions, output, 'medium','compose')
+  const {patch,...plan} = JSON.parse(raw)
+  const files = applyRepair(brief.current!,JSON.stringify(patch))
+  const candidate = normalizeDecision(brief,JSON.stringify({...plan,files,scenario:brief.previousScenario??null,suggestions:[]}))
+  if (!('files' in candidate)) throw Error('No incremental output')
+  return agentBuild.parse(candidate)
+}
+
+function validate(candidate:Built) {
+  validateFiles(candidate.files,candidate.blueprint?.architecture)
+  return agentBuild.parse(candidate)
+}
+
+function warning(candidate:Built,note:string):Built {
+  const text = Array.from(note+' '+candidate.notes).slice(0,180).join('')
+  return {...candidate, notes:text}
+}
+
+async function assess(brief:AgentBrief,built:Built,ask:Ask):Promise<Assessment> {
+  const evidence = reviewEvidence(brief,built)
+  const raw = await ask(criticPrompt(brief,built,evidence),criticSchema,'medium','review')
+  return parseCritique(raw)
+}
+
+// A separate model evaluates the product. Its assessment is not a browser result.
+async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSignal):Promise<Built> {
+  const architecture=built.blueprint?.architecture
+  if (!architecture) return validate(built)
+  let assessment:Assessment
+  let usable=true
+  try { validate(built) } catch { usable=false }
+  if (usable) {
+    try { assessment = await assess(brief,built,ask) }
+    catch {
+      signal.throwIfAborted()
+      return warning(built,'独立复核未完成，请核对关键操作。')
+    }
+    if (!assessment.issues.some(x=>x.priority==='must')) return built
+  } else {
+    assessment={issues:[{priority:'must',gap:'代码未通过保存前的语法或能力检查。',change:'检查源文件语法、资源限制和已声明的运行时文字生成调用，保留已有功能。'}]}
+  }
+  try {
+    const instructions = repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
+    const raw = await ask(instructions,repairSchema,'medium','repair')
+    const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null) : applyRepair(built.files,raw)
+    const patched = validate({...built,files})
+    const after = await assess(brief,patched,ask)
+    const remaining = after.issues.filter(issue=>issue.priority==='must')
+    if (!remaining.length) return patched
+    if (usable && remaining.length>=assessment.issues.filter(x=>x.priority==='must').length)
+      return warning(built,'关键流程仍需核实，自动修改未采用。')
+    return warning(patched,'仍需核实部分操作，请对照验收要求。')
+  } catch {
+    signal.throwIfAborted()
+    if (!usable) throw Error('Unusable product')
+    return warning(built,'独立复核有待解决项，已保留修订前的候选结果。')
+  }
+}
+
+export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSignal, notify:Checkpoint=()=>{}):Promise<AgentResult> {
+  let calls=0
+  let last:BuildPhase|undefined
+  const phase:Checkpoint = value => {
+    signal.throwIfAborted()
+    if (last!==value) { notify(value);last=value }
+  }
+  const ask:Ask = async(prompt,schema,effort,stage) => {
+    if (++calls>5) throw Error('Generation budget exhausted')
+    phase(stage)
+    const raw=await turn(prompt,schema,effort,stage)
+    signal.throwIfAborted()
+    return raw
+  }
+  signal.throwIfAborted()
+  if (brief.kind==='plan') return designProduct(brief,ask)
+  const existing=readComposition(brief.current)
+  const deep=scopeShape(brief)
+  if (!brief.selection && (couldCompose(brief)||existing)) {
+    const selected=await chooseStudio(brief,ask,existing)
+    if (selected) {
+      phase('compose')
+      const product=studioBuild(selected,!!existing)
+      phase('review')
+      return validate(product)
+    }
+  }
+  if (isLargeEdit(brief)) {
+    const changed=await editExisting(brief,ask)
+    return improve(brief,changed,ask,signal)
+  }
+  const raw=await ask(promptFor(brief),schemaFor(brief.kind),deep?'medium':'low','compose')
+  const result=normalizeDecision(brief,raw)
+  if (!('files' in result)) return result
+  const built=agentBuild.parse(result)
+  return deep ? improve(brief,built,ask,signal) : validate(built)
+}

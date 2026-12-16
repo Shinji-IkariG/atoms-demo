@@ -1,0 +1,69 @@
+import { agentBuild, type AgentBrief } from '../../shared/contracts.ts'
+import { compileStudio } from './compile.ts'
+import { studioScenario } from './witness.ts'
+import type { Selection } from './selection.ts'
+import { validateFiles } from '../../server/validate.ts'
+
+export function studioBuild(choice:Selection, previous=false) {
+  const {studio:c,topicsDesk}=choice
+  const types = c.formats.map(f=>f.label).join('、')
+  const display = c.formats.some(f=>['graphic','video','script'].includes(f.id))
+  const who = c.entity
+  const ai = c.ai ? {
+    purpose:'根据当前创作要求和选择的材料，按不同体裁起草候选内容。逐次确认后生成。',
+    input:'当前显示的指令与逐字可核对的素材。'+who+'资料由用户主动勾选，未选的记录不会发送。',
+    output:'单独展示可修改的候选稿。采纳只替换正在编辑的文字，保存或审定由用户决定。',
+  } : null
+  const files=compileStudio(c,topicsDesk)
+  const architecture={
+    audience:who+'内容策划、撰稿与审核人员',
+    modules:[
+      who+'档案 · 为不同对象维护受众、事实和表达风格，切换后只查看其关联资料。',
+      ...(topicsDesk?['选题库 · 用问题、搜索意图、核心回答与来源组织多个衍生稿。']:[]),
+      '创作中心 · 按'+(types.length<=118?types:'不同体裁')+'分别组织写作字段和预览。',
+      '内容库 · 检索、继续编辑、审定、复制正文，保留不同体裁和上下游关联。',
+      ...(c.calendar?['营销日历 · 从审定稿安排时间、渠道，保留当时的文案快照，支持改期、手工完成与恢复。']:[]),
+      ...(c.insights?['提及观察 · 人工记录问题和回答来源，核对提及率，从记录继续写稿。']:[]),
+    ],
+    flow:who+'档案 → '+(topicsDesk?'选题与依据 → ':'')+(c.ai?'手写或确认生成 → 校对采纳 → ':'撰写 → ')+
+      '保存草稿或审定入库 → 衍生新稿'+(c.calendar?'或按渠道排期 → 人工完成':''),
+    ai,recovery:'保留可编辑内容。'+(c.ai?'生成取消或失败时仍可手写。':'')+'保存失败时先保留文字，再精简或重试。',
+  }
+  validateFiles(files,architecture)
+  const blueprint={
+    goal:c.focus, architecture, questions:[],
+    steps:[
+      '在概览新建'+who+'，填写受众和可核实的资料。',
+      ...(topicsDesk?['记录用户问题和依据，选择一种体裁带入创作。']:[]),
+      (c.ai?'核对材料，按需生成并采纳候选稿，或直接手写。':'手动撰写。')+'按体裁补充要求，在预览区对照正文。',
+      '保存草稿，重新打开编辑。审定入库后可以复用到其他体裁。',
+      ...(c.calendar?['在详情中加入日历，核对时间、渠道和快照。到期后手工复制并执行，回到日历标记完成。']:[]),
+      ...(c.insights?['录入一次真实回答和提及情况，筛选来源核对样本。']:[]),
+    ],
+    storage:who+'档案、已保存稿件'+(topicsDesk?'、选题':'')+(c.calendar?'、日历安排和文案快照':'')+(c.insights?'、提及观察':'')+
+      '在在线项目各版本间共享。未保存的候选稿不会入库。离线副本从空记录开始，单独保存。',
+    checks:[
+      '新建两个'+who+'，分别保存同名稿件，切换和重开后只显示对应记录。',
+      ...(topicsDesk?['从同一问题创建两份不同稿件，回到选题查看关联及来源。']:[]),
+      ...(c.ai?['核对生成材料后取消一次，确认原文仍在。再次授权后修改候选稿、采纳并保存，检查库中的手改结果。']:[]),
+      '把一篇稿件转作另一种体裁并保存，原稿与衍生稿能分别访问。',
+      ...(c.calendar?['从已审稿创建排期。改动原稿后改期，核对文案快照仍为原文，完成后不再计入待办。']:[]),
+      ...(c.insights?['录入两次回答，只有一次提及，筛选后按实际样本重算。']:[]),
+    ],
+    limits:[
+      ...(display?['图文与分镜来自本地文字排版和预演，不会生成真实图片、音轨或视频文件。']:[]),
+      ...(c.calendar?['日历按设备本地时间管理。没有自动执行或外部发布。']:[]),
+      '不联网检索或监测实时排名。'+(c.ai?'离线版手写可用，生成需要在线工作区逐次授权。':''),
+    ],
+  }
+  return agentBuild.parse({title:c.title,blueprint,files,scenario:studioScenario(),
+    notes:(previous?'已更新':'已组装')+c.formats.length+' 种创作流程。先在概览选择'+who+
+      (topicsDesk?'，再从选题库进入创作。':'，再进入创作。')+(c.calendar?'审定稿件后可安排日期和渠道，需人工执行。':''),
+    suggestions:[{label:'增加批量筛选',instruction:'在内容库为已保存稿件增加按更新时间范围筛选的控件，并显示过滤前后的条数。'},
+      ...(c.calendar?[{label:'增加本周视图',instruction:'在现有营销日历增加紧凑的一周视图，沿用同一批排期记录和改期、完成操作。'}]:[])]})
+}
+
+// Existing files without a known component fingerprint always use the incremental code path.
+export function isLargeEdit(brief:AgentBrief) {
+  return !!brief.current && Object.values(brief.current).reduce((n,s)=>n+s.length,0)>28_000
+}
