@@ -1,8 +1,10 @@
 import type { SourceFiles } from '../../shared/contracts.ts'
 
-const readme = `这里的源码是预览片段，index.html 仅包含页面片段。
+const readme = `这里的源码是预览片段。将 index.html 的内容放入页面主体，加载 style.css，再执行 main.js。
+源码包不包含项目数据。如需备份记录，请在项目的「数据」页导出 JSON。
+草稿 ZIP 包含尚未保存的代码。
 数据存储依赖预览环境的 appStore，AI 功能依赖 appAI。
-如需独立运行，请另行下载离线 HTML。离线时无法使用 AI。
+如需独立运行，请点击「下载应用」获取离线 HTML。离线时无法使用 AI。
 `
 
 function crc32(bytes: Uint8Array) {
