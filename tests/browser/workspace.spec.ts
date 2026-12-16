@@ -2,7 +2,7 @@ import { waitForAppSurface } from './app-surface.ts'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 const appFrame = (p: Page) => p.frameLocator('iframe[title="应用预览"], iframe[title="应用"]')
 const appOutput = (p: Page) => appFrame(p).locator('output')
@@ -22,7 +22,7 @@ async function buildFixture(page: Page) {
 async function saveAnswer(p: Page, value: string) {
   await appFrame(p).getByLabel('待保存').fill(value)
   const submit = appFrame(p).getByRole('button', { name:'保存', exact:true })
-  if (p.url().startsWith('file:')) await waitForAppSurface(submit)
+  await waitForAppSurface(submit)
   await submit.click()
 }
 for (const dirtyCode of [false, true]) {
@@ -51,6 +51,8 @@ for (const dirtyCode of [false, true]) {
         saveAnswer(stale, '本地暂存'),
       ])
       expect(conflict.status()).toBe(409)
+      await expect(btn(stale, '下载暂存')).toBeVisible()
+      await previewPainted(stale)
       const [backup] = await Promise.all([
         stale.waitForEvent('download'),
         btn(stale, '下载暂存').click(),
