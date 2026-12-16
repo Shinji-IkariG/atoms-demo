@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { VersionChanges } from './VersionChanges.tsx'
 import { Check, CopyPlus, History, LoaderCircle, X } from 'lucide-react'
 import type { ForkProject, Project, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { MAX_TITLE } from '../../shared/limits.ts'
@@ -107,6 +108,8 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
           </button>
           <button className="tool copy-open" disabled={!!blocked} aria-label={'从 v' + v.number + ' 新建项目'}
             onClick={() => setSource(v)}><CopyPlus size={14}/>新建副本</button>
+          {workspace.active && workspace.active.id !== v.id &&
+            <VersionChanges key={workspace.active.id} workspace={workspace} active={workspace.active} selected={v}/>}
         </li>)}</ul>
       </>}
   </dialog>
