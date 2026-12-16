@@ -8,6 +8,8 @@ const exclusion = /不要|不用|不做|无需|不需要|去掉|取消掉|移除
 // explicit "everything else stays" only to this sentence, never to later edits.
 const preserve = /(?:其余|其他|其它|剩余|余下)[^,不无别]{0,18}(?:不变|照旧|保留|沿用|保持原样)|(?<![不要])(?:保留|沿用)其[余他]|\b(?:keep )?(?:everything else|all other .{0,24}) (?:the same|unchanged)\b/
 const duration = /^(最近|近|过去)?\s*[一二两三四五六七八九十百\d]+\s*个?(?:小时|天|日|周|月|季度|年)/
+const datedRecords = /^\d{4}-\d{1,2}-\d{1,2}\s*(?:之|以)?[前后]的?(?:记录|日志|数据)/
+const recentRecords = /^(?:the )?(?:last|past) \d+ (?:days?|weeks?|months?|years?) of (?:records|logs|data)\b/
 const local = /^(?:在?本地|手动|人工|离线|按日期|在页面|到期|在浏览器|按.{1,12}(?:汇总|统计|分组|筛选|排序|对比|比较|计算|展示|显示))/
 
 export function* scopeClauses(source:string) {
@@ -22,7 +24,9 @@ export function* scopeClauses(source:string) {
       const target = change ? clause.slice(change[0].length).trim() : ''
       const period = duration.exec(target)
       // “仅保留30天” limits retention; “改成30天健身计划” replaces the product.
-      const retention = period && (period[1] || change?.[0].endsWith('留'))
+      const retention = (period && (period[1] || change?.[0].endsWith('留'))) ||
+        (/保留$/.test(change?.[0] ?? '') && datedRecords.test(target)) ||
+        (change?.[0].endsWith('only keep') && recentRecords.test(target))
       const resets = !!change && !keep && (whole || (!retention && !local.test(target))) &&
         !presentation.test(clause) && !/^(?:只要|只需)把/.test(clause)
       yield { value, clause, resets, focused:resets && !/改成|改为/.test(change[0]) }
@@ -51,7 +55,7 @@ export function resolvedScope(brief: AgentBrief) {
       continue
     }
     text += ' ' + clause.slice(0, remove.index)
-    const [removed = '', kept] = clause.slice(remove.index + remove[0].length).split(/(?:但|仍)?保留/)
+    const [removed = '', kept] = clause.slice(remove.index + remove[0].length).split(/(?:但|仍)?保留|\bbut keep\b/)
     for (const item of removed.split(/、|以及|和|与|及|\band\b/)) {
       const term = item.trim().replace(/(?:管理|模块|功能|列表|工作区)+$/, '')
       if (term) text = text.replaceAll(term, ' ')
