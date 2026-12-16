@@ -5,9 +5,11 @@ import type { Scenario } from '../shared/checks.ts'
 import { probeProduct } from '../scripts/product-probe.ts'
 
 const files = {
-  html:'<input id="draft"><button>排期</button><section></section>',
+  html:'<form><input required id="draft"><button type="submit">排期</button></form><section></section>',
   css:'section { width:500px }',
-  js:`document.querySelector('button').onclick = () => {
+  js:`document.querySelector('form').onsubmit = event => {
+    event.preventDefault()
+    if (!event.defaultPrevented || !event.submitter) return
     const text = document.querySelector('input').value
     appStore.set('calendar', [text])
     document.querySelector('section').textContent = text
@@ -33,7 +35,7 @@ function fixture(t: TestContext, reply: ((width:number) => object) | null) {
       return {
         style:{}, remove() { state.removed++ },
         setAttribute(key:string, value:string) {
-          assert.deepEqual([key, value], ['sandbox','allow-scripts'])
+          assert.deepEqual([key, value], ['sandbox','allow-scripts allow-forms'])
         },
         contentWindow:{
           postMessage(data:unknown, target:string, [port]:[MessagePort]) {
@@ -48,6 +50,7 @@ function fixture(t: TestContext, reply: ((width:number) => object) | null) {
     },
     body:{ append(frame:HTMLIFrameElement) {
       assert.match(frame.srcdoc, /connect-src 'none'/)
+      assert.match(frame.srcdoc, /form-action 'none'/)
       assert.ok(!frame.srcdoc.includes(files.js))
       frame.onload!(new Event('load'))
     } },
@@ -63,7 +66,14 @@ function fixture(t: TestContext, reply: ((width:number) => object) | null) {
         assert.equal(options.offline, true)
         assert.equal(options.serviceWorkers, 'block')
         return {
-          route() {}, routeWebSocket() {},
+          route(pattern:RegExp, handle:Function) {
+            assert.match('https://example.invalid/', pattern)
+            assert.equal(handle({ abort:() => 'blocked' }), 'blocked')
+          },
+          routeWebSocket(pattern:RegExp, handle:Function) {
+            assert.match('wss://example.invalid/', pattern)
+            assert.equal(handle({ close:() => 'closed' }), 'closed')
+          },
           newPage() {
             return { evaluate(fn:(arg:unknown) => unknown, arg:unknown) {
               width = options.viewport.width
@@ -105,6 +115,16 @@ test('renderer stalls time out on the host and close both contexts', async t => 
   assert.deepEqual(state, { closed:1, contexts:2, removed:0 })
 })
 
+test('abort during a stalled evaluation closes both contexts and the browser', async t => {
+  const state = fixture(t, null)
+  const controller = new AbortController()
+  const run = probeProduct(files, scenario, controller.signal)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  controller.abort()
+  await assert.rejects(run, { name:'AbortError' })
+  assert.deepEqual(state, { closed:1, contexts:2, removed:0 })
+})
+
 test('abort and invalid input prevent launch', async t => {
   const launch = t.mock.method(chromium, 'launch', () => assert.fail())
   await assert.rejects(probeProduct(files, null, AbortSignal.abort()), { name:'AbortError' })
@@ -112,13 +132,56 @@ test('abort and invalid input prevent launch', async t => {
   assert.equal(launch.mock.callCount(), 0)
 })
 
-test('real sandbox replays draft scheduling and detects mobile overflow', async t => {
-  try {
-    assert.deepEqual(await probeProduct(files, scenario, new AbortController().signal), expected)
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('Chromium sandboxing failed')) {
-      return t.skip('Chromium sandbox unavailable on this host')
-    }
-    throw error
+test('abort during launch closes a late browser without opening contexts', async t => {
+  const pending = Promise.withResolvers<{ close():Promise<void> }>()
+  let closed = false
+  t.mock.method(chromium, 'launch', () => pending.promise)
+  const controller = new AbortController()
+  const run = probeProduct(files, scenario, controller.signal)
+  controller.abort()
+  await assert.rejects(run, { name:'AbortError' })
+  pending.resolve({ async close() { closed = true } })
+  await pending.promise
+  assert.ok(closed)
+})
+
+test('stalled context creation fails and late contexts are disposed', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] })
+  const pending = Promise.withResolvers<{ close():Promise<void> }>()
+  let contexts = 0
+  let browsers = 0
+  t.mock.method(chromium, 'launch', async () => ({
+    newContext:() => pending.promise,
+    async close() { browsers++ },
+  }))
+  const run = probeProduct(files, scenario, new AbortController().signal)
+  await new Promise<void>(resolve => setImmediate(resolve))
+  t.mock.timers.tick(7500)
+  await assert.rejects(run, /deadline exceeded/)
+  pending.resolve({ async close() { contexts++ } })
+  await pending.promise
+  assert.equal(contexts, 2)
+  assert.equal(browsers, 1)
+})
+
+test('setup stalls and hung cleanup cannot hold the probe open', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] })
+  const stalled = () => new Promise(() => {})
+  const close = t.mock.fn(stalled)
+  t.mock.method(chromium, 'launch', async () => ({
+    newContext:async () => ({ route:stalled, close }), close,
+  }))
+  const run = probeProduct(files, scenario, new AbortController().signal)
+  const rejected = assert.rejects(run, /deadline exceeded/)
+  for (const delay of [7500, 1000, 1000]) {
+    await new Promise<void>(resolve => setImmediate(resolve))
+    t.mock.timers.tick(delay)
   }
+  await rejected
+  assert.equal(close.mock.callCount(), 3)
+})
+
+// Only run in a disposable environment with system-level network isolation.
+test('real sandbox submits a form with preventDefault and detects mobile overflow', async () => {
+  assert.deepEqual(await probeProduct(files, scenario, new AbortController().signal), expected)
 })
