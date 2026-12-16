@@ -45,6 +45,7 @@ test('service enforces original AI text on retry without forcing local output', 
   const { proposalId, ...input } = { ...build, plan:build.plan + '\n请优先采纳我的反馈：首屏显示最近记录' }
   assert.equal((await store.submit('owner', id, { ...input, proposalId }, 'local')).expectedAI, undefined)
   await store.finish('owner', id, input.id, { status:'failed', message:'中断' })
+  assert.equal((await store.workspace('owner', id)).jobs.at(-1)?.requiresRuntimeAI,true)
   await assert.rejects(store.submit('owner', id, { ...input, id:randomUUID(), retryOf:input.id }, 'service'), denied)
 })
 

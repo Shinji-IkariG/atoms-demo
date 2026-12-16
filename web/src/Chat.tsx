@@ -66,15 +66,15 @@ type Props = {
 }
 export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
-  const failureId = jobs.findLast(connectionFailure)?.id
-  const [provider, setProvider] = useState<Provider>()
+  const failureId = jobs.findLast(job => job.requiresRuntimeAI === true || connectionFailure(job))?.id
+  const [provider, setProvider] = useState<Provider | null>()
   useEffect(() => {
     setProvider(undefined)
     if (!failureId) return
     let active = true
     api.health().then(health => {
       if (active) setProvider(health.provider)
-    }).catch(() => { /* Keep neutral guidance when health is unavailable. */ })
+    }).catch(() => { if (active) setProvider(null) })
     return () => { active = false }
   }, [failureId])
   const manual = workspace.manualTrials === true
@@ -226,6 +226,8 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
         const isPlan = job.kind === 'plan'
         const revision = revisionSummary(job.instruction)
         const possible = job === last && job.baseId === project.activeId && !running
+        const retryable = !manual && possible && !pendingPlan && job.kind !== 'edit'
+        const blocked = retryable && provider === 'service' && job.kind === 'build' && job.requiresRuntimeAI === true
         return <article className="turn" key={job.id}>
           {!copied && <div className="request">
             {job.selection && <span className="ref"><MousePointer2 size={13}/>已选元素</span>}
@@ -265,12 +267,13 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
               </p>}
               {!manual && <p className="job-context">{waitingHint}</p>}
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
-              <p>{failed && <AlertCircle size={15}/>}{failureNotes(job, provider)}</p>
-              {job.plan && job === last && <p className="job-context">{!manual && possible && !pendingPlan
+              <p>{failed && <AlertCircle size={15}/>}{failureNotes(job, provider ?? undefined)}</p>
+              {blocked ? <p className="job-context">此方案需要应用内 AI，服务模式下无法重新发送。请点击「引用需求」改为手动输入，或重新拟定方案。</p>
+                : job.plan && job === last && <p className="job-context">{retryable
                 ? '重新发送会沿用已批准的方案。也可以引用需求后修改。'
                 : '展开「按计划构建」可查看已批准的方案和原始需求。'}</p>}
               {!manual && isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
-              {!manual && possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
+              {retryable && !blocked && <button className="tool" disabled={disabled || (job.requiresRuntimeAI === true && provider === undefined)}
                 onClick={() => send({ retryOf:job.id, kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?

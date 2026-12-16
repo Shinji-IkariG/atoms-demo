@@ -105,6 +105,7 @@ export type BuildPhase = 'discovery' | 'design' | 'compose' | 'review' | 'repair
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
 export type Job = Omit<StartJob, 'manualOnly' | 'retryOf' | 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
   kind: Mode | 'edit'
+  requiresRuntimeAI?: boolean
   blueprint?: Blueprint | null
   plan: string | null
   selection: string | null
