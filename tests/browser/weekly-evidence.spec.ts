@@ -124,7 +124,7 @@ test('百分点用原始分数计算，筛选保留手填内容和旧字段，�
     signal('c1','2025-12-29',true), signal('c2','2025-12-31',false), signal('c3','2026-01-01',false),
     signal('c1','2026-01-04',true,'异地','b'),
   ]
-  const {app,click,field,summary,fit,saved} = await setup(page,signals)
+  const {app,click,field,fit,saved} = await setup(page,signals)
   await expect(app.locator('.week-delta')).toContainText('-33.33 个百分点')
   await app.getByLabel('用户问题').fill('哪些书适合新年？')
   await app.getByRole('textbox',{name:/^回答来源/}).fill('明灯')

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, previewPainted } from './session.ts'
-import { button, preview, test } from './manual-session.ts'
+import { preview, test } from './manual-session.ts'
 
 for (const title of ['品牌GEO创作工作台','社区维修站','社区活动文案台','说明书问答','陶杯验收簿','发稿清单']) {
   test(title+'空白副本连续录入后重开工作区和独立应用', async ({page, context, manualURL}) => {
