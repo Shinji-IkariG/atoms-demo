@@ -69,6 +69,10 @@ export function VersionChanges({ workspace, active, selected }: {
           <strong>{v === active ? '当前' : '所选'} v{v.number}</strong>
           <p>{clip(v.notes)}</p>
           <p>原始意图 · {job ? clip(job.instruction) : '暂无任务记录'}</p>
+          {job?.kind === 'build' && job.status === 'complete' && job.plan?.trim() && <details>
+            <summary>已批准方案</summary>
+            <p tabIndex={0} style={{ maxHeight:'12em', overflowY:'auto', userSelect:'text' }}>{job.plan}</p>
+          </details>}
         </div>
       })}
       {loading && <span role="status">正在读取版本…</span>}
