@@ -227,25 +227,40 @@ async function initialize(e) {
   const overlay = document.createElement('div')
   overlay.style.cssText = 'display:none;position:fixed;pointer-events:none;z-index:2147483647;background:#7957ff18;outline:2px solid #7354f5;border-radius:4px'
   const hide = () => { overlay.style.display = 'none' }
-  function target(node) {
-    if (!(node instanceof Element) || node === document.documentElement) return document.body
-    return node.closest('button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"]')
-      || node.closest('label,svg') || node
+  // Bind DOM accessors before app scripts run, including for form elements with named controls.
+  const getter = (proto, key) => Function.call.bind(Object.getOwnPropertyDescriptor(proto, key).get)
+  const eventTarget = getter(Event.prototype, 'target')
+  const localName = getter(Element.prototype, 'localName')
+  const parentOf = getter(Node.prototype, 'parentElement')
+  const previous = getter(Element.prototype, 'previousElementSibling')
+  const closest = Function.call.bind(Element.prototype.closest)
+  const matchesSelector = Function.call.bind(Element.prototype.matches)
+  const root = document.documentElement
+  const bodyOf = getter(Document.prototype, 'body')
+  function target(event) {
+    const node = eventTarget(event)
+    if (node === root || node === document || node === window) return bodyOf(document)
+    return closest(node, 'button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"]')
+      || closest(node, 'label,svg') || node
   }
   // Custom element names and attributes may contain application data.
   const tags = new Set('body main header footer nav aside section article div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td form fieldset legend label button input select option textarea a img svg canvas video audio figure figcaption details summary dialog strong em b i small time code pre output progress hr br'.split(' '))
-  const tagOf = el => tags.has(el.localName) ? el.localName : '*'
+  const supported = tags.has.bind(tags)
+  function tagOf(el) {
+    const name = localName(el)
+    return supported(name) ? name : '*'
+  }
   function path(node) {
     let selector = ''
-    for (let el=node; el && el!==document.documentElement; el=el.parentElement) {
+    for (let el=node; el && el!==root; el=parentOf(el)) {
       const tag = tagOf(el)
       let step = tag
-      if (tag === '*') {
-        step = ':nth-child(' + (Array.prototype.indexOf.call(el.parentElement.children, el)+1) + ')'
-      } else if (!el.matches(':only-of-type')) {
+      if (tag === '*' || !matchesSelector(el, ':only-of-type')) {
         let n = 1
-        for (let prev=el.previousElementSibling;prev;prev=prev.previousElementSibling) if (prev.localName === tag) n++
-        step += ':nth-of-type(' + n + ')'
+        for (let prev=previous(el); prev; prev=previous(prev)) {
+          if ((tag === '*' || localName(prev) === tag) && ++n > 99999) return selector
+        }
+        step = (tag === '*' ? ':nth-child(' : tag + ':nth-of-type(') + n + ')'
       }
       const next = selector ? step + ' > ' + selector : step
       if (next.length > 260) break
@@ -358,7 +373,7 @@ async function initialize(e) {
   addEventListener('pointermove', e => {
     if (!selecting) return
     if (!overlay.isConnected) document.documentElement.append(overlay)
-    const r = target(e.target).getBoundingClientRect()
+    const r = target(e).getBoundingClientRect()
     Object.assign(overlay.style, {display:'block', left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'})
   }, true)
   addEventListener('scroll', hide, true)
@@ -372,8 +387,11 @@ async function initialize(e) {
       e.stopImmediatePropagation()
       selecting = false
       hide()
-      const el = target(e.target)
-      send({type:'selected', selector:path(el), tag:tagOf(el) === '*' ? 'element' : tagOf(el)})
+      const el = target(e)
+      const selector = el && path(el)
+      if (!selector) return send({type:'escape'})
+      const tag = tagOf(el)
+      send({type:'selected', selector, tag:tag === '*' ? 'element' : tag})
     } else if (e.target instanceof Element) {
       const link = e.target.closest('a')
       if (link && !link.getAttribute('href')?.startsWith('#')) e.preventDefault()

@@ -8,6 +8,23 @@ import { MAX_DATA } from '../../shared/limits.ts'
 import type { useAppData } from './useAppData.ts'
 
 export type Selection = { selector: string, tag: string }
+// Mirror the sandbox's structural steps and positive, five-digit maximum indices.
+const tags = new Set('body main header footer nav aside section article div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td form fieldset legend label button input select option textarea a img svg canvas video audio figure figcaption details summary dialog strong em b i small time code pre output progress hr br'.split(' '))
+function validSelection({ selector, tag }: Selection) {
+  if (typeof selector !== 'string' || selector.length > 260 || typeof tag !== 'string') return false
+  let leaf = ''
+  for (const step of selector.split(' > ')) {
+    if (/^:nth-child\([1-9]\d{0,4}\)$/.test(step)) {
+      leaf = 'element'
+    } else {
+      const match = /^([a-z][a-z0-9]*)(?::nth-of-type\([1-9]\d{0,4}\))?$/.exec(step)
+      if (!match?.[1] || !tags.has(match[1])) return false
+      leaf = match[1]
+    }
+  }
+  return tag === leaf
+}
+
 type Props = {
   projectId:string, projectTitle:string, revision:number, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
@@ -44,8 +61,7 @@ export function Preview(props: Props) {
     if (msg.type === 'runtime-error') setError('应用运行时遇到错误。可以描述问题让 AI 修改，或检查代码。')
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'escape') latest.current.onEscape()
-    if (msg.type === 'selected' && latest.current.inspect && typeof msg.selector === 'string' &&
-        typeof msg.tag === 'string' && msg.selector.length <= 260 && msg.tag.length <= 32) {
+    if (msg.type === 'selected' && latest.current.inspect && e.target === channel.current && validSelection(msg)) {
       latest.current.onSelect({ tag: msg.tag, selector: msg.selector })
     }
     if (msg.type !== 'save' || historical || !msg.values || Array.isArray(msg.values) || typeof msg.values !== 'object') return
