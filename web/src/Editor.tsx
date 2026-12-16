@@ -425,7 +425,7 @@ export function Editor({ initial, standalone }: Props) {
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
           <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
           {tab === 'code' && version && <Suspense fallback={<span className="status">正在加载代码编辑器…</span>}>
-            <Code key={version.id} initialFile={changed ? editTarget : 'html'} design={design} setDesign={setDesign} textDraft={textDraft} updateText={updateText}
+            <Code {...{ manual }} key={version.id} initialFile={changed ? editTarget : 'html'} design={design} setDesign={setDesign} textDraft={textDraft} updateText={updateText}
               title={title} version={version} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}

@@ -5,6 +5,7 @@ import { replaceText, staticTexts, themes, withTheme } from './quick-design.ts'
 export type TextDraft = { start:number, original:string, text:string }
 
 type Props = {
+  manual?: boolean
   source: SourceFiles
   onChange: (files: SourceFiles) => void
   readonly: boolean
@@ -13,7 +14,7 @@ type Props = {
   updateText: (draft: TextDraft | null) => void
 }
 
-export function QuickDesign({ source, onChange, readonly, disabled, textDraft, updateText }: Props) {
+export function QuickDesign({ manual, source, onChange, readonly, disabled, textDraft, updateText }: Props) {
   const items = useMemo(() => staticTexts(source.html), [source.html])
   const restored = textDraft && items.findIndex(entry =>
     entry.start === textDraft.start && entry.value === textDraft.original)
@@ -67,7 +68,9 @@ export function QuickDesign({ source, onChange, readonly, disabled, textDraft, u
         updateText(null)
         setError('')
       }}>取消文字修改</button>}
-      <p>{pending ? '文字尚未暂存。请取消修改，或暂存并保存版本后再发送需求。' : '仅列出 HTML 静态文字。动态内容可在预览中点选追改。'}</p>
+      <p>{manual
+        ? pending ? '请先暂存文字，再保存版本。' : '这里只能改固定文字。动态内容可在应用中编辑，或切换到代码。'
+        : pending ? '文字尚未暂存。请取消修改，或暂存并保存版本后再发送需求。' : '仅列出 HTML 静态文字。动态内容可在预览中点选追改。'}</p>
     </fieldset>
     <fieldset disabled={readonly || disabled}>
       <legend>页面主题</legend>
