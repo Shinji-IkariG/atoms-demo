@@ -40,12 +40,14 @@ export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['
     if (waiting || error) cancelButton.current?.focus({ preventScroll:true })
   }, [waiting, error])
   return <dialog ref={dialog} className="help content-consent" aria-labelledby="content-heading"
+    aria-describedby={error ? undefined : 'content-scope'}
     onCancel={event => { event.preventDefault(); cancel() }}>
     <h2 id="content-heading">{error ? '生成失败' : waiting ? '正在生成内容…' : '确认本次 AI 生成？'}</h2>
     <p className="content-origin"><bdi>{props.projectTitle}</bdi> · v{props.versionNumber}</p>
     {error ? <p role="alert">{error}</p> : <>
-      <p>本次将向模型发送以下全文，使用个人账户额度。请勿发送敏感信息。</p>
+      <p id="content-scope">仅本次将以下指令和输入全文发给模型生成内容，使用个人账户额度。{!waiting && '拒绝则不发送。请勿发送敏感信息。'}</p>
       <div className="content-fields" role="region" aria-label="本次发送的指令和输入文本" tabIndex={0}>
+        <p className="content-hint">下次发送仍需确认。内容较长时向下滚动查看全文</p>
         <h3>指令</h3><pre>{instruction}</pre>
         <h3>输入文本</h3><pre>{input}</pre>
       </div>

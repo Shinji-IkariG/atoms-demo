@@ -19,3 +19,9 @@
     margin-top: 0;
   }
 }
+
+.help.content-consent .content-hint {
+  font-size: 13px;
+  color: #514374;
+  margin-bottom: 6px;
+}
