@@ -1,11 +1,13 @@
-.composer .proposal-note { margin: 10px 0 0; text-align: center; }
+.composer .proposal-note { margin: 10px 0 0; text-align: center; text-wrap: pretty; line-height: 1.6; }
 .composer .composer-bar { flex-wrap: wrap; }
 .composer .create { flex-wrap: wrap; justify-content: flex-end; }
 .composer .direct-build { font-size: 12px; min-height: 38px; }
 .composer .submit strong { display: inline; }
 @media (max-width: 580px) {
   .composer .composer-bar { justify-content: flex-start; }
-  .composer .create { width: 100%; justify-content: space-between; gap: 4px; }
-  .composer .create .tool { padding-inline: 3px; min-height: 44px; }
+  .composer .create { width: 100%; gap: 8px; }
+  .composer .as-draft { margin-right: auto; }
+  .composer .as-draft .spin { display: block; }
+  .composer .create .tool { padding-inline: 4px; min-height: 44px; }
   .composer .submit { min-height: 44px; padding-inline: 9px; }
 }
