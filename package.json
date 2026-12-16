@@ -1,6 +1,7 @@
 {
   "name": "atoms-demo",
   "private": true,
+  "license": "MIT",
   "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@10.34.10",
@@ -20,6 +21,7 @@
     "db:up": "node scripts/compose.ts db",
     "workspace:up": "node scripts/compose.ts workspace",
     "local:up": "node scripts/compose.ts local",
+    "service:up": "node scripts/compose.ts service",
     "migrate:legacy": "node scripts/migrate.ts"
   },
   "dependencies": {

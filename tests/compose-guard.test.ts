@@ -17,7 +17,7 @@ test('源码包和主仓库可用默认项目，关联工作树须独立，错�
   assert.throws(() => checkProject('/', false, 'atoms-demo'), /根目录/)
 })
 
-for (const mode of ['db', 'local', 'workspace'] as const) {
+for (const mode of ['db', 'local', 'service', 'workspace'] as const) {
   test(mode + ' 新装先探测实际端口，同目录复用跳过自己的端口', async () => {
     const ports: number[] = []
     await guard(mode, 55518, 5218, false, false, [], unexpected, async p => { ports.push(p) })
@@ -69,7 +69,7 @@ test('基础模式固定项目和配置，仅发布 Web，禁用生成', () => {
   } }
   const verify = () => checkConfig(config, 'workspace', 'ops', 1001, 1002)
   verify()
-  for (const mode of ['db', 'local', 'workspace'] as const) {
+  for (const mode of ['db', 'local', 'service', 'workspace'] as const) {
     assert.throws(() => checkConfig(config, mode, 'ops', 1001, 1001), /用户/)
     assert.throws(() => checkConfig(config, mode, 'other', 1001, 1002), /项目/)
   }
@@ -78,6 +78,12 @@ test('基础模式固定项目和配置，仅发布 Web，禁用生成', () => {
   config.services.db.ports.pop()
   config.services.web.environment.GENERATION_MODE = 'local'
   assert.throws(verify, /生成/)
+  for (const selected of ['local', 'service'] as const) {
+    config.services.web.environment.GENERATION_MODE = selected
+    checkConfig(config, selected, 'ops', 1001, 1002)
+    assert.throws(() => checkConfig(config, selected === 'local' ? 'service' : 'local', 'ops', 1001, 1002), /生成模式/)
+    assert.ok(composeArgs(selected, 'ops', false).includes('compose.local.yaml'))
+  }
 })
 
 test('模拟全机容器，包括异项目已停止容器，核对数据卷和目标', () => {

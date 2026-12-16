@@ -25,6 +25,14 @@ test('Web requires the exact mode, availability and boolean generation even on 2
   }
 })
 
+test('service requires an explicit match for both Web and bridge', () => {
+  const keyWeb = { ...ready, body: JSON.stringify({ ...web, provider: 'service' }) }
+  assert.equal(checkWeb(keyWeb, false, 'service'), null)
+  assert.ok(checkWeb({ ...ready, body: JSON.stringify(web) }, false, 'service'))
+  assert.ok(checkBridge(ready, 'service'))
+  assert.equal(checkBridge({ ...ready, body: 'service' }, 'service'), null)
+})
+
 test('bridge validates status, exact body, protocol and availability', () => {
   assert.equal(checkBridge(ready), null)
   for (const body of ['local\n', 'service', '']) assert.ok(checkBridge({ ...ready, body }))
@@ -41,6 +49,8 @@ test('reject remote targets and unknown options without echoing input', async ()
     assert.equal(await doctor([], { PORT }, log), 2)
   }
   assert.equal(await doctor(['--private'], {}, log), 2)
+  for (const args of [['--service', '--basic'], ['--service', '--service'], ['--compose', '--bridge-only'], ['']])
+    assert.equal(await doctor(args, {}, log), 2)
 })
 
 test('bridge-only sends GET, fails closed and bounds response size and time', async t => {
@@ -50,6 +60,12 @@ test('bridge-only sends GET, fails closed and bounds response size and time', as
   const server = createServer((req, res) => {
     assert.equal(req.method, 'GET')
     assert.equal(req.url, '/ready')
+    if (scenario === 'service') {
+      assert.equal(req.headers['x-atoms-provider'], 'service')
+      res.writeHead(200, headers)
+      res.end('service')
+      return
+    }
     if (scenario === 'timeout') return
     res.writeHead(200, { ...headers, 'x-atoms-protocol': scenario === 'old' ? 'private' : BRIDGE_PROTOCOL })
     res.end(scenario === 'large' ? 'x'.repeat(5000) : scenario === 'bad' ? 'private' : 'local')
@@ -64,6 +80,8 @@ test('bridge-only sends GET, fails closed and bounds response size and time', as
   const run = () => doctor(['--bridge-only'], { BRIDGE_SOCKET: socketPath },
     line => assert.ok(!line.includes('private')))
   assert.equal(await run(), 0)
+  scenario = 'service'
+  assert.equal(await doctor(['--bridge-only', '--service'], { BRIDGE_SOCKET: socketPath }, () => {}), 0)
   scenario = 'old'
   assert.equal(await run(), 1)
   scenario = 'bad'

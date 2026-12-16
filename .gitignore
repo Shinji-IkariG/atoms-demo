@@ -30,3 +30,23 @@ __pycache__/
 # 本地项目与浏览器测试
 .local/
 .playwright/
+
+# Local identity, database backups and browser sessions
+.codex/
+.ssh/
+.aws/
+.npmrc
+.netrc
+*.p12
+*.pfx
+*.dump
+*.backup
+*.bak
+*.sock
+*.har
+*.tar.gz
+*.zip
+secrets/
+credentials.json
+storageState.json
+cookies*.json

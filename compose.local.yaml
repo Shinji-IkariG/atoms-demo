@@ -5,6 +5,6 @@ services:
       - "127.0.0.1:${PG_LOCAL_PORT:-55432}:5432"
   web:
     environment:
-      GENERATION_MODE: local
+      GENERATION_MODE: ${ATOMS_COMPOSE_PROVIDER:-local}
     volumes:
       - ./.local/bridge:/run/atoms:ro

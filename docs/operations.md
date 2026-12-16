@@ -1,16 +1,17 @@
 # Ubuntu 私有实例启动与升级
 
-使用本机 Docker 和 Compose v2，在源码根目录安装锁定依赖，按 README 导出 ATOMS_UID 和 ATOMS_GID。首次启动从下表选择入口。三个入口都在预检通过后才为新实例准备密码文件。
+使用本机 Docker 和 Compose v2，在源码根目录安装锁定依赖，按[中文 README](../README.zh-CN.md#docker-compose) 导出 ATOMS_UID 和 ATOMS_GID。首次启动从下表选择入口。四个入口都在预检通过后才为新实例准备密码文件。
 
 | 命令 | 服务 | 默认环回端口 |
 | --- | --- | --- |
 | `pnpm workspace:up` | 仅加载 compose.yaml，Web 禁用生成，数据库不发布 | Web 5173 |
 | `pnpm db:up` | 加载本地覆盖配置，仅启动数据库 | PostgreSQL 55432 |
-| `pnpm local:up` | 加载本地覆盖配置，Web 使用宿主 bridge | Web 5173、PostgreSQL 55432 |
+| `pnpm local:up` | 宿主机上的 bridge 使用本机 Codex 登录 | Web 5173、PostgreSQL 55432 |
+| `pnpm service:up` | 宿主机上的 bridge 使用独立的 OpenAI API Key | Web 5173、PostgreSQL 55432 |
 
-**不要提前执行 `pnpm setup:local`**，它和直接调用 Compose 都会绕过保护。
+**使用 Compose 时不要提前执行 `pnpm setup:local`**，它和直接调用 Compose 都会绕过保护。
 
-普通源码包和主仓库默认使用 atoms-demo。项目名以 shell 导出值或默认值为准，只加载本目录普通 .env 文件。不要沿用其他树的 shell 环境或指定 COMPOSE_ENV_FILES、COMPOSE_FILE。三个入口都要求 Web 的有效 UID:GID 与当前普通用户一致。关联工作树（.git 是文件）须在 shell 导出独立的 COMPOSE_PROJECT_NAME。并行实例还要分别设置空闲的 PORT、PG_LOCAL_PORT，所有终端保持一致。优先使用前台 `pnpm agent`。单实例可用 `sh scripts/start-agent.sh`，它检查固定用户单元的工作目录、bridge/codex-exec.sh 执行位和 Codex 登录，只准备套接字目录。其他目录占用单元时请保留原进程。
+普通源码包和主仓库默认使用 atoms-demo。项目名以 shell 导出值或默认值为准，只加载本目录普通 .env 文件。不要沿用其他树的 shell 环境或指定 COMPOSE_ENV_FILES、COMPOSE_FILE。四个入口都要求 Web 的有效 UID:GID 与当前普通用户一致。关联工作树（.git 是文件）须在 shell 导出独立的 COMPOSE_PROJECT_NAME。并行实例还要分别设置空闲的 PORT、PG_LOCAL_PORT，所有终端保持一致。优先使用前台 `pnpm agent`。本机登录模式的单实例可用 `sh scripts/start-agent.sh`，它检查固定用户单元的工作目录、bridge/codex-exec.sh 执行位和 Codex 登录，只准备套接字目录。其他目录占用单元时请保留原进程。
 
 ## 只读就绪检查
 
@@ -23,6 +24,8 @@
 | `node scripts/doctor.ts --compose` | 私有 Ubuntu Compose 验收。先核对项目、目录、运行中的 Web 标签、唯一的 127.0.0.1:PORT 到 5173/tcp 映射和本树 .local/bridge 到 /run/atoms 的只读绑定，再检查 Web 和本树 agent.sock，忽略 BRIDGE_SOCKET。 |
 | `node scripts/doctor.ts --basic` | 仅查基础 Web，要求 HTTP 200、status 为 ok、provider 和 availability 均为 disabled、generation 为 false。 |
 
+密钥模式下，在前三种检查命令末尾加 `--service`。此时检查要求 bridge 正文和 Web 的 provider 为 `service`，不与 `--basic` 合用。
+
 验收时使用本机 Docker 和启动时导出的 COMPOSE_PROJECT_NAME、PORT。关联工作树缺少独立项目名会被拒绝。每次 Docker 查询限时 2.5 秒。前台非 Docker 服务可用无参数命令，它不检查实例归属，误填 E2E 端口也可能通过。
 
 每项 HTTP 检查最多等待 2.5 秒，响应体上限 4096 字节，不跟随重定向。退出码 0 表示所选检查通过，1 表示未就绪，2 表示参数或端口错误。Web 不可达时核对本树端口和容器启动状态。HTTP 200 仍可能表示忙碌、登录失效、额度受限或协议不兼容。检查只反映当前服务声明，不验证实际模型调用或未来可用额度。
@@ -31,11 +34,11 @@
 
 ## 原地升级
 
-1. 暂停新请求，核实计划、构建和应用内请求都已结束，备份数据库并妥善保留原目录、项目名、卷和配套的 .local/pg-password。保留可回退的成对 Web 和 bridge。私有模式按 README 升级 Ubuntu 宿主 bridge 至协议 6，再运行对应的受保护入口，检查 Web 健康和 bridge 就绪状态。
+1. 暂停新请求，核实计划、构建和应用内请求都已结束，备份数据库并妥善保留原目录、项目名、卷和配套的 .local/pg-password。保留可回退的成对 Web 和 bridge。私有模式按[中文 README](../README.zh-CN.md#docker-compose) 升级 Ubuntu 宿主 bridge 至协议 6，再运行对应的受保护入口，检查 Web 健康和 bridge 就绪状态。
 2. 同项目的容器（包括已停止的容器）必须属于当前目录。卷标签异常、密码文件缺失或为空、无法核实原数据库、任务数非零或查询失败时停止。请回原目录核实备份和原服务，恢复原密码文件。若原数据库容器已停止，确认归属后由管理员恢复原容器再重试。不要删除卷或生成替代密码。
 3. 端口冲突时核对实际发布端口和所属进程。不要停止其他实例。仅同目录同服务已发布的相同环回端口可直接复用。
 
-预检要求 .local 和已有的 bridge 子目录归当前用户所有、可读写和进入，且组及其他用户不可写。密码文件必须为当前用户所有、可读、非空、单硬链接的 0600 普通文件。只查元数据和访问权限，不读取或验证密码值。数据库容器必须在 /var/lib/postgresql/data 挂载本项目的 db_data 命名卷。其他容器挂载该卷时，即便已停止也拒绝启动。原容器已删除时，仅凭卷标签和密码文件无法证明归属，三个入口都会拒绝接管。保留现场，由管理员核实原部署记录并按已验证的备份恢复流程处理。
+预检要求 .local 和已有的 bridge 子目录归当前用户所有、可读写和进入，且组及其他用户不可写。密码文件必须为当前用户所有、可读、非空、单硬链接的 0600 普通文件。只查元数据和访问权限，不读取或验证密码值。数据库容器必须在 /var/lib/postgresql/data 挂载本项目的 db_data 命名卷。其他容器挂载该卷时，即便已停止也拒绝启动。原容器已删除时，仅凭卷标签和密码文件无法证明归属，四个入口都会拒绝接管。保留现场，由管理员核实原部署记录并按已验证的备份恢复流程处理。
 
 ## 遗留 running 任务
 

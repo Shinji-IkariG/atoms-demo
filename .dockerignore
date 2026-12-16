@@ -13,3 +13,19 @@
 !bridge/**
 !public/
 !public/**
+
+# Keep these exclusions last, including inside source folders.
+**/.env*
+**/.local
+**/.codex
+**/.ssh
+**/.git
+**/node_modules
+**/auth.json
+**/secrets
+**/credentials.json
+**/storageState.json
+**/*.pem
+**/*.key
+**/*.dump
+**/*.har

@@ -5,7 +5,7 @@ import { createServer } from 'node:net'
 import { dirname } from 'node:path'
 
 const root = dirname(import.meta.dirname)
-type Mode = 'workspace' | 'db' | 'local'
+type Mode = 'workspace' | 'db' | 'local' | 'service'
 const data = '/var/lib/postgresql/data'
 export function composeArgs(mode: Mode, project: string, env: boolean) {
   return ['compose', '-p', project, '--env-file', env ? root + '/.env' : '/dev/null',
@@ -40,7 +40,7 @@ export async function guard(mode: Mode, dbPort: number, webPort: number,
   if ((volume || containers.length) && (!db || !volume || db.state !== 'running'))
     throw Error('无法核实原数据库，请先检查原卷并恢复原数据库运行。')
   if (db && count(db.id) !== '0') throw Error('存在在途任务或计数异常，请暂停提交并等待任务结束。')
-  if (mode === 'local' && dbPort === webPort) throw Error('Web 和数据库端口重复。')
+  if ((mode === 'local' || mode === 'service') && dbPort === webPort) throw Error('Web 和数据库端口重复。')
   for (const service of mode === 'db' ? ['db'] : mode === 'workspace' ? ['web'] : ['db', 'web']) {
     const port = service === 'db' ? dbPort : webPort
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('端口无效。')
@@ -112,6 +112,8 @@ export function checkConfig(config: Config, mode: Mode, project: string, uid: nu
   if (config.name !== project || config.volumes.db_data.name !== project + '_db_data')
     throw Error('项目或卷名不匹配。')
   checkMount(db.volumes, 'db_data')
+  if ((mode === 'local' || mode === 'service') && web.environment.GENERATION_MODE !== mode)
+    throw Error('Web 生成模式与所选启动命令不匹配。')
   if (mode === 'workspace' && (db.ports?.length || web.environment.GENERATION_MODE !== 'disabled'))
     throw Error('基础模式禁止发布数据库或启用生成。')
 }
@@ -140,7 +142,7 @@ export function inventory(project: string, inspect = docker): Container[] {
 }
 
 async function main(mode: string | undefined) {
-  if (mode !== 'db' && mode !== 'local' && mode !== 'workspace') throw Error('请选择 db、local 或 workspace。')
+  if (mode !== 'db' && mode !== 'local' && mode !== 'service' && mode !== 'workspace') throw Error('请选择 db、local、service 或 workspace。')
   const linked = stat('.git')?.isFile() ?? false
   const project = process.env.COMPOSE_PROJECT_NAME || 'atoms-demo'
   checkProject(process.cwd(), linked, project)
@@ -149,6 +151,8 @@ async function main(mode: string | undefined) {
   const env = stat('.env')
   if ((env && !env.isFile()) || process.env.COMPOSE_ENV_FILES || process.env.COMPOSE_FILE)
     throw Error('请只使用当前目录的普通 .env 文件和指定的 Compose 配置。')
+  // Pin the selected identity for both config checks and startup, independent of .env.
+  process.env.ATOMS_COMPOSE_PROVIDER = mode === 'service' ? 'service' : 'local'
   const args = composeArgs(mode, project, !!env)
   for (const [i, arg] of args.entries()) {
     if (arg === '-f' && !stat(args[i + 1]!)?.isFile()) throw Error('请使用本目录的普通 Compose 文件。')
@@ -163,7 +167,7 @@ async function main(mode: string | undefined) {
   await guard(mode, Number(config.services.db.ports?.[0]?.published), Number(config.services.web.ports[0]?.published),
     password, volume, inventory(project), running, probePort)
   if (!password) await import('./prepare.ts')
-  else if (mode === 'local') mkdirSync('.local/bridge', { recursive: true, mode: 0o700 })
+  else if (mode === 'local' || mode === 'service') mkdirSync('.local/bridge', { recursive: true, mode: 0o700 })
   if (!localPassword(uid)) throw Error('请检查密码文件。')
   const up = spawnSync('docker', [...args, 'up', '-d',
     ...(mode === 'db' ? ['--wait', 'db'] : ['--build', '--wait'])], { stdio: 'inherit' })

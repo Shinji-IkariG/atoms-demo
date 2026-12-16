@@ -81,6 +81,23 @@ test("release accepts schema, source and documentation about sessions", t => {
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("only the three reviewed documentation media paths are in the archive allowlist", t => {
+  const { cwd, git, commit, archive } = fixture(t);
+  mkdirSync(resolve(cwd, "docs/images"), { recursive: true });
+  for (const name of ["home.png", "workspace.png", "walkthrough.gif"]) {
+    writeFileSync(resolve(cwd, "docs/images", name), "media fixture");
+  }
+  git("add", "docs/images");
+  assert.equal(archive(commit()).status, 0);
+  for (const name of ["unreviewed.png", "unreviewed.gif"]) {
+    const file = "docs/images/" + name;
+    writeFileSync(resolve(cwd, file), "unreviewed fixture");
+    git("add", file);
+    assert.match(archive(commit()).stderr, /outside release allowlist/);
+    git("rm", "-q", file);
+  }
+});
+
 test("check and all stop on missing runner or rejected workspace identity", t => {
   const { cwd, git, commit, archive } = fixture(t);
   const head = commit();
