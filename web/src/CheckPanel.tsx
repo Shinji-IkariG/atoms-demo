@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ArrowRight, Check, CircleAlert, CircleCheck, ListChecks, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { Observation, Report, Scenario } from '../../shared/checks.ts'
 import type { Version } from '../../shared/contracts.ts'
@@ -45,13 +45,22 @@ export function reportLabel(report: Report | null) {
 export function CheckScope({ report }: { report: Report | null }) {
   const repeat = readback(report)
   const label = reportLabel(report)
-  return <p>
-    <b className={label === '检查有提醒' || repeat === 'inconclusive' ? 'problem' : undefined}>
+  const warning = reopenIssue(report)
+  const summary = useId()
+  const scope = useId()
+  return <p role="group" aria-labelledby={summary} aria-describedby={scope}>
+    <b id={summary} className={label === '检查有提醒' || repeat === 'inconclusive' ? 'problem' : undefined}>
       {report ? '最近自动检查 · ' + label : '暂无浏览器检查记录'}
+      {report && !repeat && (!report.desktop.step || label === '检查有提醒') && ' · 未验证重开'}
+      {label === '检查有提醒' && repeat === 'ok' && ' · 重开通过'}
+      {label === '检查有提醒' && repeat === 'inconclusive' && ' · 重开待确认'}
+      {warning && ' · 重开有提醒'}
     </b>
-    {report && !repeat && (!report.desktop.step || label === '检查有提醒') && ' · 未验证重开'}
-    {repeat === 'inconclusive' && '。请手动保存后刷新预览核对。'}
-    <br/>浏览器只检查页面显示和列出的操作，未核对真实数据。需求是否满足，请逐项人工验收。
+    <span id={scope}>
+      {repeat === 'inconclusive' && '。请手动保存后刷新预览核对。'}
+      {warning && '。' + warning}
+      <br/>浏览器只检查页面显示和列出的操作，未核对真实数据。需求是否满足，请逐项人工验收。
+    </span>
   </p>
 }
 function scenarioText(scenario: Scenario) {
