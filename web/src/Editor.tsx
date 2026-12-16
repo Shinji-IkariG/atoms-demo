@@ -220,11 +220,14 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
     </div>}
     {state.unsaved && <div className="work-error save-error" role="alert">
-      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure}
+      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.conflict
+        ? '应用版本或数据已更新，旧版更改无法直接写入。请先下载本地副本。选择“放弃并重载”将丢弃本地更改，重载服务器已保存的数据。'
+        : queue.failure}
         {queue.memoryOnly ? '最新数据仅在内存中，刷新或离开会丢失，请先下载。' : '仅在本标签页暂存，关闭前请下载。'}</span>
-      <button className="link" onClick={queue.retry} disabled={pending}>重试</button>
+      {!queue.conflict && <button className="link" onClick={queue.retry} disabled={pending}>重试</button>}
       <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>{queue.memoryOnly ? '下载最新数据' : '下载暂存'}</button>
       <button className="link" onClick={state.refresh} disabled={pending}>放弃并重载</button>
+      {queue.conflict && <button className="link" onClick={queue.retry} disabled={pending}>仍要重试</button>}
     </div>}
   </>
   function canvas() {

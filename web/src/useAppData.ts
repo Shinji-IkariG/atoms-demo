@@ -3,7 +3,7 @@ import type { AppState, SaveState, Workspace } from '../../shared/contracts.ts'
 import { api, explain, ProjectError, recall, remember } from './client.ts'
 
 type Values = AppState['values']
-type Batch = { first: SaveState, latest?: Values, build?: string }
+type Batch = { first: SaveState, latest?: Values, build?: string, conflict?: boolean }
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 // A frame only emits snapshots. Keep both the unacknowledged write and the
@@ -87,6 +87,12 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
       setStatus('saved')
     } catch (error) {
       const batch = queue.current
+      // Only mark a terminal conflict after write has tried our own build.
+      if (batch && error instanceof ProjectError && error.code === 'CONFLICT' && !batch.conflict) {
+        batch.conflict = true
+        // A metadata-only update must never evict the same values on quota failure.
+        if (remember(key, batch)) setMemoryOnly(false)
+      }
       setUnsaved(batch?.latest ?? batch?.first.values ?? null)
       setFailure(explain(error))
       setStatus('error')
@@ -119,5 +125,6 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
     return () => clearTimeout(timer)
   }, [status])
   const waiting = recovering || (!!source && source !== workspace.active?.id)
-  return { epoch, expectBuild, enqueue, status, unsaved, failure, memoryOnly, retry, discard, waiting }
+  const conflict = !!queue.current?.conflict
+  return { conflict, epoch, expectBuild, enqueue, status, unsaved, failure, memoryOnly, retry, discard, waiting }
 }
