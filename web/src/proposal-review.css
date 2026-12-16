@@ -115,6 +115,7 @@
 .proposal-review footer { justify-content:flex-end; border-top:1px solid #eceef3; }
 .proposal-review footer > button:first-child,.proposal-review footer .review-later { background:none; color:var(--sub); }
 .proposal-review .review-guidance { display:flex; flex-direction:column; align-items:flex-start; margin-right:auto; font-size:12px; color:var(--sub); }
+.review-shortcuts { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .proposal-review footer > button:first-child { margin-right:auto; }
 .proposal-review .review-guidance .review-jump,.review-complete { display:inline-flex; align-items:center; gap:4px; min-height:26px; padding:0; color:var(--teal); font-size:13px; font-weight:600; }
 .proposal-review .review-guidance .review-jump { padding-inline:4px; background:#f0eeff; color:var(--purple); }
