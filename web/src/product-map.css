@@ -1,22 +1,31 @@
-.product-map {
-  min-width:0;
-  margin:12px 0;
-  padding:12px;
-  border:1px solid var(--line, #dedcea);
-  border-radius:12px;
-  color:var(--ink, #302d44);
+.product-map { min-width:0; color:var(--ink); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.product-map details:first-child summary { font-size:14px; font-weight:600; color:var(--ink); }
+.product-map-digest {
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  margin-top:4px;
   font-size:13px;
-  line-height:1.6;
-  overflow-wrap:anywhere;
+  font-weight:400;
+  color:var(--sub);
 }
-.product-map h3 { margin:0; font-size:14px; }
-.product-map small { display:block; color:#626075; font-size:12px; }
-.product-map details { margin:4px 0 0; color:inherit; }
-.product-map summary { padding:7px 0; cursor:pointer; font-weight:600; color:var(--purple, #5943bb); }
-.product-map summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-.product-map :is(ul, ol) { margin:0 0 8px; padding-inline-start:20px; }
-.product-map ul { list-style:disc; }
-.product-map li { margin:3px 0; white-space:pre-wrap; }
-.product-map li::marker { color:var(--purple, #5943bb); }
-.product-map-flow { padding:8px 10px; border-radius:8px; background:#f5f4fa; white-space:pre-wrap; }
-.product-map-flow strong { display:block; }
+.product-map details[open] .product-map-digest { display:none; }
+.product-map li { white-space:pre-wrap; color:#494f61; }
+.product-map strong { color:var(--ink); font-weight:600; }
+.product-map .product-map-modules { margin:2px 0 14px; padding:0; list-style:none; counter-reset:area; }
+.product-map .product-map-modules li { position:relative; margin:0 0 10px; padding-left:30px; }
+.product-map-modules li::before {
+  counter-increment:area;
+  content:counter(area,decimal-leading-zero);
+  position:absolute;
+  left:0;
+  top:1px;
+  letter-spacing:.02em;
+  font-size:12px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  color:#6d7488;
+}
+.product-map-flow { padding:11px 13px; border-radius:10px; background:var(--mist); white-space:pre-wrap; color:#494f61; margin-bottom:7px; }
+.product-map-flow strong { display:block; margin-bottom:2px; }

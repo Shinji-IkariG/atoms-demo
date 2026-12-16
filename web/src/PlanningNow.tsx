@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { revisionSummary } from './revision.ts'
 import './planning-now.css'
@@ -26,15 +27,17 @@ function RunningPlan({ job }: { job: Job }) {
   }, [expanded, job.instruction])
 
   const revision = revisionSummary(job.instruction)
-  const stage = job.events.at(-1)?.stage
-  const title = stage === 'checking' ? '正在检查方案' :
-    job.events.at(-1)?.phase === 'design' ? '正在复核业务流程' :
-    stage === 'generating' ? '正在整理方案' : '已收到需求'
+  const event = job.events.at(-1)
+  const title = event?.stage === 'checking' ? '正在检查方案' :
+    event?.phase === 'discovery' ? '正在梳理需求' :
+    event?.phase === 'design' ? '正在复核业务流程' :
+    event?.stage === 'generating' ? '正在整理方案' : '已收到需求'
   const seconds = Math.max(0, Math.floor((now - job.createdAt) / 1000))
   return <section className="planning-now" aria-label="方案进度">
     <div className="planning-now-heading">
-      <h2><span role="status">{title}</span></h2>
-      <span role="timer">已用 {seconds} 秒</span>
+      <LoaderCircle size={19} aria-hidden="true"/>
+      <h3 role="status">{title}</h3>
+      <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
     </div>
     <div className="planning-now-original">
       <h3>{revision ? '本轮修改' : '原始需求'}</h3>
@@ -42,11 +45,8 @@ function RunningPlan({ job }: { job: Job }) {
       {(expanded || overflow) && <button type="button" aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}>{expanded ? '收起需求' : '展开全部需求'}</button>}
     </div>
-    <h3>接下来</h3>
-    <ol>
-      <li>{revision ? '根据你的反馈调整方案，不会直接开始构建。' : '先给出方案，如有需要会列出待确认的问题。'}</li>
-      <li>你可以修改方案、补充需求并回答问题。</li>
-      <li>只有你确认方案后，才会开始构建。</li>
-    </ol>
+    <p>{revision ? '新方案会留给你再次确认。' : '方案准备好后，你可以修改内容、回答问题。'}
+      <strong>只有你批准后才会构建。</strong></p>
+    <p>等待时可以先回到对话写补充，稍后再决定是否加入方案。</p>
   </section>
 }
