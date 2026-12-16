@@ -27,6 +27,7 @@ import { useWorkspace } from './useWorkspace.ts'
 
 import './follow-work.css'
 
+const LiteralEdit = lazy(() => import('./LiteralEdit.tsx').then(module => ({ default:module.LiteralEdit })))
 const Code = lazy(() => import('./Code.tsx'))
 const tabs = [
   { id:'preview', name:'预览', icon:Monitor },
@@ -68,6 +69,7 @@ export function Editor({ initial, standalone }: Props) {
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
   const [design, setDesign] = useState(false)
+  const [editingText, setEditingText] = useState(false)
   const [stylePreview, setStylePreview] = useState('')
   const [editTarget, setEditTarget] = useState<'html' | 'css'>('html')
   const textKey = 'design-' + project.id + '-' + version?.id
@@ -270,15 +272,19 @@ export function Editor({ initial, standalone }: Props) {
             </div>
             {textDraft && !past && <button className="tool design-entry" onClick={openDesign}>文字尚未暂存，返回修改</button>}
             {active && editableTarget && <section className="picked-tools" aria-label="修改选中元素">
-              <ElementStyle selection={editableTarget} disabled={!canPick} onPreview={setStylePreview}
+              <Suspense fallback={null}>
+                <LiteralEdit key={active.id + editableTarget.selector} html={active.files.html} selection={editableTarget}
+                  disabled={!canPick || !!stylePreview} onEditing={setEditingText} onApply={html => stageSelected('html', html)}/>
+              </Suspense>
+              <ElementStyle selection={editableTarget} disabled={!canPick || editingText} onPreview={setStylePreview}
                 onApply={css => stageSelected('css', css)}/>
               {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}
             </section>}
-            <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
-              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft}
+            <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer, stagedId) => {
-                if (textDraft) return false
+                if (textDraft || editingText || stylePreview) return false
                 const sent = await state.send(item, project, fromComposer, stagedId)
                 if (sent) { clearSelection(); setInspecting(false) }
                 return sent

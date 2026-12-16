@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import { defaultTreeAdapter, html as markup, parseFragment, type DefaultTreeAdapterMap } from 'parse5'
 import { MAX_SOURCE } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
@@ -9,6 +9,7 @@ type Props = {
   selection: Selection
   html: string
   disabled: boolean
+  onEditing: (open:boolean) => void
   onApply: (html: string) => void
 }
 
@@ -47,9 +48,14 @@ function selectedText(html: string, selector: string, tag: string) {
   return items.length === 1 ? items[0] : undefined
 }
 
-export function LiteralEdit({ selection: { selector, tag }, html, disabled, onApply }: Props) {
+export function LiteralEdit({ selection: { selector, tag }, html, disabled, onEditing, onApply }: Props) {
   const item = useMemo(() => selectedText(html, selector, tag), [html, selector, tag])
   const [draft, setDraft] = useState<{ item: typeof item, value: string } | null>(null)
+  const open = !!draft && draft.item === item
+  useLayoutEffect(() => {
+    onEditing(open)
+    return () => onEditing(false)
+  }, [onEditing, open])
   if (!item) return null
   const value = draft?.item === item ? draft.value : null
   const next = value !== null && value.trim() && value !== item.value ? replaceText(html, item, value) : null

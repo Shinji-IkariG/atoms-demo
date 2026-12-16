@@ -1,4 +1,4 @@
-.stage-nav .guide-trigger, .standalone .guide-trigger {
+.stage-nav .icon.guide-trigger, .standalone .guide-trigger {
   width:auto;
   padding-inline:8px;
   gap:5px;
@@ -8,7 +8,7 @@
 }
 .standalone .guide-trigger { align-self:flex-end; height:32px; flex:none; margin-right:6px; }
 @container (max-width:740px) {
-  .stage-nav .guide-trigger { width:30px; padding:0; }
+  .stage-nav .icon.guide-trigger { width:30px; padding:0; }
   .guide-trigger span { display:none; }
 }
 @container (max-width:410px) {
