@@ -1,0 +1,45 @@
+import { button, preview, test } from './manual-session.ts'
+import { compose, expect, previewPainted } from './session.ts'
+
+test('从预览提醒定位失败操作，修复建议只填入对话', async ({ page }) => {
+  await page.goto('/')
+  await compose(page).fill('断言失败')
+  await button(page, '开始构建').click()
+  const notice = button(page, '打开 v1 检查记录')
+  await expect(notice).toContainText('第 3 步实际结果与预期不符')
+  await notice.click()
+  const failures = page.locator('.result-row li').filter({ hasText: '此步未通过' })
+  await expect(failures).toHaveText(Array(2).fill('此步未通过 · 3. 确认包含文字 output “不匹配”'))
+  const jobs: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/jobs')) jobs.push(request.url())
+  })
+  await button(page, '整理修复建议').click()
+  const draft = page.getByLabel('继续描述需求')
+  await expect(draft).toBeVisible()
+  await expect(draft).toHaveValue(/第 3 步实际结果与预期不符[\s\S]+3. 确认包含文字 output “不匹配”/)
+  await expect(button(page, '发送')).toBeEnabled()
+  expect(jobs).toEqual([])
+})
+
+test('禁用生成时仅标记首次失败的操作，并引导手动修复', async ({ page, manualURL }) => {
+  await page.goto(manualURL)
+  await button(page, '试用已生成应用').click()
+  await page.getByRole('dialog').getByRole('button', { name: /发稿清单/ }).click()
+  await expect(preview(page).locator('#save')).toBeVisible()
+  await previewPainted(page)
+  await button(page, '代码').click()
+  await button(page, 'style.css').click()
+  await page.getByLabel('源代码').press('Control+End')
+  await page.keyboard.insertText('\n#save { display:none !important }')
+  await button(page, '保存版本').click()
+  await expect(button(page, '版本历史')).toContainText('v2')
+  await button(page, '检查').click()
+  await expect(page.locator('.repair-row')).toContainText('第 3 步找不到可见元素')
+  const failures = page.locator('.result-row li').filter({ hasText: '此步未通过' })
+  await expect(failures).toHaveText(Array(2).fill('此步未通过 · 3. 点击 #save'))
+  await expect(button(page, '整理修复建议')).toHaveCount(0)
+  await page.getByText('查看修复建议').click()
+  await expect(page.locator('.manual-repair small')).toContainText('手动修改代码')
+  await expect(page.getByLabel('继续描述需求')).toHaveCount(0)
+})
