@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { FileText, LoaderCircle } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { BuildMilestones } from './BuildMilestones.tsx'
 import { stageLabel } from './Chat.tsx'
@@ -20,7 +20,7 @@ export function FirstBuildActivity({ job, prompt, following, reconnecting }: Pro
   return <section className="first-build" aria-label="首版构建进度" tabIndex={0}>
     <div>
       <header>
-        <h2><LoaderCircle size={19} className="spin"/>构建首版</h2>
+        <h2><i aria-hidden="true"><LoaderCircle size={21} className="spin"/></i>构建首版</h2>
         <Elapsed start={job.createdAt}/>
       </header>
       <strong role="status">{reconnecting ? '正在重新连接，上次状态为' : ''}{stageLabel(job)}</strong>
@@ -29,7 +29,7 @@ export function FirstBuildActivity({ job, prompt, following, reconnecting }: Pro
         {following ? '首版生成成功后会在这里打开。' : '已关闭跟随，可在对话中查看结果。'}
         试用后，可以在对话中提出修改。</p>
       <article>
-        <h3>{job.plan ? '首版范围 · 已批准的方案与意见' : '首版范围 · 本次构建需求'}</h3>
+        <h3><FileText size={16}/>{job.plan ? '首版范围 · 已批准的方案与意见' : '首版范围 · 本次构建需求'}</h3>
         <p>{job.plan || job.instruction}</p>
         {(job.plan || job.instruction !== prompt) && <details>
           <summary>查看项目原需求</summary>
