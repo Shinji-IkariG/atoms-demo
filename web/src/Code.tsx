@@ -9,6 +9,7 @@ import { css } from '@codemirror/lang-css'
 import { javascript } from '@codemirror/lang-javascript'
 import { Check, Copy, RotateCcw, Save } from 'lucide-react'
 import type { SourceFiles } from '../../shared/contracts.ts'
+import QuickDesign from './QuickDesign.tsx'
 
 const files = [
   { key: 'html', label: 'index.html', name: 'HTML', language: html },
@@ -22,11 +23,15 @@ type Props = {
 export default function Code(props: Props) {
   const [file, setFile] = useState<keyof SourceFiles>('html')
   const [copied, setCopied] = useState('')
+  const [design, setDesign] = useState(false)
+  const [pendingText, setPendingText] = useState(false)
+  const designing = design && !props.readonly
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const latest = useRef(props)
   latest.current = props
   useEffect(() => {
+    if (designing) return
     const editor = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -51,7 +56,7 @@ export default function Code(props: Props) {
     })
     view.current = editor
     return () => { editor.destroy(); view.current = null }
-  }, [file, props.readonly])
+  }, [file, props.readonly, designing])
   useEffect(() => {
     const editor = view.current
     if (editor && editor.state.doc.toString() !== props.source[file]) {
@@ -69,15 +74,17 @@ export default function Code(props: Props) {
   }
   return <div className="code-area">
     <div className="code-tabs">
-      {files.map(({ key, label, name }) => <button aria-label={label} key={key} aria-pressed={file === key}
-        onClick={() => setFile(key)}><span>{label}</span><b>{name}</b></button>)}
-      <button className="icon" onClick={copy} title="复制当前文件">{copied ? <Check size={16}/> : <Copy size={16}/>}</button>
+      {files.map(({ key, label, name }) => <button aria-label={label} key={key} aria-pressed={!designing && file === key}
+        onClick={() => { setDesign(false); setFile(key) }}><span>{label}</span><b>{name}</b></button>)}
+      {!props.readonly && <button className="qd-open" aria-pressed={designing}
+        onClick={() => setDesign(!designing)}>可视修改</button>}
+      {!designing && <button className="icon" onClick={copy} title="复制当前文件">{copied ? <Check size={16}/> : <Copy size={16}/>}</button>}
     </div>
-    <div ref={host} className="code-body"/>
+    {designing ? <QuickDesign {...props} onPendingText={setPendingText}/> : <div ref={host} className="code-body"/>}
     <div className="code-foot">
       <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
       {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.readonly} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
-      {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || !props.dirty}>
+      {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || pendingText || !props.dirty}>
         <Save size={15}/>保存版本</button>}
     </div>
   </div>
