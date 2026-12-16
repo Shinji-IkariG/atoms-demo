@@ -114,13 +114,20 @@ export async function openStore(schema = 'public') {
     return txn(async db => {
       const p = await project(db, owner, id)
       const prior = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 AND id=$2', [id, input.id])).rows[0]
+      const matches = (job: Job) => job.kind === input.kind && job.baseId === input.baseId &&
+        job.instruction === input.instruction && job.plan === (input.plan ?? null) && job.selection === (input.selection ?? null)
       if (prior) {
-        if (prior.kind !== input.kind || prior.baseId !== input.baseId || prior.instruction !== input.instruction ||
-            prior.plan !== (input.plan ?? null) || prior.selection !== (input.selection ?? null)) throw conflict('这次请求已经处理，请刷新后重试。')
+        if (!matches(prior)) throw conflict('这次请求已经处理，请刷新后重试。')
         return { job: prior }
       }
+      const latest = input.proposalId !== undefined || input.retryOf !== undefined
+        ? (await db.query<Job>(`SELECT ${jobs} FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
+        : undefined
+      if (input.retryOf !== undefined && (latest?.id !== input.retryOf ||
+          (latest.status !== 'failed' && latest.status !== 'stopped') || !matches(latest))) {
+        throw conflict('任务已变化，请重新打开项目核对最新任务。')
+      }
       if (input.proposalId !== undefined) {
-        const latest = (await db.query<Job>(`SELECT ${jobs} FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
         if (latest?.id !== input.proposalId || !isProposal(latest) ||
             latest.baseId !== p.activeId || input.baseId !== p.activeId) {
           throw conflict('方案已失效，请重新打开项目核对最新方案。')

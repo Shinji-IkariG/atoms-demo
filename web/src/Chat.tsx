@@ -42,7 +42,7 @@ function Elapsed({ start }: { start: number }) {
   const seconds = Math.max(0, Math.floor((now - start)/1000))
   return <span>已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
 }
-export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId'>
+export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId' | 'retryOf'>
 type Props = {
   plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
@@ -191,7 +191,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         const current = active?.id === job.id
         const copied = job.kind === 'edit' && job.baseId === null
         const isPlan = job.kind === 'plan'
-        const possible = job.baseId === project.activeId && !running
+        const possible = job === last && job.baseId === project.activeId && !running
         return <article className="turn" key={job.id}>
           {!copied && <div className="request">
             {job.selection && <span className="ref"><MousePointer2 size={13}/>已选元素</span>}
@@ -230,7 +230,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                 : '展开「按计划构建」可查看已批准的方案和原始需求。'}</p>}
               {isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
               {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
-                onClick={() => send({ kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
+                onClick={() => send({ retryOf:job.id, kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?
               <PlanCard state={plan} disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
