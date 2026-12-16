@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
-  ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, CodeXml, Database, Download,
+  ArrowLeft, ArrowUpRight, ChevronDown, CircleAlert, CodeXml, Database, Download,
   Expand, FilePenLine, History, ListChecks, LoaderCircle, MessageSquare, Minimize, Monitor, MousePointer2,
   PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, X,
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, projectURL, recall, remember } from './client.ts'
+import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
 import { Preview } from './Preview.tsx'
@@ -17,7 +18,6 @@ import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
 
 const Code = lazy(() => import('./Code.tsx'))
-const clock = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false })
 const tabs = [
   { id:'preview', name:'预览', icon:Monitor },
   { id:'code', name:'代码', icon:CodeXml },
@@ -44,7 +44,7 @@ export function Editor({ initial, standalone }: Props) {
   }
   const [split, setSplit] = useState<number>()
   const composer = useRef<{ suggest: (text:string) => boolean }>(null)
-  const history = useRef<HTMLDialogElement>(null)
+  const [history, setHistory] = useState(false)
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
   function switchToPreview(target: 'preview' | 'checks' = 'preview', completed = false) {
@@ -95,7 +95,7 @@ export function Editor({ initial, standalone }: Props) {
     setHidden(false)
   }
   function escape() { setInspecting(false); setExpanded(false) }
-  function view(item: VersionInfo) { history.current?.close(); void state.view(item) }
+  function view(item: VersionInfo) { setHistory(false); void state.view(item) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') escape()
@@ -147,7 +147,7 @@ export function Editor({ initial, standalone }: Props) {
       <span className="spacer"/>
       {state.reconnecting && <span className="reconnecting"><LoaderCircle size={14} className="spin"/>重新连接中</span>}
       {!!version && <>
-        <button className="tool versions" onClick={() => history.current?.showModal()} title="版本历史" aria-label="版本历史">
+        <button className="tool versions" onClick={() => setHistory(true)} title="版本历史" aria-label="版本历史">
           <History size={16}/><span>版本历史</span><small>v{version.number}</small>
         </button>
         <button className="tool export" onClick={() => exportPage(title, changed && state.edits ? { ...version, files:state.edits } : version)}
@@ -241,19 +241,9 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon close-dialog" title="关闭设置" onClick={() => details.current?.close()}><X size={17}/></button>
       <Brief key={project.revision} project={project} running={!!running} onSave={p => { state.applyProject(p); details.current?.close() }}/>
     </dialog>}
-    <dialog ref={history} className="help history-dialog" aria-label="查看历史版本">
-      <div className="section-bar">
-        <h2><History size={17}/>版本历史</h2>
-        <button className="icon" title="关闭版本历史" onClick={() => history.current?.close()}><X size={17}/></button>
-      </div>
-      <ul>{workspace.versions.map(v => <li key={v.id}>
-        <button className="history-entry" onClick={() => view(v)} aria-current={v.id === version?.id || undefined}>
-          <span><b>版本 {v.number}</b>{v.id === active?.id && <small><Check size={13}/>当前</small>}
-            <time>{clock.format(v.createdAt)}</time></span>
-          <span>{v.notes}</span>
-        </button>
-      </li>)}</ul>
-    </dialog>
+    {history && <Versions workspace={workspace} versionId={version?.id} view={view} close={() => setHistory(false)}
+      blocked={running ? '本轮结束后可以创建副本。' : changed ? '请先保存或还原代码再创建副本。' :
+        busy || queue.waiting ? '请先处理未保存的内容或等待操作完成。' : ''}/>}
     <dialog ref={restore} className="help" aria-label="恢复版本">
       <h2>恢复版本 {past?.number}？</h2>
       <p>恢复后仍可回看其他版本。应用数据保持最新，旧代码可能无法识别新的字段。建议先备份数据。</p>

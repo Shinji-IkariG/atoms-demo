@@ -1,6 +1,6 @@
 import type { Report, ReportInput } from '../../shared/checks.ts'
 import type {
-  AppState, Availability, CreateProject, EditFiles, Job, Problem, Project, Provider, SaveState, StartJob,
+  AppState, Availability, CreateProject, EditFiles, ForkProject, Job, Problem, Project, Provider, SaveState, StartJob,
   UpdateProject, Version, Workspace,
 } from '../../shared/contracts.ts'
 
@@ -52,6 +52,8 @@ export const api = {
   version: (id: string, versionId: string) => request<Version>('/' + id + '/versions/' + versionId),
   verify: (id: string, versionId: string, input: ReportInput) =>
     request<Report>('/' + id + '/versions/' + versionId + '/verification', 'PUT', input),
+  fork: async (id: string, versionId: string, input: ForkProject) =>
+    (await request<{ project: Project }>('/' + id + '/versions/' + versionId + '/fork', 'POST', input)).project,
   restore: (id: string, versionId: string, baseId: string) =>
     request<Workspace>('/' + id + '/versions/' + versionId + '/restore', 'POST', { baseId }),
   edit: (id: string, input: EditFiles) => request<Workspace>('/' + id + '/edits', 'POST', input),

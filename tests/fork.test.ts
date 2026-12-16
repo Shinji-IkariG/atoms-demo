@@ -92,6 +92,10 @@ test('data CAS rolls back stale forks and copied data has its own revision', asy
   assert.equal((await request('POST', path, body)).status, 201)
   const copy = await workspace(input.id)
   assert.deepEqual(copy.data, { revision: 0, values: { n: 1 } })
+  const descendant = randomUUID()
+  assert.equal((await request('POST', input.id + '/versions/' + copy.active!.id + '/fork', {
+    ...body, id:descendant, revision:copy.project.revision, dataRevision:0,
+  })).status, 201)
   assert.equal((await save(1)).status, 200)
   assert.equal((await request('PUT', input.id + '/data', {
     versionId: copy.project.activeId, revision: 0, values: { n: 9 },
@@ -99,6 +103,7 @@ test('data CAS rolls back stale forks and copied data has its own revision', asy
   assert.equal((await request('POST', path, body)).status, 200)
   assert.deepEqual((await workspace(input.id)).data, { revision: 1, values: { n: 9 } })
   assert.deepEqual((await workspace(id)).data, { revision: 2, values: { n: 2 } })
+  assert.deepEqual((await workspace(descendant)).data, { revision: 0, values: { n: 1 } })
 })
 
 test('rejects foreign owners, mismatched versions and conflicting destination IDs', async t => {

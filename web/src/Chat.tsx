@@ -149,18 +149,19 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
         const live = job.status === 'running'
         const failed = job.status === 'failed'
         const current = active?.id === job.id
+        const copied = job.kind === 'edit' && job.baseId === null
         const isPlan = job.kind === 'plan'
         const possible = job.baseId === project.activeId && !running
         return <article className="turn" key={job.id}>
-          <div className="request">
+          {!copied && <div className="request">
             {job.selection && <span className="ref"><MousePointer2 size={13}/>已选元素</span>}
             {job.plan ? <details><summary><FileText size={14}/>按计划构建<ChevronDown size={13}/></summary><p>{job.plan}</p></details>
               : <p>{job.instruction}</p>}
-          </div>
+          </div>}
           <div className="agent">
             <div className="agent-name">
               <span className="agent-logo">{job.kind === 'edit' ? <CodeXml size={15}/> : <img src="/mark.svg" alt="" width="20" height="20"/>}</span>
-              <b>{job.kind === 'edit' ? '代码编辑' : 'Codex'}</b>
+              <b>{copied ? '项目副本' : job.kind === 'edit' ? '代码编辑' : 'Codex'}</b>
               <time dateTime={new Date(job.createdAt).toISOString()}>{clock.format(job.createdAt)}</time>
               {job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" onClick={() => {
                 if (!insert(job.plan || job.instruction)) setIssue('添加后超过字数上限，请先精简输入内容。')
