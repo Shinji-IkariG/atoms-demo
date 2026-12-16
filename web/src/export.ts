@@ -34,7 +34,7 @@ export function exportPage(title: string, version: Version) {
     version.contentAI ? '<aside>离线版无法实时生成，请手动编辑。</aside>' : '',
     '<iframe title="应用" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>',
     '<footer><span role="status" aria-describedby="edit-note" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><small id="edit-note"></small><output></output>',
-    '<div hidden>有数据未保存，刷新或关闭前请下载最近一次有效记录。 <button type="button">下载 JSON 备份</button></div></footer>',
+    '<div hidden>有数据未保存，刷新或关闭前请下载最近一次有效记录。 <button type="button" id="retry" disabled>重试最近一次保存</button> <button type="button" id="backup">下载 JSON 备份</button></div></footer>',
     '<script>',
     'const bundle=' + bundle + ';document.title=bundle.title;',
     'const frame=document.querySelector("iframe"), out=document.querySelector("output");',
@@ -63,7 +63,7 @@ export function exportPage(title: string, version: Version) {
       if(draft || pending!==null)window.addEventListener("beforeunload",confirmLeave);
       else window.removeEventListener("beforeunload",confirmLeave);
     }
-    recovery.querySelector("button").onclick=()=>{
+    document.getElementById("backup").onclick=()=>{
       if(pending===null)return;
       const link=document.createElement("a");
       const url=URL.createObjectURL(new Blob([pending],{type:"application/json;charset=utf-8"}));
@@ -78,18 +78,37 @@ export function exportPage(title: string, version: Version) {
       out.textContent=message;
     }
     if(blocked)showError(blocked);
-    let latest=0, revision=0, queue=Promise.resolve();
+    const retry=document.getElementById("retry");
+    let latest=0, queue=Promise.resolve();
+    let edited=false, pendingProtected=false;
+    function checkBaseline(){
+      if(blocked)return;
+      try{
+        if(localStorage.getItem(bundle.key)===baseline)return;
+        blocked="本地数据已变更，已停止保存。请先下载本页记录再刷新。";
+      }catch{
+        blocked="无法读取原有本地数据，已停止保存。请先下载本页记录再刷新。";
+      }
+      retry.disabled=true;
+      if(!fault)showError(blocked);
+    }
+    window.addEventListener("storage",event=>{
+      if(event.key!==null && event.key!==bundle.key)return;
+      checkBaseline();
+    });
+    retry.onclick=()=>{
+      if(!retry.disabled && pending!==null && !blocked)save(pending,pendingProtected);
+    };
     async function save(snapshot,protectedWrite){
-      const attempt=++latest, start=++revision;
+      const attempt=++latest;
+      retry.disabled=true;
+      pendingProtected=protectedWrite;
       pending=snapshot;
       updateGuard();
       cancelAnimationFrame(paint);
       function commit(){
+        checkBaseline();
         if(blocked)return;
-        if(localStorage.getItem(bundle.key)!==baseline){
-          blocked="本地数据已变更，已停止保存。请先下载本页记录再刷新。";
-          return;
-        }
         localStorage.setItem(bundle.key,snapshot);
         baseline=snapshot;
         writes++;
@@ -107,7 +126,8 @@ export function exportPage(title: string, version: Version) {
       }catch{
         if(attempt!==latest)return;
         recovery.hidden=false;
-        if(!fault && !protectedWrite && !blocked)showError("此浏览器无法保存本地数据");
+        retry.disabled=!!blocked;
+        if(!fault && !pendingProtected && !blocked)showError("此浏览器无法保存本地数据");
         return;
       }
       if(attempt!==latest)return;
@@ -119,10 +139,10 @@ export function exportPage(title: string, version: Version) {
       pending=null;
       updateGuard();
       recovery.hidden=true;
-      if(fault || protectedWrite || revision!==start)return;
+      if(fault || pendingProtected)return;
       out.textContent="";
       paint=requestAnimationFrame(()=>{
-        note.textContent="";
+        note.textContent=edited?"最近的输入尚未确认保存。":"";
         receipt.textContent="本次打开已保存到本地 "+writes+" 次";
       });
     }
@@ -136,11 +156,13 @@ export function exportPage(title: string, version: Version) {
       }else if(data.type==="save"){
         const snapshot=JSON.stringify(data.values);
         const protectedWrite=data.initializing && out.textContent===protectedStorage;
+        edited=false;
         save(snapshot,protectedWrite);
       }else if(!fault && !blocked){
-        if(["storage-protected","storage-full","offline-edit"].includes(data.type))revision++;
+        if(pending!==null && ["storage-protected","storage-full"].includes(data.type))pendingProtected=true;
         if(data.type==="storage-protected")showError(protectedStorage);
         if(data.type==="storage-full")showError("数据超过 100 KB");
+        if(data.type==="offline-edit")edited=true;
         if(data.type==="offline-edit" && !out.textContent){
           cancelAnimationFrame(paint);
           note.textContent="本次打开已成功写入本地 "+writes+" 次。最近的输入尚未确认保存，若已主动放弃，可忽略此提示。";
