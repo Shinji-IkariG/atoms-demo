@@ -6,12 +6,31 @@ type Values = AppState['values']
 type Batch = { first: SaveState, latest?: Values, build?: string, conflict?: boolean }
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
+// PostgreSQL jsonb may reorder object keys, including nested ones.
+function snapshot(values: Values) {
+  return JSON.stringify(values, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+      : value)
+}
+
 // A frame only emits snapshots. Keep both the unacknowledged write and the
 // newest snapshot on the project until their revisions have been confirmed.
 export function useAppData(workspace: Workspace, onSaved: (data: AppState) => void, receive: (ws: Workspace) => void) {
   const id = workspace.project.id
   const key = 'writes-' + id
-  const [restored] = useState(() => recall<Batch | null>(key, null))
+  const [restored] = useState(() => {
+    const batch = recall<Batch | null>(key, null)
+    if (!batch || batch.conflict) return batch
+    // Quota can leave the snapshot intact without its conflict marker.
+    const { first, build } = batch
+    const { project, data } = workspace
+    const staleVersion = project.activeId !== first.versionId && project.activeId !== build
+    // A lost response can leave an already accepted first write in the queue.
+    const accepted = data.revision === first.revision + 1 && snapshot(data.values) === snapshot(first.values)
+    if (staleVersion || (data.revision !== first.revision && !accepted)) batch.conflict = true
+    return batch
+  })
   const queue = useRef<Batch | null>(restored)
   const follows = 'follow-' + id
   const upcoming = useRef(recall<{ id:string, baseId:string | null } | null>(follows, null))
