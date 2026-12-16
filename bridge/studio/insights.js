@@ -2,7 +2,7 @@ function insights(s) {
   if (!s.cfg.insights || !s.brand) return
   const { el, field, btn } = s
   const brandId = s.brand.id
-  const today = s.today()
+  let today = s.today()
   const question = el('textarea', { required: true, rows: 2, maxlength: 600 })
   const source = el('input', { required: true, maxlength: 120 })
   const date = el('input', { type: 'date', required: true, value: today, max: today })
@@ -37,9 +37,15 @@ function insights(s) {
       date: date.value, mentioned: mentioned.value === 'yes', note: note.value.trim()
     }
     if (s.commit({ ...s.db, signals: [record, ...s.db.signals] }, '已保存回答记录')) {
-      s.markDirty(false)
-      s.refresh()
+      clearForm()
+      refreshRecords()
+      if (!matches(record)) s.notify('已保存回答记录，当前筛选条件下不可见。')
     }
+  }
+  function clearForm() {
+    form.reset()
+    date.value = today
+    track()
   }
   const form = el('form', { class: 'panel stack', onSubmit: save, onInput: track, onChange: track },
     el('h3', {}, '记录一条回答'),
@@ -53,9 +59,7 @@ function insights(s) {
       el('button', { type: 'submit', class: 'primary' }, '保存记录'),
       btn('清空表单', () => {
         if (dirty()) s.confirm('清空尚未保存的回答记录？', () => {
-          form.reset()
-          date.value = today
-          track()
+          clearForm()
           question.focus()
         })
       })))
@@ -68,8 +72,7 @@ function insights(s) {
       if (!s.live() || dirty()) return
       const signals = s.db.signals.filter(item => item.brandId !== brandId || item.id !== record.id)
       if (s.commit({ ...s.db, signals }, '已删除回答记录')) {
-        s.markDirty(false)
-        s.refresh()
+        refreshRecords()
       }
     })
   }
@@ -100,43 +103,102 @@ function insights(s) {
         btn('删除记录', () => remove(record), 'danger')))
   }
   const search = el('input', { type: 'search', onInput: render })
-  const summary = el('div', { class: 'grid', role: 'status' })
-  const list = el('div', { class: 'stack' })
-  const records = s.signals.filter(item => item.brandId === brandId).sort((a, b) => b.date.localeCompare(a.date))
-  function metric(label, value) {
-    return el('div', { class: 'card stack' },
-      el('span', { class: 'muted' }, label), el('strong', { class: 'stat' }, value))
+  const origin = el('select', { 'aria-label': '来源筛选', onChange: render })
+  const bound = () => el('input', { type: 'date', min: '0001-01-01', max: '9999-12-31',
+    onInput: render, onChange: render })
+  const start = bound(), end = bound()
+  const summary = el('section', { class: 'stack', role: 'status', 'aria-label': '提及统计' })
+  const list = el('div', { class: 'stack', tabindex: '-1' })
+  let records
+  function refreshRecords() {
+    records = s.signals.filter(item => item.brandId === brandId).sort((a, b) => b.date.localeCompare(a.date))
+    const chosen = origin.value
+    const names = new Set(records.map(r => r.source))
+    if (chosen) names.add(chosen)
+    origin.replaceChildren(el('option', { value: '' }, '全部来源'),
+      ...Array.from(names).sort().map(name => el('option', { value: name }, name)))
+    origin.value = chosen
+    render()
+  }
+  function clearFilters() {
+    for (const input of [search, origin, start, end]) input.value = ''
+    refreshRecords()
+  }
+  function matches(item) {
+    const query = search.value.trim().toLowerCase()
+    return (!origin.value || item.source === origin.value)
+      && (!start.value || item.date >= start.value) && (!end.value || item.date <= end.value)
+      && (item.question.toLowerCase().includes(query) || item.source.toLowerCase().includes(query))
+  }
+  const stats = rows => ({ hits: rows.filter(r => r.mentioned).length, total: rows.length })
+  const percent = stat => Number((100 * stat.hits / stat.total).toFixed(2)) + '%'
+  function difference(last, current) {
+    if (!last.total || !current.total) return '样本不足'
+    // Subtract the exact fractions, not two rounded percentages.
+    const points = 100 * (current.hits * last.total - last.hits * current.total) / (last.total * current.total)
+    if (points && Math.abs(points) < .01) return (points > 0 ? '上升' : '下降') + '不足 0.01 个百分点'
+    return (points > 0 ? '+' : '') + Number(points.toFixed(2)) + ' 个百分点'
   }
   function render() {
-    const query = search.value.trim().toLowerCase()
-    const rows = records.filter(item => item.question.toLowerCase().includes(query)
-      || item.source.toLowerCase().includes(query))
-    const total = rows.length
-    const count = rows.filter(item => item.mentioned).length
+    const invalid = !start.validity.valid || !end.validity.valid
+    if (invalid || (start.value && end.value && start.value > end.value)) {
+      summary.replaceChildren(el('span', { role: 'alert' }, invalid
+        ? '请填写有效日期，或清除筛选。' : '开始日期不能晚于结束日期。'))
+      list.replaceChildren()
+      return
+    }
+    const rows = records.filter(matches)
+    const all = stats(rows)
+    // The anchor is a local calendar label. UTC arithmetic only moves between labels, even over DST.
+    const anchor = new Date(today)
+    const monday = anchor.getUTCDate() - (anchor.getUTCDay() + 6) % 7
+    function day(offset) {
+      const d = new Date(anchor)
+      d.setUTCDate(monday + offset)
+      return d.toISOString().slice(0, 10)
+    }
+    function week(offset) {
+      const from = day(offset), to = day(offset + 6)
+      return { from, to, ...stats(rows.filter(r => r.date >= from && r.date <= to && r.date <= today)) }
+    }
+    const last = week(-7), current = week(0)
+    function period(label, item) {
+      return el('section', { class: 'week-rate', 'aria-label': label + '提及率' },
+        el('strong', {}, label), el('small', {}, item.from + ' 至 ' + item.to),
+        el('div', { class: 'row' }, el('strong', { class: 'stat' }, item.total ? percent(item) : '样本不足'),
+          item.total > 0 && el('span', {}, item.hits + ' / ' + item.total)))
+    }
     summary.replaceChildren(
-      metric('回答记录', total),
-      metric('未提及', total - count),
-      metric('提及率（已提及 / 全部回答）', total
-        ? (count * 100 / total).toFixed(1) + '%（' + count + ' / ' + total + '）' : '—'))
+      el('div', { class: 'toolbar' }, el('h3', {}, '自然周提及率'),
+        el('strong', { class: 'week-delta' }, '本周较上周 ' + difference(last, current))),
+      el('div', { class: 'week-rates' }, period('上周', last), period('本周', current)),
+      el('p', { class: 'muted' }, '按设备本地日期，周一至周日，本周截至今天。仅统计当前' + s.cfg.entity +
+        '筛选后的手工记录，含起止两天。提及率 = 已提及次数 / 回答总数，每条回答计一次，不自动监测排名。'),
+      all.total ? el('div', { class: 'toolbar' },
+        el('strong', {}, '筛选汇总 · 提及率 ' + percent(all) + '（' + all.hits + ' / ' + all.total + '）· 未提及 ' + (all.total - all.hits)),
+        btn('查看记录（' + all.total + '）', () => { list.focus({ preventScroll: true }); list.scrollIntoView({ block: 'start' }) })) :
+        el('p', {}, records.length ? '没有匹配的回答，请调整筛选条件。' : '还没有回答记录，请先填写实际观察到的回答。'))
     list.replaceChildren(...rows.map(card))
-    if (!total) list.append(query
-      ? s.empty('没有匹配的回答', '请更换问题或来源关键词。', btn('清除检索', () => {
-        search.value = ''
-        render()
-        search.focus()
-      }))
-      : s.empty('还没有回答记录', '拿到实际回答后，先记下问题、来源和提及情况。'))
   }
-  render()
+  refreshRecords()
   s.main.append(el('div', { class: 'stack' },
-    el('header', {},
+    el('header', { class: 'toolbar' },
       el('h2', {}, s.brand.name + ' · GEO 问题与引用证据'),
-      el('p', { class: 'muted' }, '仅整理手工记录的回答，不自动监控，也不评估排名。')),
-    form,
+      btn('添加回答', () => question.focus(), 'primary')),
     el('section', { class: 'panel stack' },
-      el('h3', {}, '回答记录与提及统计'),
-      field('按问题或回答来源检索', search),
-      summary,
-      el('p', { class: 'muted' }, '仅统计当前' + s.cfg.entity + '符合检索条件的回答。每条记录计一次，同一问题可重复计入。提及率按回答是否提及计算，与是否填写引用备注无关。'),
-      list)))
+      el('div', { class: 'toolbar' }, el('h3', {}, '回答记录与提及统计'), btn('清除筛选', clearFilters)),
+      el('div', { class: 'signal-filters' },
+        field('按问题或回答来源检索', search), field('来源筛选', origin),
+        field('开始日期', start), field('结束日期', end)),
+      summary),
+    form, list))
+  const timer = setInterval(() => {
+    const next = s.today()
+    if (today === next) return
+    if (!dirty()) date.value = next
+    today = next
+    date.max = today
+    render()
+  }, 15000)
+  s.onLeave(() => clearInterval(timer))
 }

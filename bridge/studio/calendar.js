@@ -26,7 +26,19 @@ function calendar(s) {
   const focus = tasks.find(t => t.id === params.highlight)
   const today = s.today()
   const date = (edit || resultTask || focus)?.at.slice(0, 10) || (valid(params.date) ? params.date : today)
-  const go = data => s.go('calendar', data)
+  // Calendar labels come from local time. Step through civil dates without a DST-sensitive 24-hour offset.
+  function weekOf(day) {
+    const anchor = new Date(day)
+    const monday = anchor.getUTCDate() - (anchor.getUTCDay() + 6) % 7
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(anchor)
+      d.setUTCDate(monday + i)
+      return d.toISOString().slice(0, 10)
+    })
+  }
+  const week = weekOf(today)
+  const weekly = params.week === true && week.includes(date)
+  const go = data => s.go('calendar', { week: weekly, ...data })
   const open = (date, highlight) => go({ date, highlight })
   const row = (...nodes) => el('div', { class: 'row' }, nodes)
   const stack = (...nodes) => el('section', { class: 'panel stack' }, nodes)
@@ -44,9 +56,11 @@ function calendar(s) {
         .some(key => original[key] !== current[key]))
         return s.notify('任务已变更，请重新打开日历核对。', 'error')
     }
+    const nextDate = target ? target.at.slice(0, 10) : date
+    if (weekly && !weekOf(s.today()).includes(nextDate)) message += '。新日期在本周之外，已切换到对应月份。'
     if (s.commit({ ...s.db, tasks: next }, message)) {
       s.markDirty(false)
-      open(target ? target.at.slice(0, 10) : date, target?.id)
+      open(nextDate, target?.id)
     }
   }
   function replace(task, changes) {
@@ -165,17 +179,17 @@ function calendar(s) {
     open(start.toISOString().slice(0, 10))
   }
   const days = el('div', { class: 'days' }, Array.from('一二三四五六日', d => el('span', {}, d)))
-  const ordered = [...tasks].sort((a, b) => a.at.localeCompare(b.at))
+  const ordered = tasks.filter(t => !weekly || week.includes(t.at.slice(0, 10))).sort((a, b) => a.at.localeCompare(b.at))
   const pending = ordered.filter(t => t.status === 'planned')
-  for (let i = 1; i <= last.getUTCDate(); i++) {
-    const key = prefix + pad(i)
+  const dates = weekly ? week : Array.from({ length: last.getUTCDate() }, (_, i) => prefix + pad(i + 1))
+  if (!weekly) for (let i = 0; i < offset; i++) days.append(el('span'))
+  for (const key of dates) {
     const count = ordered.filter(t => t.at.startsWith(key)).length
     const left = pending.filter(t => t.at.startsWith(key)).length
-    const cell = btn(String(i), () => open(key), key === date ? 'primary' : 'secondary', {
+    const cell = btn(String(Number(key.slice(8))), () => open(key), key === date ? 'primary' : 'secondary', {
       'aria-label': key + '，共' + count + '项，待办' + left + '项',
       'aria-pressed': String(key === date), 'aria-current': key === today ? 'date' : 'false'
     })
-    if (i === 1) for (let j = 0; j < offset; j++) days.append(el('span'))
     cell.append(el('small', {}, left ? String(left) : count ? '✓' : ''))
     days.append(cell)
   }
@@ -213,21 +227,26 @@ function calendar(s) {
   }
   const selected = ordered.filter(t => t.at.startsWith(date))
   const add = () => go({ date, docId: approved[0].id })
-  s.main.append(el('div', { class: 'split' },
-    stack(el('h2', {}, year + ' 年 ' + month + ' 月'),
-      row(btn('上个月', () => move(-1), 'secondary', { disabled: prefix === '0001-01-' }),
-        btn('今天', () => open(s.today())),
-        btn('下个月', () => move(1), 'secondary', { disabled: prefix === '9999-12-' })),
-      days, note('日期下方显示待办数，✓ 表示当天全部完成。')),
-    stack(row(el('h2', {}, date), approved.length ? btn('新建排期', add, 'primary') : null),
-      !approved.length && s.empty('需要已审定稿件', '审定后即可新建排期。', library()),
-      selected.length ? selected.map(card) : note('当天没有安排。'))),
-    stack(el('h2', {}, '全部待办 · ' + pending.length),
+  s.main.append(
+    el('div', { class: 'row', role: 'group', 'aria-label': '日历视图' },
+      btn('月视图', () => go({ week: false, date }), 'secondary', { 'aria-pressed': String(!weekly) }),
+      btn('本周', () => go({ week: true, date: s.today() }), 'secondary', { 'aria-pressed': String(weekly) })),
+    el('div', { class: 'split' },
+      stack(el('h2', {}, weekly ? '本周排期' : year + ' 年 ' + month + ' 月'),
+        weekly ? note(week[0] + ' 至 ' + week[6] + ' · 周一至周日，按排期日期筛选。')
+          : row(btn('上个月', () => move(-1), 'secondary', { disabled: prefix === '0001-01-' }),
+            btn('今天', () => open(s.today())),
+            btn('下个月', () => move(1), 'secondary', { disabled: prefix === '9999-12-' })),
+        days, note('日期下方显示待办数，✓ 表示当天全部完成。')),
+      stack(row(el('h2', {}, date), approved.length ? btn('新建排期', add, 'primary') : null),
+        !approved.length && s.empty('需要已审定稿件', '审定后即可新建排期。', library()),
+        selected.length ? selected.map(card) : note('当天没有安排。'))),
+    stack(el('h2', {}, (weekly ? '本周待办 · ' : '全部待办 · ') + pending.length),
       pending.length ? pending.map(t => row(status(t),
         btn(plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
         btn('改期', () => go({ taskId: t.id })))) : note('暂无待办。')))
   const records = ordered.filter(t => recorded(t) || t.status === 'done').reverse()
-  if (records.length) s.main.append(stack(el('h2', {}, '执行记录 · ' + records.length),
+  if (records.length) s.main.append(stack(el('h2', {}, (weekly ? '本周执行记录 · ' : '执行记录 · ') + records.length),
     records.map(t => row(status(t),
       btn('查看记录 · ' + plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
       note(recorded(t) ? '执行时间 · ' + when(t.execution.at) : '未填写执行结果')))))
@@ -236,10 +255,20 @@ function calendar(s) {
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'center' })
   } else if (params.highlight) s.notify('当前客户下未找到该任务。', 'error')
-  if (badges.length) {
-    const tick = () => badges.forEach(update => update())
-    tick()
+  if (badges.length || weekly) {
+    // Edit forms return above. Only roll the read-only week forward, leaving active inputs intact.
+    let current = today
+    const tick = () => {
+      if (weekly && current !== s.today()) {
+        current = s.today()
+        if (!week.includes(current)) return go({ week: true, date: current })
+        days.querySelectorAll('button').forEach((cell, i) =>
+          cell.setAttribute('aria-current', week[i] === current ? 'date' : 'false'))
+      }
+      badges.forEach(update => update())
+    }
     const timer = setInterval(tick, 15000)
     s.onLeave(() => clearInterval(timer))
+    tick()
   }
 }
