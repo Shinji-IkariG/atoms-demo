@@ -249,9 +249,13 @@ async function initialize(e) {
     addEventListener('input', event => {
       if (!event.isTrusted) return
       // A standalone field can stay dirty across saves. Retire its last offline receipt on each edit.
-      if (e.data.offline === true) send({ type:'offline-edit' })
-      submission = activation = null
       const target = eventTarget(event)
+      // Draft heuristics include names and containers. Only explicit search controls keep a receipt.
+      if (e.data.offline === true &&
+          !(target instanceof Element && closest(target, 'input[type="search"],[role="searchbox"]') === target)) {
+        send({ type:'offline-edit' })
+      }
+      submission = activation = null
       const owner = target.form instanceof HTMLFormElement ? target.form : target
       if (owner !== target && !hasDraft(owner) && !closest(owner, query) &&
           !closest(target, query) && closest(target, 'input,textarea,select') === target) {

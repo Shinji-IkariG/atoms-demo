@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 test('离线表单取消刷新保留草稿，写入失败仍保护，保存后和搜索时直接刷新', async ({ page, context }, info) => {
   const id = '11111111-1111-4111-8111-111111111111'
   const files = {
-    html:'<form><input type="search" aria-label="搜索"><input aria-label="标题"><button>保存</button></form>',
+    html:'<form><input type="search" aria-label="搜索"><input aria-label="标题"><button>保存</button></form><input role="searchbox" aria-label="筛选"><input name="query" aria-label="备注">',
     css:'',
     js:`
       const field = document.querySelectorAll('input')[1]
@@ -37,6 +37,13 @@ test('离线表单取消刷新保留草稿，写入失败仍保护，保存后�
   const app = page.frameLocator('iframe')
   const title = app.getByLabel('标题')
   const receipt = page.locator('footer span')
+  async function searchAndClear() {
+    for (const label of ['搜索', '筛选']) {
+      const field = app.getByLabel(label)
+      await field.fill('春')
+      await field.clear()
+    }
+  }
   const dialogs:string[] = []
   page.on('dialog', async dialog => {
     dialogs.push(dialog.type())
@@ -45,13 +52,15 @@ test('离线表单取消刷新保留草稿，写入失败仍保护，保存后�
   await title.click()
   await page.reload()
   await app.getByLabel('搜索').fill('春')
-  await expect(receipt).toHaveText('本地保存待确认')
+  await expect(receipt).toHaveText('离线副本 · 数据仅存于此浏览器')
   await page.reload()
   await expect(app.getByLabel('搜索')).toHaveValue('')
   expect(dialogs).toEqual([])
 
   await title.click()
   await title.fill('春日')
+  await expect(receipt).toHaveText('本地保存待确认')
+  await searchAndClear()
   await expect(receipt).toHaveText('本地保存待确认')
   await page.evaluate(() => location.reload())
   await expect.poll(() => dialogs).toEqual(['beforeunload'])
@@ -64,6 +73,8 @@ test('离线表单取消刷新保留草稿，写入失败仍保护，保存后�
     }
   })
   await app.getByText('保存').click()
+  await expect(page.locator('output')).toHaveText('此浏览器无法保存本地数据')
+  await searchAndClear()
   await expect(page.locator('output')).toHaveText('此浏览器无法保存本地数据')
   await expect(receipt).toBeEmpty()
   await page.evaluate(() => location.reload())
@@ -80,6 +91,11 @@ test('离线表单取消刷新保留草稿，写入失败仍保护，保存后�
   await app.getByText('保存').click()
   await expect(receipt).toHaveText('本次打开已保存到本地 1 次')
   await expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable:true })))).toBe(true)
+  await searchAndClear()
+  await expect(receipt).toHaveText('本次打开已保存到本地 1 次')
+  await expect(page.locator('#edit-note')).toBeEmpty()
+  await app.getByLabel('备注').fill('普通输入')
+  await expect(receipt).toHaveText('本地保存待确认')
   await page.reload()
   await expect(title).toHaveValue('夏日')
   expect(dialogs).toEqual(['beforeunload', 'beforeunload'])
