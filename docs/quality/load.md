@@ -1,10 +1,13 @@
 # 工作区并发与隔离检查
 
-在已安装依赖的仓库根目录运行。先准备独占的临时 PostgreSQL 实例，导出其本机映射端口 `PGPORT` 和密码文件路径 `PG_PASSWORD_FILE`，按实例配置 `PGUSER`、`PGDATABASE`。清除继承的 `PGPASSWORD`，将 `PGHOST` 设为 `127.0.0.1`。脚本无法判断本机端口是否转发到共享数据库，运行前须确认端口属于临时实例。
+在已安装依赖的仓库根目录运行。先准备独占的临时 PostgreSQL 实例，导出其本机映射端口 `PGPORT` 和密码文件路径 `PG_PASSWORD_FILE`，设置测试账号 `PGUSER` 和 `PGDATABASE=atoms`。可使用独立服务。若本树已配置专用环境，先执行 `. .local/qa/runtime.env`。清除继承的 `PGPASSWORD` 和 `DATABASE_URL`，将 `PGHOST` 设为 `127.0.0.1`。脚本无法判断本机端口是否转发到共享数据库，运行前须确认端口属于临时实例。
+
+端口须为 1024 至 65535 的十进制整数，无前导零。若设置了 `PG_LOCAL_PORT`，它也须与 `PGPORT` 一致。
 
 ```sh
+node --test tests/ops-isolation.test.ts
 pnpm exec vite build
-node scripts/check-workspace-load.ts
+NODE_ENV=test LOAD_TEST_PORT="${PGPORT:?}" node scripts/check-workspace-load.ts
 ```
 
 脚本通过 `isolated()` 创建随机测试 schema，通过 `serve` 在回环地址的系统分配端口启动 Web 服务。它只访问本次启动的进程，拒绝命令行参数和重定向。生成器使用 fixture，测试不提交生成任务，无需启动模型服务。正常完成、检查失败或收到 SIGINT、SIGTERM 时会尝试关闭服务和连接并删除测试 schema。

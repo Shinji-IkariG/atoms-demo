@@ -68,12 +68,17 @@ async function restore(pool: Pool, backup: Map<string, string>) {
 async function rehearse() {
   const env = process.env
   const port = Number(env.PGPORT)
-  if (env.NODE_ENV !== 'test' || env.UPGRADE_TEST_PORT !== env.PGPORT ||
-      !Number.isInteger(port) || port < 1024 || port > 65535 || env.PGHOST !== '127.0.0.1' ||
-      env.PGDATABASE !== 'atoms' || !env.PG_PASSWORD_FILE || env.PGPASSWORD) {
+  if (process.argv.length !== 2 || env.NODE_ENV !== 'test' || env.UPGRADE_TEST_PORT !== env.PGPORT ||
+      !Number.isInteger(port) || String(port) !== env.PGPORT || port < 1024 || port > 65535 ||
+      (env.PG_LOCAL_PORT !== undefined && env.PG_LOCAL_PORT !== env.PGPORT) ||
+      env.PGHOST !== '127.0.0.1' || env.PGDATABASE !== 'atoms' || !env.PGUSER?.trim() ||
+      !env.PG_PASSWORD_FILE?.trim() || env.PGPASSWORD !== undefined || env.DATABASE_URL !== undefined) {
     throw Error('Dedicated test database required')
   }
-  const sql = execFileSync('git', ['--no-replace-objects', 'show', baseline], { encoding: 'utf8' })
+  const sql = execFileSync('git', ['--no-replace-objects', 'cat-file', 'blob', baseline], {
+    encoding: 'utf8',
+    env: { ...env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
+  })
   const db = await isolated()
   const pool = connect(db.schema)
   try {

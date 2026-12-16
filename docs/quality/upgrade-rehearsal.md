@@ -1,12 +1,15 @@
 # PostgreSQL 升级与还原演练
 
-在仓库根目录使用 Node.js 24.14 以上版本、已安装的 pnpm 依赖和专用空闲 PostgreSQL 17 测试实例。无需启动 Web、bridge 或模型服务。Git 本地对象库必须包含公开版的 `server/schema.sql`。脚本通过 `git show` 按文件对象读取固定内容，缺少对象时先补齐公开版历史，不可改用当前建表文件。
+在仓库根目录使用 Node.js 24.14 以上版本、已安装的 pnpm 依赖和专用空闲 PostgreSQL 17 测试实例。无需启动 Web、bridge 或模型服务。Git 本地对象库必须包含公开版的 `server/schema.sql`。脚本设置 `GIT_NO_LAZY_FETCH=1` 并禁用传输协议，通过 `git --no-replace-objects cat-file blob` 读取固定对象。对象缺失时在连接数据库前退出，须先离线补齐公开版历史，不可改用当前建表文件。
 
 ## 运行
 
-确认实例专供本次测试，无在途任务和真实数据。独立数据库服务也可使用。通过测试环境预先导出 `PGHOST=127.0.0.1`、专用高端口 `PGPORT`、`PGDATABASE=atoms`、`PGUSER` 和测试密码文件路径 `PG_PASSWORD_FILE`，不设置 `PGPASSWORD`。账号需能创建 schema。若本工作树已配置专用测试环境，可先执行 `. .local/qa/runtime.env`。核对端口归属后运行以下命令，环境检查本身无法识别共享实例。
+确认实例专供本次测试，无在途任务和真实数据。独立数据库服务也可使用。通过测试环境预先导出 `PGHOST=127.0.0.1`、专用高端口 `PGPORT`、`PGDATABASE=atoms`、`PGUSER` 和测试密码文件路径 `PG_PASSWORD_FILE`，不设置 `PGPASSWORD` 和 `DATABASE_URL`。账号需能创建 schema。若本工作树已配置专用测试环境，可先执行 `. .local/qa/runtime.env`。核对端口归属后运行以下命令，环境检查本身无法识别共享实例。
+
+端口须为 1024 至 65535 的十进制整数，无前导零。若设置了 `PG_LOCAL_PORT`，它也须与 `PGPORT` 一致。
 
 ```sh
+node --test tests/ops-isolation.test.ts
 pnpm typecheck
 NODE_ENV=test UPGRADE_TEST_PORT="${PGPORT:?}" node scripts/check-upgrade.ts
 ```
