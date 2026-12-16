@@ -5,6 +5,7 @@ import { architectureRows } from '../../shared/intent-view.ts'
 import { recall, remember } from './client.ts'
 import { approvedCriteria } from './approved-criteria.ts'
 import { ApprovedCriteria } from './ApprovedCriteria.tsx'
+import { CheckScope } from './CheckPanel.tsx'
 import './intent.css'
 
 type Props = { manual:boolean, projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
@@ -26,6 +27,7 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
     const saved = recall<unknown>(key, null)
     return brief.checks.map((_, i) => Array.isArray(saved) && saved[i] === true)
   })
+  const remaining = done.filter(value => !value).length
   const [saved, setSaved] = useState(true)
   function toggle(index:number) {
     const next = done.map((value, i) => i === index ? !value : value)
@@ -35,6 +37,8 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
     {manual && <p className="manual-hint">手动模式 · 以下为原版设计。AI 功能未启用，请仅勾选实际完成的验收项。</p>}
+    <CheckScope report={version.verification}/>
+    {done.length > 0 && <p><b>{remaining ? `人工验收清单还有 ${remaining} 项待核对` : '人工验收清单已全部勾选'}</b></p>}
     <p>{brief.goal}</p>
     {criteria.length > 0 && <ApprovedCriteria manual={manual} scope={projectId+'-'+version.id} number={version.number} items={criteria} suggest={suggest}/>}
     <details className="decision-trace">
@@ -79,7 +83,7 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
       <h3>限制</h3>
       <ul>{brief.limits.map((line,i) => <li key={i}>{line}</li>)}</ul>
     </>}
-    <h3 ref={acceptance} tabIndex={-1}>人工验收 · {done.filter(Boolean).length} / {done.length}</h3>
+    <h3 ref={acceptance} tabIndex={-1}>人工验收 · {done.length - remaining} / {done.length}</h3>
     <p>请在预览中逐项核对。勾选仅保存在本标签页，不影响自动检查结果。</p>
     {brief.checks.map((line,i) => <label key={i}>
       <input type="checkbox" checked={done[i]} onChange={() => toggle(i)}/>{line}

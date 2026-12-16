@@ -39,8 +39,20 @@ export function reportLabel(report: Report | null) {
   if (![report.desktop, report.mobile, ...(report.previous ? [report.previous] : [])].every(good)) return '检查有提醒'
   if (readback(report) === 'inconclusive') return '所列步骤通过 · 重开待确认'
   if (readback(report) === 'ok') return '所列步骤与重开通过'
-  if (report.desktop.step) return '所列步骤通过'
+  if (report.desktop.step) return '所列步骤通过 · 未验证重开'
   return report.previous ? '仅回归上版步骤 · 本版交互未测' : '页面可见 · 交互未测'
+}
+export function CheckScope({ report }: { report: Report | null }) {
+  const repeat = readback(report)
+  const label = reportLabel(report)
+  return <p>
+    <b className={label === '检查有提醒' || repeat === 'inconclusive' ? 'problem' : undefined}>
+      {report ? '最近自动检查 · ' + label : '暂无浏览器检查记录'}
+    </b>
+    {report && !repeat && (!report.desktop.step || label === '检查有提醒') && ' · 未验证重开'}
+    {repeat === 'inconclusive' && '。请手动保存后刷新预览核对。'}
+    <br/>浏览器只检查页面显示和列出的操作，未核对真实数据。需求是否满足，请逐项人工验收。
+  </p>
 }
 function scenarioText(scenario: Scenario) {
   return scenario.steps.map(({ action, selector, value }, index) =>
@@ -61,7 +73,7 @@ export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | '
   if (hidden) return null
   const failed = details(version).find(row => !good(row.item))
   const report = version.verification
-  const issue = !checks.pending && (checks.error || failed || reopenIssue(report))
+  const issue = !checks.pending && (checks.error || failed || reopenIssue(report) || readback(report) === 'inconclusive')
   const Icon = checks.pending ? LoaderCircle : issue ? CircleAlert : report && version.scenario ? CircleCheck : ListChecks
   const name = version.scenario?.name
   const result = checks.pending ? '正在检查桌面和手机' : checks.error ? '检查未保存' : failed ?
@@ -114,6 +126,7 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
         {checks.pending ? '检查中' : '重新检查'}
       </button>
     </div>
+    <CheckScope report={report}/>
       {(attention.length > 0 || !!repeatWarning) && <div className="repair-row">
         <b className="problem">{[diagnosis,repeatWarning].filter(Boolean).join('。')}</b>
         {suggest ? <>
@@ -153,12 +166,12 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
           {item.wrote && <small>观察到应用试写数据</small>}
         </div>
       </div>)}
-      <div className={'result-row' + (repeatWarning ? ' problem' : '')}>
-        {repeatWarning ? <CircleAlert size={17}/> : repeat === 'ok' ? <CircleCheck size={17}/> : <ListChecks size={17}/>}
+      <div className={'result-row' + (repeatWarning || repeat === 'inconclusive' ? ' problem' : '')}>
+        {repeatWarning || repeat === 'inconclusive' ? <CircleAlert size={17}/> : repeat === 'ok' ? <CircleCheck size={17}/> : <ListChecks size={17}/>}
         <div>
           <b>重开验证 · 桌面</b>
-          <p>{repeat ? reopenNotes[repeat] : '未覆盖。没有适合重开的试写步骤。'}</p>
-          {repeat && <small>另用随机文字完成操作，再把试写数据交给一个新副本核对。未写入项目数据库。</small>}
+          <p>{repeat ? reopenNotes[repeat] : '未覆盖。如需保存数据，请手动保存后刷新预览核对。'}</p>
+          {repeat && <small>另用随机文字尝试操作，再把试写数据交给一个新副本核对。未写入项目数据库。</small>}
         </div>
       </div>
       <p>浏览器检查于 {stamp.format(report.at)} 保存。只覆盖列出的步骤，真实记录、服务器保存与其他设备仍需手动确认。</p>
