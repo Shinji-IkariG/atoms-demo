@@ -25,6 +25,17 @@ def clean(base):
         raise ValueError("dirty worktree")
 
 
+# Data formats require an explicit project path.
+PROJECT_FILES = {
+    ".dockerignore", ".gitignore", ".env.example", "Dockerfile",
+    "compose.yaml", "compose.local.yaml", "pnpm-lock.yaml",
+    "package.json", "tsconfig.json", "server/schema.sql",
+}
+SOURCE_SUFFIXES = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".sh",
+    ".css", ".html", ".svg", ".md", ".mdx",
+}
+
 BLOCK = re.compile(
     r"(^|/)(?:\.env[^/]*|[^/]*\.env|\.local|\.ssh|\.aws|\.npmrc|\.netrc|\.auth|\.codex|"
     r"id_(?:rsa|ed25519)|auth\.json|storageState\.json|cookies[^/]*|private[._-][^/]*|private|secrets?|credentials?|"
@@ -48,6 +59,8 @@ def manifest(head):
         meta, raw = entry.split(b"\t", 1)
         mode, _, oid = meta.decode().split()
         name = raw.decode()
+        if name not in PROJECT_FILES and Path(name).suffix not in SOURCE_SUFFIXES:
+            raise ValueError("blocked path outside release allowlist")
         if mode not in ("100644", "100755") or (name != ".env.example" and BLOCK.search(name)):
             raise ValueError("blocked path or unsupported file type")
         files[name] = (int(mode, 8) & 0o777, oid)
@@ -109,12 +122,15 @@ def main():
     os.umask(0o077)
     clean(args.base)
     if args.command in ("check", "all"):
-        result = subprocess.run(["pnpm", "check"])
-        print(f"pnpm check: {'FAIL' if result.returncode else 'PASS'} ({result.returncode})")
+        runner = "scripts/workspace.ts"
+        if runner not in manifest(args.base) or not Path(runner).is_file():
+            raise ValueError("missing tracked workspace runner")
+        result = subprocess.run(["node", runner, "run", "check"])
+        print(f"workspace check: {'FAIL' if result.returncode else 'PASS'} ({result.returncode})")
         result.check_returncode()
         clean(args.base)
     else:
-        print("pnpm check: SKIPPED")
+        print("workspace check: SKIPPED")
     if args.command in ("archive", "all"):
         pack(args.base)
     else:
