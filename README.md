@@ -35,11 +35,11 @@ Open the address printed by the [launcher](scripts/try-image.sh), usually [127.0
 
 1. **Try an app.** Under 体验应用, send a repair back for rework (社区维修站), check a batch of ceramic cups (陶杯验收簿) or review two weeks of brand mentions (品牌 GEO 工作台). You can try all three before creating a project.
 2. **Keep your work or start empty.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). The copy includes sample data and saved changes. To start without records, choose **空白副本（6）** (Blank copies) on the home page and pick an app.
-3. **Make a change.** Edit a heading or the code, choose **Save version** (保存版本), then check the preview. **Version history** (版本历史) lets you compare and restore versions. [Follow the editing and restore walkthrough](docs/creator-walkthrough.en.md#manual-edit).
+3. **Make a change.** In the repair project, choose **修改文本与主题** (**修改** on a phone). Change the heading, select **暂存文字**, pick **松石绿** and choose **保存版本**. Reload and look for v2, the new heading and the original repair data. [Follow the editing and restore walkthrough](docs/creator-walkthrough.en.md#manual-edit).
 
 To reuse only the prompt, open **Requirements and plan** (需求与方案). Copying the prompt to the home page ends the trial and leaves its data behind. Edit the text and choose **Save draft** (存为草稿).
 
-Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.sh` in the same directory with your original settings. Keep `.local/pg-password` with its database volume. The volume is tied to the original directory. For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. [Image guide](docs/dockerhub.md) · [Port changes and restarts](docs/self-host.en.md#image-install) · [Manual mode from source](docs/self-host.en.md#without-ai)
+Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.sh` in the same directory with your original settings. Keep `.local/pg-password` with its database volume. The volume is tied to the original directory. For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. [Image guide](docs/dockerhub.md) · [Port changes and restarts](docs/self-host.en.md#image-install) · [Manual mode from source](docs/self-host.en.md#without-ai) · [Backup and restore](docs/image-recovery.en.md) · [Upgrade and rollback](docs/image-upgrade.en.md)
 
 ## Start with one sentence
 
