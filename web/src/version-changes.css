@@ -1,0 +1,9 @@
+.history-dialog ul li { display:grid; grid-template-columns:minmax(0,1fr); }
+.history-dialog .history-entry, .history-dialog .copy-open, .history-dialog .compare-open { grid-area:1/1; }
+.history-dialog .compare-open { position:relative; font-size:12px; color:var(--purple); margin-left:7px; align-self:end; justify-self:start; margin-bottom:5px; padding:6px 8px; }
+.version-changes { background:#f7f6ff; border-radius:12px; padding:12px; font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.version-changes p { margin:2px 0 9px; white-space:pre-wrap; }
+.version-changes summary { color:var(--purple); cursor:pointer; }
+.version-changes details > div { margin-top:8px; }
+.version-changes pre { white-space:pre-wrap; margin:3px 0; padding:5px; background:#fceaea; font-size:12px; }
+.version-changes pre + pre { background:#e0f5ed; }
