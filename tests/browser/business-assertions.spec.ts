@@ -8,7 +8,18 @@ const step = (action: Step['action'], selector: string, value = '') => ({ action
 const fill = step('fill', '#amount', '3')
 const click = step('click', 'button')
 const result = step('contains', 'output', '6')
-const cases: [string, string, Step[], string, (boolean | 'mobile')?][] = [
+const selected = step('checked', '#box')
+const calculate = 'amount.oninput=()=>out.textContent=amount.value*2;'
+const cases: [string, string, Step[], string, (boolean | 'mobile')?, number?][] = [
+  ['保留计算结果在后', calculate + 'run.onclick=()=>box.checked=true',
+    [fill, result, click, selected, result], 'ok'],
+  ['保留计算结果在前', calculate + 'run.onclick=()=>box.checked=true',
+    [fill, result, click, result, selected], 'ok'],
+  ['首项短暂满足', 'run.onclick=()=>{box.checked=true;out.textContent=6;setTimeout(()=>box.checked=false,220)}',
+    [click, selected, result], 'mismatch', false, 2],
+  ['整组在点击前已满足', calculate + 'box.checked=true',
+    [fill, result, click, selected, result], 'mismatch'],
+  ['赋值回显与静态项', 'out.textContent=6', [fill, step('value', 'input', '3'), result], 'mismatch'],
   ['纯展示', '', [], 'ok'],
   ['延迟清空', 'setTimeout(()=>document.body.replaceChildren(),350)', [], 'blank'],
   ['延迟变宽', 'setTimeout(()=>document.body.style.width="1200px",350)', [], 'ok', true],
@@ -49,7 +60,7 @@ for (const [value, text, expected] of [
     [click, step('contains', 'output', value)], expected])
 }
 
-for (const [name, js, steps, expected, overflow = false] of cases) {
+for (const [name, js, steps, expected, overflow = false, failedStep] of cases) {
   test(name, async ({ page, isMobile }) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -74,7 +85,7 @@ for (const [name, js, steps, expected, overflow = false] of cases) {
       document.body.append(frame)
     }), { sandbox, html, js, steps, isMobile })
     expect(observation).toMatchObject({
-      result:expected, step:expected === 'disabled' ? 1 : steps.length,
+      result:expected, step:failedStep ?? (expected === 'disabled' ? 1 : steps.length),
       overflow:overflow === 'mobile' ? isMobile : overflow,
     })
     expect(errors).toEqual([])

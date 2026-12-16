@@ -118,10 +118,11 @@ async function initialize(e) {
       if (action === 'value') return el.value === value
       return action === 'visible'
     }
-    // Require a transition of the final condition, even across selector aliases or re-renders.
-    const goal = steps.at(-1)
+    const isControl = action => ['click','fill','select'].includes(action.action)
+    const firstGoal = steps.findLastIndex(isControl) + 1
+    const goals = steps.slice(firstGoal)
     let observedUnmet = false
-    function satisfied() {
+    function satisfied(goal) {
       let target
       try { target = document.querySelector(goal.selector) } catch { return false }
       return visible(target) && matches(target, goal)
@@ -136,26 +137,24 @@ async function initialize(e) {
         let el
         try { el = document.querySelector(selector) } catch { return finish('missing') }
         if (!visible(el)) { failure='missing'; continue }
-        const control = ['click','fill','select'].includes(action.action)
-        if (control && el.matches(':disabled,[aria-disabled=true]')) { failure='disabled'; continue }
+        if (isControl(action) && el.matches(':disabled,[aria-disabled=true]')) { failure='disabled'; continue }
         failure = 'mismatch'
         if (action.action === 'click') {
           if (typeof el.click !== 'function') break
           if (!clickable(el)) { failure='disabled'; continue }
           // An earlier result already present before a no-op click is insufficient.
-          observedUnmet = !satisfied()
+          if (step === firstGoal) observedUnmet = !goals.every(satisfied)
           el.click()
         } else if (action.action === 'fill' || action.action === 'select') {
           if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) el.value = value
           else if (el.isContentEditable) el.textContent = value
           else break
           // The runner's own write cannot prove a result. Sample before app handlers run.
-          observedUnmet = !satisfied()
+          if (step === firstGoal) observedUnmet = !goals.every(satisfied)
           el.dispatchEvent(new Event('input', { bubbles:true }))
           el.dispatchEvent(new Event('change', { bubbles:true }))
         } else {
           if (!matches(el, action)) continue
-          if (action === goal && !observedUnmet) return finish('mismatch')
         }
         failure = ''
         break
@@ -164,6 +163,7 @@ async function initialize(e) {
       await wait(90)
       overflow = overflow || tooWide()
     }
+    if (steps.length && !observedUnmet) return finish('mismatch')
     if (writing) {
       // Allow debounced saves and require the marker to survive the next few ticks.
       let stable = 0
@@ -176,7 +176,13 @@ async function initialize(e) {
     } else await wait(180)
     overflow = overflow || tooWide()
     if (blank()) return finish('blank')
-    finish(goal && !satisfied() ? 'mismatch' : 'ok')
+    // Re-query the entire group together after settling, including preserved results.
+    const failed = goals.findIndex(goal => !satisfied(goal))
+    if (failed !== -1) {
+      step = firstGoal + failed + 1
+      return finish('mismatch')
+    }
+    finish('ok')
   }
   const seed = reading ? await new Promise(done => {
     pair.onmessage = msg => { pair.close(); done(msg.data) }
