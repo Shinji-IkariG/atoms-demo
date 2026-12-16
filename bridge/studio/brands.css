@@ -1,0 +1,14 @@
+.st-brands .split { align-items: start; }
+.st-brands .split > *, .st-brands .card strong, .st-brands label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.st-brands input, .st-brands textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+}
+.st-brands textarea { resize: vertical; }
+.st-brands #brand-error { color: #ad3124; }
+.st-brands #brand-error:empty { display: none; }
+.st-brands [aria-invalid="true"] { border-color: #ad3124; }
