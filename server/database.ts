@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
 import { verifiedExamples } from './verified-examples.ts'
 import { validateFiles } from './validate.ts'
+import { isProposal } from '../shared/intent-view.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
@@ -117,6 +118,15 @@ export async function openStore(schema = 'public') {
         if (prior.kind !== input.kind || prior.baseId !== input.baseId || prior.instruction !== input.instruction ||
             prior.plan !== (input.plan ?? null) || prior.selection !== (input.selection ?? null)) throw conflict('这次请求已经处理，请刷新后重试。')
         return { job: prior }
+      }
+      if (input.proposalId !== undefined) {
+        const latest = (await db.query<Job>(`SELECT ${jobs} FROM jobs WHERE project_id=$1 ORDER BY seq DESC LIMIT 1`, [id])).rows[0]
+        if (latest?.id !== input.proposalId || !isProposal(latest) ||
+            latest.baseId !== p.activeId || input.baseId !== p.activeId) {
+          throw conflict('方案已失效，请重新打开项目核对最新方案。')
+        }
+        if (input.kind === 'build' && !input.plan) throw conflict('请确认最终方案后再构建。')
+        if (input.kind === 'plan' && input.plan !== undefined) throw conflict('重新拟定方案时不能提交最终方案。')
       }
       if (input.baseId !== p.activeId || (input.revision !== undefined && input.revision !== p.revision)) throw conflict('当前版本已变更，请刷新后再次发送。')
       await ensureIdle(db, id)
