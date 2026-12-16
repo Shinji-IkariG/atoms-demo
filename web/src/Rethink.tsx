@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { GenerationContext } from './GenerationContext.ts'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, FilePlus2, LoaderCircle, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
@@ -9,6 +10,7 @@ type Request = { id:string, requestId:string, prompt:string }
 export type Source = { project:Project, approved?:{ number:number, plan:string } }
 
 export function Rethink({ project, approved, close, refresh, manual:openedManual }: Source & { manual:boolean, close:()=>void, refresh?:()=>void }) {
+  const mode = useContext(GenerationContext)
   const dialog = useRef<HTMLDialogElement>(null)
   const busy = useRef(false)
   // Background health refreshes must not change a draft action into a generation request.
@@ -109,6 +111,8 @@ export function Rethink({ project, approved, close, refresh, manual:openedManual
       {pending ? <p role="status">{manual ? '正在保存需求草稿…' : '正在确认新项目和方案请求…'}</p>
         : retry ? <p>上次请求结果待确认。重试会沿用同一项目和请求。</p>
         : manual ? <p>手动模式仅保存独立需求草稿，不会请求方案或生成应用。</p>
+        : mode === 'service' ? <p>点「先看方案」会创建独立项目。拟定和批准后的构建均使用服务端配置的 API 密钥，按提供方规则计费。成品当前无法调用应用内 AI。</p>
+        : mode !== 'local' ? <p>点「先看方案」会创建独立项目。拟定和批准后的构建均会调用模型，可能产生费用。{mode === 'unavailable' && '成品当前无法调用应用内 AI。'}</p>
         : <p>点「先看方案」会创建独立项目并使用个人 Codex 额度。批准方案后才会构建。</p>}
       {error && <p role="alert">{error}</p>}
     </>}
