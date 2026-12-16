@@ -17,7 +17,7 @@ const previous: Scenario = { name:'查阅后返回录入', steps:[
 const edit = (file:keyof SourceFiles, find:string, replace:string) => ({ edits:[{file,find,replace}] })
 
 async function repair(brief:AgentBrief, files:SourceFiles, gap:string, patch:ReturnType<typeof edit>) {
-  const issues = [{priority:'must',gap,change:'修复问题并保留已有操作'}]
+  const issues = [{priority:'must',risk:brief.previousScenario?'handoff':'persistence',checkpoint:0,gap,change:'修复问题并保留已有操作'}]
   const replies = [{...seed,files}, {issues}, patch, {issues:[]}]
   const phases:BuildPhase[] = []
   let instructions = ''
