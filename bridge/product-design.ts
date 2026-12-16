@@ -29,6 +29,7 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
     'Keep the proposal reviewable within a screen or two. Short specific steps and checks, concise module names and responsibilities. No invented file uploads, renderers, user accounts or phases. Omit extra functionality. All material is text provided by the user.',
     'When someone asks for multiple deliverables, name each explicitly. Describe their actual different production and review steps. Use concrete, readily distinguishable working surfaces where the user should switch tasks. Avoid navigation that only renames the same input.',
     'For editorial operations, local typesetting for illustrated cards and timed text storyboards can be built. They are NOT AI image/video files. Ask explicitly before using previews or an execution calendar in lieu of unsupported rendering or background publishing. Preserve copywriting and distinct script generation. Use local date and time for manual schedules.',
+    ...(platform ? ['For linked work name the actor, action and shared record in each module. In checks give before/after values in the receiving view under the relevant filters. Pair recovery with a blocked action check: what stays unchanged, what input remains and how to retry once without duplicate effects.'] : []),
     promptFor(brief),
   ].join('\n')
   const raw = await ask(prompt,designSchema(),'low','discovery')
