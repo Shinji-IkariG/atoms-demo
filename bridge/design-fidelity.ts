@@ -36,11 +36,11 @@ function writingMode(text: string) {
     }
     // Building the software with AI does not request a runtime writer.
     const runtime = part
-      .replace(/(?:ai|模型)\s*(?:帮我)?(?:做|开发|搭建|编写|生成|写)\s*(?:一?个)?[^,]{0,14}?(?:应用|网站|软件|工具|代码|小程序|app)/g, ' ')
-      .replace(/\bai\s+(?:to )?(?:(?:build|develop)\b|(?:create|generate|write)\b.{0,35}?\b(?:app|application|website|code|tool)\b)/g, ' ')
+      .replace(/(?:ai|模型)\s*(?:帮我|来)?\s*(?:做|开发|搭建|编写|生成|写)\s*(?:一?个)?(?:(?!介绍|关于|描述|用于)[^,]){0,14}?(?:应用|网站|软件|工具|代码|小程序|app)(?!(?:的)?(?:介绍|说明|推广)?(?:文章|文案|稿件))/g, ' ')
+      .replace(/\bai\s+(?:to )?(?:(?:builds?|develops?)\b|(?:creates?|generates?|writes?)\b(?:(?!\b(?:about|for|on|using|in)\b).){0,35}?\b(?:app|application|website|code|tool)\b)/g, ' ')
     if (runtime !== part) mode ??= false
-    const chinese = /应用内\s*ai\s*用途|(?:ai|模型)\s*(?:辅助|来|帮我|自动)?\s*(?:(?:根据|依据|基于)[^,]{1,24}?)?(?:起草|草拟|写|撰写|生成|改写|润色|翻译)/
-    const english = /\bai\s+(?:to\s+)?(?:drafts?|writes?|rewrites?|polish(?:es)?|translates?|summari[sz]es?|generates?\s+(?:the |an? )?(?:text|copy|summaries|captions?|descriptions?))\b/
+    const chinese = /应用内\s*ai\s*用途|(?:ai|模型)\s*(?:辅助|来|帮我|自动)?\s*(?:(?:根据|依据|基于)[^,]{1,24}?)?(?:起草|草拟|写|撰写|生成|改写|润色|翻译|(?:抽取|提取|总结)(?!\s*[”"」]?\s*(?:字段|列名|标签)))/
+    const english = /\bai\s+(?:to\s+)?(?:drafts?|writes?|rewrites?|polish(?:es)?|translates?|summari[sz]es?|extracts?|generates?\s+(?:the |an? )?(?:(?:business |blog )?(?:articles?|posts?)|text|copy|summaries|captions?|descriptions?))\b/
     if (chinese.test(runtime) || english.test(runtime)) mode = true
   }
   return mode
