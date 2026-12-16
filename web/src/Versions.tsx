@@ -89,6 +89,8 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const { active, versions } = workspace
+  // Editor also blocks copying during generation, when previews remain available.
+  const switchBlocked = !!blocked && !workspace.jobs.some(job => job.status === 'running')
   const viewingPast = active && versionId && versionId !== active.id
   const matches = versions.filter(v => !term || String(v.number) === term.replace(/^(v|版本)\s*/, '') ||
     v.notes.toLowerCase().includes(term))
@@ -106,18 +108,20 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
     </div>
     {source ? <Copy workspace={workspace} version={source} back={() => setSource(undefined)} lock={lock} blocked={blocked}/> :
       <>
-        {blocked && <p className="copy-blocked">{blocked}</p>}
+        {blocked && <p className="copy-blocked" role="status">
+          {blocked}{switchBlocked && '完成后可切换版本。'}
+        </p>}
         {versions.length > 1 && <div className="recovery-context">
           <p>点选版本先预览，也可以与当前版对比。恢复只切换页面代码，对话会保留。各版共用的应用数据不会回退或清空。</p>
           <div>
             <input type="search" aria-label="查找版本" placeholder="输入版本号或说明关键词"
               value={query} onChange={e => setQuery(e.target.value)}/>
-            {viewingPast && <button className="link" onClick={() => view(active)}>返回当前 v{active.number}</button>}
+            {viewingPast && <button className="link" disabled={switchBlocked} onClick={() => view(active)}>返回当前 v{active.number}</button>}
           </div>
           {!matches.length && <p role="status">未找到匹配版本。<button className="link" onClick={() => setQuery('')}>显示全部</button></p>}
         </div>}
         <ul>{matches.map(v => <li key={v.id}>
-          <button className="history-entry" onClick={() => view(v)} aria-current={v.id === versionId || undefined}
+          <button className="history-entry" disabled={switchBlocked} onClick={() => view(v)} aria-current={v.id === versionId || undefined}
             onKeyDown={event => {
               if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
               event.preventDefault()
