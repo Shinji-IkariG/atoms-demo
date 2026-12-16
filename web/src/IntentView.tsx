@@ -1,13 +1,23 @@
-import { useState } from 'react'
-import type { VersionInfo } from '../../shared/contracts.ts'
+import { useRef, useState } from 'react'
+import type { Job, VersionInfo } from '../../shared/contracts.ts'
 import type { Blueprint } from '../../shared/intent.ts'
 import { architectureRows } from '../../shared/intent-view.ts'
 import { recall, remember } from './client.ts'
 import './intent.css'
 
-type Props = { projectId:string, version:VersionInfo, brief:Blueprint }
+type Props = { projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[] }
 
-export function IntentView({ projectId, version, brief }: Props) {
+function origin(job:Job) {
+  if (job.kind === 'edit') return job.baseId === null ? '项目副本' : '手动保存'
+  return job.plan ? '确认计划后构建' : '直接生成'
+}
+
+export function IntentView({ projectId, version, brief, job, jobs }: Props) {
+  const matching = job?.id === version.id ? job : jobs?.find(item => item.id === version.id)
+  const source = matching?.status === 'complete' && matching.kind !== 'plan' &&
+    !matching.blueprint?.questions.length ? matching : undefined
+  const base = source?.baseId && jobs?.find(item => item.id === source.baseId && item.status === 'complete' && item.kind !== 'plan')
+  const acceptance = useRef<HTMLHeadingElement>(null)
   const key = 'acceptance-' + projectId + '-' + version.id
   const [done, setDone] = useState(() => {
     const saved = recall<unknown>(key, null)
@@ -22,6 +32,34 @@ export function IntentView({ projectId, version, brief }: Props) {
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
     <p>{brief.goal}</p>
+    <details className="decision-trace">
+      <summary>这版的依据</summary>
+      <dl>
+        {source ? <>
+          <div><dt>版本 {version.number} · {origin(source)}</dt>
+            {source.kind === 'build' && <dt>来源需求</dt>}
+            <dd>{source.instruction}</dd>
+            {source.baseId && <dd>基线版本 · {source.baseId}{base && `（${origin(base)}）`}</dd>}
+          </div>
+          {source.selection && <div><dt>选中元素</dt><dd>{source.selection}</dd></div>}
+          {source.plan && <div><dt>确认后提交的方案与选择</dt><dd>{source.plan}</dd></div>}
+        </> : <div><dt>版本来源</dt><dd>未取得对应的构建记录。</dd></div>}
+        <div><dt>本版说明</dt><dd>{version.notes}</dd></div>
+        {!!brief.limits.length && <div className="trace-limits"><dt>排除项与限制</dt>
+          {brief.limits.map((line,i) => <dd key={i}>{line}</dd>)}
+        </div>}
+        <div><dt>应用内 AI 发送范围</dt>
+          {version.contentAI ? <>
+            {brief.architecture?.ai && <dd>计划发送的内容 · {brief.architecture.ai.input}</dd>}
+            <dd>确认构建不会授权发送。每次只发送在工作区单独确认的指令和原文，请勿提交敏感信息。</dd>
+          </> : <dd>此版本未开启应用内 AI 请求。</dd>}
+        </div>
+      </dl>
+      <button type="button" className="link" onClick={() => {
+        acceptance.current?.focus()
+        acceptance.current?.scrollIntoView({ block:'start' })
+      }}>对照版本 {version.number} 的 {brief.checks.length} 项人工验收</button>
+    </details>
     {brief.architecture && <>
       <h3>应用设计</h3>
       <dl>{architectureRows(brief.architecture).map(([label, lines]) =>
@@ -39,7 +77,7 @@ export function IntentView({ projectId, version, brief }: Props) {
       <h3>限制</h3>
       <ul>{brief.limits.map((line,i) => <li key={i}>{line}</li>)}</ul>
     </>}
-    <h3>人工验收 · {done.filter(Boolean).length} / {done.length}</h3>
+    <h3 ref={acceptance} tabIndex={-1}>人工验收 · {done.filter(Boolean).length} / {done.length}</h3>
     <p>请在预览中逐项核对。勾选仅保存在本标签页，不影响自动检查结果。</p>
     {brief.checks.map((line,i) => <label key={i}>
       <input type="checkbox" checked={done[i]} onChange={() => toggle(i)}/>{line}

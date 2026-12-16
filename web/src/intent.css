@@ -18,3 +18,8 @@
 .intent-view dl div + div { border-top:1px solid var(--line); }
 .intent-view dt { color:var(--purple); font-size:13px; font-weight:600; }
 .intent-view dd { margin:3px 0 0; }
+.intent-view .decision-trace { margin:12px 0; padding:0 12px; border:1px solid var(--line); border-radius:10px; }
+.decision-trace summary { padding:10px 0; color:var(--purple); font-weight:600; cursor:pointer; }
+.decision-trace dd { white-space:pre-wrap; }
+.decision-trace .trace-limits dt { color:#894516; }
+.decision-trace button { margin-bottom:12px; white-space:normal; text-align:left; }
