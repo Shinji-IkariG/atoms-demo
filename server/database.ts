@@ -8,14 +8,14 @@ import type { TrialSnapshot } from '../shared/trials.ts'
 import { copySignature } from './trials.ts'
 import { validateFiles } from './validate.ts'
 import { blueprint, isProposal } from '../shared/intent.ts'
-import { approvedMode } from './approved-mode.ts'
+import { approvedMode, checkRuntimeAI } from './approved-mode.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
 import { agentBuild, createProject, agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
 import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
-  StartJob, UpdateProject, Version, VersionInfo, Workspace,
+  Provider, StartJob, UpdateProject, Version, VersionInfo, Workspace,
 } from '../shared/contracts.ts'
 import type { ContentRequest, ContentStatus } from '../shared/content.ts'
 import { CONTENT_LIMIT, CONTENT_TIMEOUT, CONTENT_WINDOW } from '../shared/limits.ts'
@@ -131,7 +131,7 @@ export async function openStore(schema = 'public') {
   // Only the exact latest source may supply approval. Keep it out of public job projections.
   type Approval = { digest: string, expectedAI?: boolean }
   type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean }
-  async function submit(owner: string, id: string, input: StartJob): Promise<Submission> {
+  async function submit(owner: string, id: string, input: StartJob, mode?: Provider): Promise<Submission> {
     return txn<Submission>(async db => {
       const p = await project(db, owner, id)
       const prior = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 AND id=$2', [id, input.id])).rows[0]
@@ -170,6 +170,7 @@ export async function openStore(schema = 'public') {
           if (approved) expectedAI=approvedMode(approved,input.plan)
         }
       }
+      checkRuntimeAI(mode, expectedAI)
       const approval: Approval | null = input.kind === 'plan' ? { digest }
         : expectedAI === undefined ? null : { digest, expectedAI }
       const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at,approval)

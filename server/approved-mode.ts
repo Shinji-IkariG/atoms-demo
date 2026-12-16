@@ -1,3 +1,5 @@
+import type { Provider } from '../shared/contracts.ts'
+import { ApiError } from './problem.ts'
 import { planText, type Blueprint } from '../shared/intent.ts'
 
 // Match the entire feedback, including an optional manual replacement.
@@ -32,4 +34,10 @@ export function approvedMode(proposal:Blueprint, approved?:string):boolean|undef
   if(lines.length===1 && note && explicitlyDisablesAI(note))return false
   if(lines.length===1 && note && /配色|暖色|冷色|布局|字体|字号|主题色|圆角|色调|背景色|间距/.test(note) &&
       !/ai|模型|智能|文本|手工|手动|改为本地|生成|起草|移除|关掉|取消|不再|关闭|手写|纯本地|删除|不要|禁用|去掉|增加|加上/i.test(note))return mode
+}
+
+export function checkRuntimeAI(mode: Provider | undefined, requiresAI: boolean | undefined) {
+  if (mode === 'service' && requiresAI === true) {
+    throw new ApiError(403, 'AI_DISABLED', '服务模式不支持应用内 AI。请手动修改方案，改用本地逻辑，或重新拟定方案。')
+  }
 }
