@@ -1,24 +1,42 @@
 import { useState } from 'react'
 import { Rethink } from './Rethink.tsx'
-import { stamp } from './ui.ts'
-import { ArrowUpRight, AppWindow, FileText, FolderOpen, Plus, Search, Star, X } from 'lucide-react'
+import {
+  AppWindow, ArrowRight, ArrowUpRight, CircleAlert, CirclePause, FilePenLine,
+  FilePlus2, FolderOpen, ListChecks, LoaderCircle, Plus, Search, Star, X,
+} from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
 import { api, explain, projectURL, remember } from './client.ts'
+import './library-actions.css'
 
-const formatter = new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const formatter = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false })
 
-function cardStatus(p: Project) {
+// The newest attempt and the available version are independent. A failed edit
+// can still leave a working preview, and restoring an older version supersedes a plan.
+function entry(p: Project) {
   const plan = p.latestKind === 'plan'
-  if (p.latestStatus === 'running') return plan ? '整理计划中' : '正在生成'
-  if (p.latestStatus === 'failed') return '上次失败'
-  if (p.latestStatus === 'stopped') return '上次已停止'
-  if ((plan || p.latestNeedsInput) && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) return '待确认计划'
-  return p.activeId ? '' : '未构建草稿'
+  if (p.latestStatus === 'running') return {
+    tone:'busy', icon:LoaderCircle, status:plan ? '整理计划中' : '正在生成', action:'查看进度',
+  }
+  if (p.latestStatus === 'failed' || p.latestStatus === 'stopped') {
+    const failed = p.latestStatus === 'failed'
+    return { tone:failed ? 'failed' : 'stopped', icon:failed ? CircleAlert : CirclePause,
+      status:failed ? '上次失败' : '上次已停止', action:p.activeId ? '继续创作' : '查看详情' }
+  }
+  if ((plan || p.latestNeedsInput) && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) {
+    return { tone:'review', icon:ListChecks, status:'待确认计划', action:'查看方案' }
+  }
+  return p.activeId
+    ? { tone:'ready', icon:AppWindow, status:'可预览', action:'继续创作' }
+    : { tone:'draft', icon:FilePenLine, status:'未构建草稿', action:'编辑草稿' }
 }
 
 function excerpt({ title, prompt }: Project) {
-  const [first, ...rest] = prompt.split('\n')
-  return first?.trim() === title ? rest.join(' ').trim() : prompt
+  const text = prompt.trim()
+  if (text === title) return ''
+  if (text.startsWith(title) && /^[ \t]*[\r\n。！？!?]/.test(text.slice(title.length))) {
+    return text.slice(title.length).replace(/^[\s。！？!?]+/, '')
+  }
+  return text
 }
 
 type Props = { favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, refresh: () => void, onChange: (project: Project) => void }
@@ -31,10 +49,13 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
   }
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
-  const normalized = query.trim().toLowerCase()
-  const results = home ? projects.slice(0, 3) : projects.filter(p =>
-    (!favorites || p.favorite) && [p.title, p.prompt].some(value => value.toLowerCase().includes(normalized)),
-  )
+  const normalized = home ? '' : query.trim().toLowerCase()
+  const matches = normalized ? projects.filter(p =>
+    [p.title, p.prompt].some(value => value.toLowerCase().includes(normalized)),
+  ) : projects
+  const saved = home ? [] : matches.filter(p => p.favorite)
+  const results = home ? projects.slice(0, 3) : favorites ? saved : matches
+  const otherMatches = favorites && !!matches.length
   async function toggleFavorite(p: Project) {
     setPending(p.id)
     setError('')
@@ -46,7 +67,7 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
       setPending('')
     }
   }
-  return <section className={home ? 'recents wrap' : 'library wrap'} aria-label={home ? '最近项目' : '项目列表'}>
+  return <section className={'project-collection wrap ' + (home ? 'recents' : 'library')} aria-label={home ? '最近项目' : '项目列表'}>
     {!home && <>
       <div className="section-bar">
         <h1>项目</h1>
@@ -54,8 +75,8 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
       </div>
       <div className="filters">
         <div className="switcher" role="group" aria-label="筛选项目">
-          <button aria-pressed={!favorites} onClick={() => setFavorites(false)}>全部</button>
-          <button aria-pressed={favorites} onClick={() => setFavorites(true)}>已收藏</button>
+          <button aria-pressed={!favorites} onClick={() => setFavorites(false)}>全部<span aria-hidden="true">{matches.length}</span></button>
+          <button aria-pressed={favorites} onClick={() => setFavorites(true)}>已收藏<span aria-hidden="true">{saved.length}</span></button>
         </div>
         <div role="search" className="search">
           <Search size={16} />
@@ -66,35 +87,55 @@ export function Library({ projects, home, favorites, setFavorites, onChange, ref
     </>}
     {error && <p className="error" role="alert">{error} <button className="link" onClick={() => location.reload()}>刷新列表</button></p>}
     {results.length ? <ul className="grid">
-      {results.map(p => <li className="card" key={p.id}>
-        <a href={projectURL(p.id)} aria-label={'打开项目 ' + p.title}
-          onClick={() => { if (!home) remember('library', { id: p.id, favorites, query }) }}>
-          <span className={'stamp ' + stamp(p.id)}>{p.activeId ? <AppWindow size={20}/> : <FileText size={20}/>}</span>
-          <h3>{p.title}</h3>
-          <p>{excerpt(p)}</p>
-          <span className="caption">
-            <strong>{[p.activeNumber && '当前 v' + p.activeNumber, cardStatus(p)].filter(Boolean).join(' · ')}</strong>
-            <time dateTime={new Date(p.updatedAt).toISOString()}>{formatter.format(p.updatedAt)}</time>
-          </span>
-          <ArrowUpRight size={16} className="go"/>
-        </a>
-        {p.activeId && <button type="button" className="link rethink-open" aria-haspopup="dialog"
-          onClick={() => setRethink(p)}>按需求新建</button>}
-        <button type="button" className="icon favorite" aria-pressed={p.favorite}
-          title={p.favorite ? '取消收藏' : '收藏项目'} disabled={Boolean(pending)}
-          onClick={() => toggleFavorite(p)}>
-          <Star size={17} fill={p.favorite ? 'currentColor' : 'none'}/>
-        </button>
-      </li>)}
+      {results.map(p => {
+        const { tone, icon:Icon, status, action } = entry(p)
+        const version = p.activeId && p.activeNumber ? '当前 v' + p.activeNumber : ''
+        const summary = excerpt(p)
+        const url = projectURL(p.id)
+        return <li className="card" data-tone={tone} key={p.id}>
+          <a href={url} className="project-main" aria-label={'打开项目 ' + p.title + '，' + action}
+            onClick={() => { if (!home) remember('library', { id:p.id, favorites, query }) }}>
+            <div className="project-heading">
+              <span className="project-symbol"><Icon size={19} aria-hidden="true"/></span>
+              <h3 title={p.title}>{p.title}</h3>
+            </div>
+            {summary && <p>{summary}</p>}
+            <span className="caption">
+              <strong>{[version,status].filter(Boolean).join(' · ')}</strong>
+              <time dateTime={new Date(p.updatedAt).toISOString()} title={'更新于 ' + formatter.format(p.updatedAt)}>
+                {formatter.format(p.updatedAt)}
+              </time>
+            </span>
+            <span className="project-action">{action}<ArrowRight size={14} aria-hidden="true"/></span>
+          </a>
+          {p.activeId && <div className="project-tools">
+            <a className="project-preview" href={url + '/preview'} target="_blank" rel="noopener noreferrer"
+              aria-label={'预览应用 ' + p.title} title="在新标签页预览当前版本">
+              预览<ArrowUpRight size={15} aria-hidden="true"/>
+            </a>
+            <button type="button" className="rethink-open" aria-haspopup="dialog"
+              title="用已保存的需求新建项目，不带入旧代码和数据" onClick={() => setRethink(p)}>
+              <FilePlus2 size={15} aria-hidden="true"/>按需求新建
+            </button>
+          </div>}
+          <button type="button" className="icon favorite" aria-pressed={p.favorite} aria-busy={pending === p.id}
+            title={p.favorite ? '取消收藏' : '收藏项目'} disabled={Boolean(pending)}
+            onClick={() => toggleFavorite(p)}>
+            {pending === p.id ? <LoaderCircle size={16} className="spin"/> :
+              <Star size={18} fill={p.favorite ? 'currentColor' : 'none'}/>}
+          </button>
+        </li>
+      })}
     </ul> : <div className="empty">
       {normalized ? <Search size={24}/> : favorites ? <Star size={24}/> : <FolderOpen size={25}/>}
       <div>
         <h3>{normalized ? '没有匹配的项目' : favorites ? '还没有收藏' : '还没有项目'}</h3>
-        <p>{normalized ? '试试其他关键词，或清除搜索。' : favorites ? '点按项目上的星标，就能在这里找到它。' : '在上方输入需求，或先保存草稿。'}</p>
+        <p>{normalized ? otherMatches ? '匹配的项目尚未收藏。' : '试试其他关键词，或清除搜索。'
+          : favorites ? '点按项目上的星标，就能在这里找到它。' :
+            home ? '在上方输入需求，或先保存草稿。' : '点「新建项目」输入需求，也可以先保存草稿。'}</p>
       </div>
-      {normalized ? <button className="link" onClick={() => setQuery('')}>清除搜索</button>
-        : favorites ? <button className="link" onClick={() => setFavorites(false)}>查看全部</button>
-        : null}
+      {normalized && !otherMatches ? <button className="link" onClick={() => setQuery('')}>清除搜索</button>
+        : favorites && <button className="link" onClick={() => setFavorites(false)}>查看全部</button>}
     </div>}
     {rethink && <Rethink project={rethink} close={() => setRethink(undefined)} refresh={refresh}/>}
   </section>
