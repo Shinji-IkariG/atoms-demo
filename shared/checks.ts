@@ -24,7 +24,7 @@ const basic = z.strictObject({
   runId: z.uuid(), previousRunId: z.uuid().nullable(), checker: z.literal(1),
   desktop: observed, mobile: observed, previous: observed.nullable(),
 })
-const reopened = z.enum(['ok', 'not-written', 'not-read', 'not-visible', 'inconclusive'])
+const reopened = z.enum(['ok', 'not-written', 'not-read', 'not-visible', 'inconclusive', 'not-retained'])
 export const reportInput = z.discriminatedUnion('checker', [
   basic,
   basic.extend({ checker:z.literal(2), reopen:reopened.nullable() }),
