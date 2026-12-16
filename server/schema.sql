@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   UNIQUE(project_id,id)
 );
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS heartbeat_at bigint;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS blueprint jsonb;
 CREATE INDEX IF NOT EXISTS jobs_project ON jobs(project_id,seq);
 CREATE UNIQUE INDEX IF NOT EXISTS single_running_job ON jobs(project_id) WHERE status='running';
 

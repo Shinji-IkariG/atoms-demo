@@ -5,7 +5,7 @@ import pg from 'pg'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
-import { initialTitle } from '../shared/contracts.ts'
+import { agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
 import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
   StartJob, UpdateProject, Version, VersionInfo, Workspace,
@@ -13,7 +13,7 @@ import type {
 import { ApiError, conflict, missing } from './problem.ts'
 
 const projects = 'id, title, prompt, favorite, revision, created_at::float8 AS "createdAt", updated_at::float8 AS "updatedAt", active_id AS "activeId"'
-const jobs = 'id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, events, created_at::float8 AS "createdAt"'
+const jobs = 'id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, blueprint, events, created_at::float8 AS "createdAt"'
 const versions = 'id, number, notes, created_at::float8 AS "createdAt", verification'
 const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions base ON base.id=j.base_id
   WHERE j.id=versions.id AND base.project_id=versions.project_id
@@ -101,11 +101,13 @@ export async function openStore(schema = 'public') {
       [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now()])
       const job = inserted.rows[0]
       if (!job) throw conflict()
-      const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'>>(
-        'SELECT files, scenario FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0] : null
+      const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'> & Pick<Job,'blueprint'>>(
+        `SELECT v.files, v.scenario, j.blueprint FROM versions v JOIN jobs j USING (project_id,id)
+          WHERE v.project_id=$1 AND v.id=$2`, [id, p.activeId])).rows[0] : null
       await db.query('UPDATE projects SET updated_at=GREATEST(updated_at+1,$2) WHERE id=$1', [id, Date.now()])
       const brief = {
         original: p.prompt, current:base?.files ?? null, previousScenario:base?.scenario ?? null,
+        previousBlueprint: base?.blueprint?.questions.length === 0 ? base.blueprint : null,
         kind: input.kind, instruction: input.instruction,
         selection: input.selection, plan: input.plan,
       }
@@ -120,14 +122,23 @@ export async function openStore(schema = 'public') {
       const target = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE id=$1 AND project_id=$2', [jobId, id])).rows[0]
       if (!target) throw missing()
       if (target.status !== 'running') return target
-      const notes = outcome.status === 'complete' ? outcome.result.notes : outcome.message
+      let blueprint: Job['blueprint'] = null
+      let notes: string
       if (outcome.status === 'complete') {
         if (target.baseId !== p.activeId) throw conflict()
-        if (target.kind === 'build' && 'files' in outcome.result) await saveVersion(db, p, jobId, outcome.result)
-        else if (target.kind !== 'plan' || 'files' in outcome.result) throw Error('Invalid result kind')
-      }
-      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4
-        WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes])
+        let value: AgentResult
+        if (target.kind === 'build') {
+          value = buildResponse.parse(outcome.result)
+          if ('files' in value) await saveVersion(db, p, jobId, value)
+          else if (target.plan) throw Error('Plan already confirmed')
+        } else if (target.kind === 'plan') {
+          value = agentPlan.parse(outcome.result)
+        } else throw Error('Invalid result kind')
+        blueprint = value.blueprint ?? null
+        notes = value.notes
+      } else notes = outcome.message
+      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5
+        WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes, blueprint])
       if (!result.rowCount) throw conflict()
       return result.rows[0]!
     })
@@ -137,12 +148,14 @@ export async function openStore(schema = 'public') {
     async list(owner: string) {
       return (await pool.query<Project>(`SELECT ${projects},
         (SELECT number FROM versions WHERE project_id=p.id AND id=p.active_id) AS "activeNumber",
-        j.kind AS "latestKind", j.status AS "latestStatus", j.base_id AS "latestBaseId"
+        j.kind AS "latestKind", j.status AS "latestStatus", j.base_id AS "latestBaseId",
+        (j.status='complete' AND j.blueprint->'questions'->0 IS NOT NULL) AS "latestNeedsInput"
         FROM projects p LEFT JOIN LATERAL (
-          SELECT kind, status, base_id FROM jobs WHERE project_id=p.id ORDER BY seq DESC LIMIT 1
+          SELECT kind, status, base_id, blueprint FROM jobs WHERE project_id=p.id ORDER BY seq DESC LIMIT 1
         ) j ON true
-        WHERE p.owner=$1 ORDER BY p.updated_at DESC, p.seq DESC`, [owner])).rows.map(({ activeNumber, latestKind, latestStatus, latestBaseId, ...project }) => ({
+        WHERE p.owner=$1 ORDER BY p.updated_at DESC, p.seq DESC`, [owner])).rows.map(({ activeNumber, latestKind, latestStatus, latestBaseId, latestNeedsInput, ...project }) => ({
         ...project,
+        ...(latestNeedsInput && { latestNeedsInput }),
         ...(activeNumber && { activeNumber }),
         ...(latestStatus && { latestKind, latestStatus, latestBaseId }),
       }))
