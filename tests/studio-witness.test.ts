@@ -4,10 +4,10 @@ import { studioScenario } from '../bridge/studio/witness.ts'
 import { scenario } from '../shared/checks.ts'
 import { reopenPlan, trialSteps } from '../shared/reopen.ts'
 
-test('保存后检查当前客户，重开后检查概览中的客户列表', () => {
+test('保存后检查当前客户，重开后检查当前选中的客户', () => {
   const rule = studioScenario()
   assert.deepEqual(scenario.parse(rule), rule)
-  assert.deepEqual(reopenPlan(rule), { entry: 1, check: 3, target: '.overview-brand-names' })
+  assert.deepEqual(reopenPlan(rule), { entry: 1, check: 3, target: '#active-brand-name' })
   const sample = rule.steps[1]!.value
   assert.ok(sample.trim())
   assert.equal(rule.steps[3]!.value, sample)

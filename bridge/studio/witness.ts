@@ -10,6 +10,6 @@ export function studioScenario(): Scenario {
       { action: 'click', selector: '#brand-save', value: '' },
       { action: 'contains', selector: '#active-brand-name', value: name },
     ],
-    reopen: { input: '#brand-name', target: '.overview-brand-names' },
+    reopen: { input: '#brand-name', target: '#active-brand-name' },
   }
 }

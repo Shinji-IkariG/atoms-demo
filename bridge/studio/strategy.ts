@@ -3,7 +3,7 @@ export function studioStrategy(): string {
 Use config only for Simplified Chinese operations creating, saving and managing multiple content formats. Check fit end to end: isolated client profiles → editable drafts → saved library → review → requested follow-up. Use null for unapproved or unclear fit, existing non-studio projects, single tools, scheduling alone, waitlists, shop administration, personal utilities or ANY unsupported must-have (real media generation, publishing, live tracking, collaboration). Never silently substitute or fake capabilities.
 Config only, plain Chinese copy, no seeded records:
 title product name, subtitle workflow summary, entity client noun, focus one business goal, topics array of suggested angles (no factual claims), channels array of outlet names, accent theme color string.
-formats array: select only needed distinct ids (2+). Each has id, label (genre name), hint (what material to supply), instruction (concise AI writing brief ≤600 UTF-16 units). Tailor structure, audience, voice and quality checks to this domain and genre, no stock examples:
+formats array: select only needed distinct ids (2+). Each has id, label (genre name), hint (what material to supply), instruction (concise AI writing brief ≤300 UTF-16 units). Tailor structure, audience, voice and quality checks to this domain and genre, no stock examples:
 article argument and evidence in sections
 graphic manual 图文 layout with captions and image directions
 script scene beats, dialogue and cues
