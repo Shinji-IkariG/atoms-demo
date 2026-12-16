@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, ClipboardCheck, CodeXml, CopyPlus, FileText,
   ListChecks, LoaderCircle, MousePointer2, Plus, Quote, RotateCcw, Square, X,
@@ -138,16 +138,21 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting,
     if (pendingPlan || !staged || running || disabled || selection || submitted) return
     await send({ kind:'build', instruction:staged.instruction }, false, staged.id)
   }
+  // Commit focus with the insertion, before a later selection or blur can intervene.
+  const [insertion, setInsertion] = useState<{ end:number } | null>(null)
+  useLayoutEffect(() => {
+    const target = field.current
+    if (!target || !insertion) return
+    target.focus()
+    target.setSelectionRange(insertion.end, insertion.end)
+  }, [insertion])
   function insert(input: string) {
     const separator = '\n\n'
     const duplicate = (separator + text + separator).includes(separator + input + separator)
     const next = duplicate ? text : [text.trimEnd(), input].filter(Boolean).join(separator)
     if (next.length > MAX_PROMPT) return false
     compose(next)
-    requestAnimationFrame(() => {
-      field.current?.focus()
-      field.current?.setSelectionRange(next.length, next.length)
-    })
+    setInsertion({ end:next.length })
     return true
   }
   function bringDraft() {
