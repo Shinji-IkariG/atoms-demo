@@ -120,3 +120,4 @@
   .ov-guide li p {font-size:13px;margin-top:3px}
   .ov-types {display:grid;gap:4px}
 }
+.ov-next h3 {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

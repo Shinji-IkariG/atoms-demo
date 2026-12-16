@@ -61,7 +61,14 @@ function overview(s) {
   const belongs = item => item.brandId === brand.id
   const docs = s.docs.filter(belongs).sort((a, b) => b.updated - a.updated)
   const enabled = d => cfg.formats.some(f => f.id === d.format)
-  const draft = docs.find(d => d.status === 'draft' && enabled(d))
+  const drafts = docs.filter(d => d.status === 'draft' && enabled(d))
+  const review = drafts.find(d => d.text?.trim())
+  const draft = review || drafts[0]
+  const linked = new Set(docs.map(d => d.signalId))
+  const gaps = cfg.insights ? s.signals.filter(r => r.mentioned === false && !linked.has(r.id))
+    .sort((a, b) => b.date.localeCompare(a.date)) : []
+  const gap = gaps[0]
+  const inspect = () => s.go('insights', { signalId: gap.id })
   const tasks = cfg.calendar ? s.tasks.filter(belongs) : []
   const pending = tasks.filter(t => t.status === 'planned').sort((a, b) => a.at.localeCompare(b.at))
   const day = t => t.at.slice(0, 10)
@@ -93,14 +100,27 @@ function overview(s) {
       btn('查看安排', () => openTask(task), 'primary'))
     if (ready) return prompt('已审定 · 待排期', title(ready), s.fmt(ready.format).label,
       btn('安排时间', () => s.go('calendar', { docId: ready.id }), 'primary'))
+    if (review) return prompt('草稿 · 可审定', title(review), s.fmt(review.format).label,
+      btn('核对并审定', () => edit(review), 'primary'))
     if (draft) return prompt('最近的草稿', title(draft), s.fmt(draft.format).label,
       btn('继续编辑', () => edit(draft), 'primary'))
+    if (gap) return prompt('回答未提及品牌 · 尚无关联稿件', gap.question, gap.date + ' · ' + gap.source,
+      btn('查看回答', inspect, 'primary'))
     if (topics && !docs.length) return topics.length
       ? prompt('从选题开始', topics[0].question, '在选题库选择体裁，带入已有资料。',
         btn('打开选题库', () => s.go('topics'), 'primary'))
       : prompt('开始创作', '你的读者最关心什么？', '记下一个问题和参考资料，或直接在下方选择体裁。',
         btn('新建选题', () => s.go('topics', { create: true }), 'primary'))
     return null
+  }
+
+  function otherActions() {
+    const actions = [
+      task && ready && btn('安排时间', () => s.go('calendar', { docId: ready.id })),
+      (task || ready) && draft && btn(review ? '核对并审定' : '继续编辑', () => edit(draft)),
+      (task || ready || draft) && gap && btn('未提及且未关联稿件 · ' + gaps.length + ' 条回答，查看最新', inspect)
+    ].filter(Boolean)
+    return actions.length ? row(...actions) : null
   }
 
   function timeline() {
@@ -123,7 +143,7 @@ function overview(s) {
   }
 
   function recent() {
-    const list = task || ready ? docs : docs.filter(d => d !== draft)
+    const list = docs.filter(d => d !== (task ? null : ready || draft))
     if (!list.length) return null
     return panel(heading('最近稿件', btn('全部稿件', () => s.go('library'))),
       list.slice(0, 4).map(d => el('div', { class: 'ov-doc toolbar' },
@@ -142,7 +162,7 @@ function overview(s) {
       el('h2', { id: 'active-brand-name' }, brand.name),
       row(btn('编辑资料', () => s.go('brands', { brandId: brand.id })),
         s.db.brands.length > 1 && btn('切换' + cfg.entity, () => s.go('brands')), create)),
-    nextStep(),
+    nextStep(), otherActions(),
     (latest || upcoming) && el('div', { class: 'grid ov-lists' }, latest, upcoming),
     panel(heading('选择创作体裁', topics && docs.length > 0
       ? btn('从选题库开始', () => s.go('topics')) : null),
