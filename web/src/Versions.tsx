@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import './versions-context.css'
 import { VersionChanges } from './VersionChanges.tsx'
 import { Check, CopyPlus, History, LoaderCircle, X } from 'lucide-react'
 import type { ForkProject, Project, VersionInfo, Workspace } from '../../shared/contracts.ts'
@@ -85,6 +86,12 @@ function Copy({ workspace, version, blocked, back, lock }: Pick<Props,'workspace
 export function Versions({ workspace, versionId, blocked, view, close }: Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const [source, setSource] = useState<VersionInfo>()
+  const [query, setQuery] = useState('')
+  const term = query.trim().toLowerCase()
+  const { active, versions } = workspace
+  const viewingPast = active && versionId && versionId !== active.id
+  const matches = versions.filter(v => !term || String(v.number) === term.replace(/^(v|版本)\s*/, '') ||
+    v.notes.toLowerCase().includes(term))
   const [locked, lock] = useState(false)
   useEffect(() => {
     const dialog = modal.current!
@@ -100,9 +107,19 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
     {source ? <Copy workspace={workspace} version={source} back={() => setSource(undefined)} lock={lock} blocked={blocked}/> :
       <>
         {blocked && <p className="copy-blocked">{blocked}</p>}
-        <ul>{workspace.versions.map(v => <li key={v.id}>
+        {versions.length > 1 && <div className="recovery-context">
+          <p>点选版本先预览，也可以与当前版对比。恢复只切换页面代码，对话会保留。各版共用的应用数据不会回退或清空。</p>
+          <div>
+            <input type="search" aria-label="查找版本" placeholder="输入版本号或说明关键词"
+              value={query} onChange={e => setQuery(e.target.value)}/>
+            {viewingPast && <button className="link" onClick={() => view(active)}>返回当前 v{active.number}</button>}
+          </div>
+          {!matches.length && <p role="status">未找到匹配版本。<button className="link" onClick={() => setQuery('')}>显示全部</button></p>}
+        </div>}
+        <ul>{matches.map(v => <li key={v.id}>
           <button className="history-entry" onClick={() => view(v)} aria-current={v.id === versionId || undefined}>
             <span><b>版本 {v.number}</b>{v.id === workspace.active?.id && <small><Check size={13}/>当前</small>}
+              {v.id !== active?.id && <small>{v.id === versionId ? '回看中' : '预览'}</small>}
               <time>{clock.format(v.createdAt)}</time></span>
             <span>{v.notes}</span>
           </button>

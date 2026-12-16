@@ -1,0 +1,25 @@
+.history-dialog .recovery-context {
+  display:grid;
+  gap:10px;
+  margin-bottom:12px;
+}
+.history-dialog .recovery-context p {
+  margin:0;
+  font-size:13px;
+  line-height:1.6;
+  color:var(--sub);
+}
+.recovery-context > div {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.recovery-context input {
+  flex:1;
+  min-width:0;
+  padding:9px;
+  font-size:13px;
+  border:1px solid var(--line);
+  border-radius:9px;
+}
+.history-dialog .history-entry > span:first-child { flex-wrap:wrap; }
