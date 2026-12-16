@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { blueprint } from './intent.ts'
+import type { Blueprint } from './intent.ts'
 import { scenario } from './checks.ts'
 import type { Report, Scenario } from './checks.ts'
 import { MAX_DATA, MAX_PROMPT, MAX_SOURCE, MAX_TITLE } from './limits.ts'
@@ -45,8 +47,13 @@ export const saveState = z.strictObject({
 })
 export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true }).extend({
   original: prompt, current: sourceFiles.nullable(), previousScenario: scenario.nullish(),
+  previousBlueprint: blueprint.nullish(),
 })
-export const agentPlan = z.strictObject({ title, notes: prompt })
+export const agentPlan = z.strictObject({ title, notes: prompt, blueprint:blueprint.nullish().catch(null) })
+export const agentClarification = z.strictObject({
+  title, notes:prompt, clarify:z.literal(true),
+  blueprint:blueprint.refine(value => value.questions.length > 0),
+})
 export const nextStep = z.strictObject({
   // Match the editor’s UTF-16 length limits even with astral characters.
   label: text.trim().min(1).refine(value => value.length <= 24),
@@ -57,7 +64,8 @@ export type NextStep = z.infer<typeof nextStep>
 export const agentBuild = agentPlan.extend({
   files: sourceFiles, scenario: scenario.nullish().catch(null),
   suggestions:z.array(nextStep).max(2).nullish().catch(null),
-})
+}).refine(result => !result.blueprint?.questions.length)
+export const buildResponse = z.union([agentBuild, agentClarification])
 export type CreateProject = z.infer<typeof createProject>
 export type ForkProject = z.infer<typeof forkProject>
 export type UpdateProject = z.infer<typeof updateProject>
@@ -65,7 +73,7 @@ export type StartJob = z.infer<typeof startJob>
 export type SaveState = z.infer<typeof saveState>
 export type SourceFiles = z.infer<typeof sourceFiles>
 export type AgentBrief = z.infer<typeof agentBrief>
-export type AgentResult = z.infer<typeof agentBuild> | z.infer<typeof agentPlan>
+export type AgentResult = z.infer<typeof buildResponse> | z.infer<typeof agentPlan>
 export type EditFiles = z.infer<typeof editFiles>
 export interface Project {
   id: string
@@ -80,6 +88,7 @@ export interface Project {
   latestStatus?: Job['status'] | null
   latestKind?: Job['kind'] | null
   latestBaseId?: string | null
+  latestNeedsInput?: boolean
 }
 export type Mode = 'build' | 'plan'
 export type Availability = 'ready' | 'busy' | 'offline' | 'disabled' | 'incompatible' | 'login' | 'limit'
@@ -87,6 +96,7 @@ export type Provider = 'local' | 'service' | 'disabled'
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
 export type Job = Omit<StartJob, 'kind' | 'plan' | 'selection' | 'revision'> & {
   kind: Mode | 'edit'
+  blueprint?: Blueprint | null
   plan: string | null
   selection: string | null
   status: 'running' | 'complete' | 'failed' | 'stopped'
