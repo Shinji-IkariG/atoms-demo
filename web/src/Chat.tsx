@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText,
-  ListChecks, LoaderCircle, MousePointer2, Pencil, Quote, RotateCcw, Square, X,
+  ListChecks, LoaderCircle, MousePointer2, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { isProposal } from '../../shared/intent-view.ts'
@@ -12,9 +12,9 @@ import { reportLabel } from './CheckPanel.tsx'
 import { ModeMenu } from './ModeMenu.tsx'
 import { recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
+import { RevisionQueue, loadQueue, queueLimit, type Staged } from './RevisionQueue.tsx'
 import './work-progress.css'
 
-interface Staged { id:string, after:string, instruction:string }
 const clock = new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })
 const stageLabels = {
   accepted: '已接收需求', generating: 'Codex 正在生成', checking: '检查输出',
@@ -53,10 +53,11 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
   const key = 'message-' + project.id
   const [message, setText] = useState(() => recall(key, ''))
   const stagedKey = 'staged-' + project.id
-  const [staged, setStaged] = useState<Staged | null>(() => recall(stagedKey, null))
+  const [queue, setQueue] = useState(() => loadQueue(stagedKey))
+  const staged = queue[0]
+  const full = queue.length >= queueLimit
+  const sendLabel = active ? '基于 v' + active.number + ' 发送' : '作为首版发送'
   const [issue, setIssue] = useState('')
-  const [editing, setEditing] = useState('')
-  const edit = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const last = jobs.at(-1)
@@ -65,7 +66,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
     : running?.kind === 'plan' ? '先写补充，计划出来后可带入草稿'
     : mayStage ? '继续描述下一步，加入待发送后再手动确认'
     : '可以先写草稿，等本轮结束后再发送'
-  const submitted = !!staged && jobs.some(job => job.id === staged.id)
+  const remaining = queue.filter(item => !jobs.some(job => job.id === item.id))
+  const submitted = remaining.length !== queue.length
   const { proposal, pendingPlan } = plan
   const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
   const text = pendingPlan ? plan.draft.extra : message
@@ -85,30 +87,32 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
     setIssue('')
     plan.update({ extra:next })
   }
-  function updateStaged(value: Staged | null) {
+  function updateStaged(next: Staged[]) {
+    const value = next.length > 1 ? next : next[0] ?? null
     if (!remember(stagedKey, value)) {
       setIssue('浏览器无法暂存，原文已保留，请先备份文字。')
       return false
     }
     setIssue('')
-    setStaged(value)
+    setQueue(next)
     return true
   }
   useEffect(() => {
-    // An accepted job, including a replay after a lost response, only clears its own slot.
+    // A lost response can be reconciled even after the user reordered the queue.
     if (submitted) {
-      remember(stagedKey, null)
-      setStaged(null)
-      edit.current?.close()
+      setQueue(remaining)
+      if (!remember(stagedKey, remaining.length > 1 ? remaining : remaining[0] ?? null)) {
+        setIssue('无法保存剩余队列，请先备份文字。')
+      }
     }
-  }, [submitted])
+  }, [queue, jobs])
   function stage() {
-    if (!running || !text.trim() || disabled) return
-    if (staged || !mayStage) {
-      setIssue('请等本轮结束后再发送，输入内容会保留。')
+    if (!running || !text.trim() || disabled || submitted || pendingPlan) return
+    if (full || !mayStage) {
+      setIssue(full ? '待发送已满，草稿已保留。' : '请等本轮结束后再发送，输入内容会保留。')
       return
     }
-    if (updateStaged({ id:crypto.randomUUID(), after:running.id, instruction:text.trim() })) type('')
+    if (updateStaged([...queue, { id:crypto.randomUUID(), after:running.id, instruction:text.trim() }])) type('')
   }
   async function sendStaged() {
     if (pendingPlan || !staged || running || disabled || selection || submitted) return
@@ -260,31 +264,13 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
     <div className="reply">
       {issue && <p className="staged-issue" role="alert">{issue}</p>}
       {staged && !submitted && <div className="staged" aria-label="待发送需求">
-        <div>
-          <button className="staged-message" aria-label="编辑待发送需求" disabled={disabled}
-            onClick={() => { setEditing(staged.instruction); edit.current?.showModal() }}>
-            <Pencil size={13}/><span>{staged.instruction}</span>
-          </button>
-          <button className="icon" title="移除待发送需求" disabled={disabled} onClick={() => updateStaged(null)}><X size={14}/></button>
-        </div>
+        <RevisionQueue queue={queue} disabled={disabled} update={updateStaged}/>
         <div><small>{pendingPlan ? '待发送 · 请先处理计划' : running ? '待发送 · 不会自动发送' : selection ? '请先移除已选元素' :
           staged.after !== active?.id ? '待发送 · 请核对当前版本' : '待发送 · 仅本标签页'}</small>
           {!pendingPlan && !running && <button className="link" disabled={disabled || !!selection} onClick={sendStaged}>
-            {active ? '基于 v' + active.number + ' 发送' : '作为首版发送'}
+            {sendLabel}{queue.length > 1 && '第 1 条'}
           </button>}
         </div>
-        <dialog className="help staged-dialog" ref={edit} aria-label="修改待发送需求">
-          <h2>修改待发送需求</h2>
-          <textarea aria-label="待发送内容" value={editing} maxLength={MAX_PROMPT} onChange={e => setEditing(e.target.value)}/>
-          <p>仅在本标签页暂存。确认发送后才会生成。</p>
-          <div className="editor-bar">
-            <button className="tool" onClick={() => edit.current?.close()}>取消</button>
-            <button className="primary" disabled={!editing.trim() || disabled} onClick={() => {
-              const next = editing.trim()
-              if (updateStaged(next === staged.instruction ? staged : { ...staged, id:crypto.randomUUID(), instruction:next })) edit.current?.close()
-            }}>保存修改</button>
-          </div>
-        </dialog>
       </div>}
       <div className="reply-panel">
         {(!pendingPlan || conflict) && selection && <div className="selection-chip"><MousePointer2 size={13}/>
@@ -299,8 +285,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
             <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
             {active && !running && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
               <MousePointer2 size={15}/><span>选取元素</span></button>}
-            {mayStage && !staged && <button className="tool stage-next" disabled={!text.trim() || disabled}
-              onClick={stage} title="本轮结束后由你确认发送">加入待发送</button>}
+            {mayStage && <button className="tool stage-next" disabled={!text.trim() || disabled || full || submitted}
+              onClick={stage} title="本轮结束后由你确认发送">{full ? '已满 5 条' : '加入待发送'}</button>}
             {running ? <button className="stop" onClick={stop}><Square size={12} fill="currentColor"/>停止</button>
               : <button className="send" title={'发送 (' + saveKey + ' + Enter)'} aria-label="发送" disabled={!text.trim() || disabled}
                 onClick={submit}><ArrowUp size={19}/></button>}
