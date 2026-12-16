@@ -5,6 +5,7 @@ const baseURL = 'http://127.0.0.1:' + port
 const channel = process.env.BROWSER_CHANNEL || 'chrome'
 export default defineConfig({
   testDir: './tests/browser',
+  globalSetup: './tests/support/browser-env.ts',
   fullyParallel: true,
   workers: 3,
   timeout: 15000,
