@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!vite.config.ts
+!shared/
+!shared/**
+!web/
+!web/**
+!server/
+!server/**
+!bridge/
+!bridge/**
+!public/
+!public/**

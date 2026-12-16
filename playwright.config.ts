@@ -20,8 +20,9 @@ export default defineConfig({
     { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
-    command: process.env.E2E_DEV === '1' ? 'node server/main.ts --dev' : 'node server/main.ts',
-    env: { HOST: '127.0.0.1', PORT: String(port), DATABASE_PATH: ':memory:' },
+    command: process.env.E2E_DEV === '1' ? 'node tests/support/serve.ts --dev' : 'node tests/support/serve.ts',
+    env: { HOST: '127.0.0.1', PORT: String(port) },
+    gracefulShutdown: {signal:'SIGTERM',timeout:5000},
     url: baseURL + '/api/health', reuseExistingServer: false, timeout: 15000,
   },
 })

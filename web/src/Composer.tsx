@@ -1,26 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onSaveKey, saveKey } from './ui.ts'
-import { ArrowUp, LayoutTemplate, ListChecks, LoaderCircle, Paperclip, UsersRound } from 'lucide-react'
+import { ArrowUp, FilePlus2, LayoutTemplate, ListChecks, LoaderCircle, Palette, Paperclip, UsersRound, X } from 'lucide-react'
+import type { Mode } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { api, explain, projectURL, recall, remember } from './client.ts'
+import { ModeMenu } from './ModeMenu.tsx'
+import type { Theme } from './Styles.tsx'
 
 const guides = [
   { label: '使用人群', prefix: '谁会使用它：', icon: UsersRound },
   { label: '核心功能', prefix: '需要实现的功能：', icon: ListChecks },
   { label: '界面风格', prefix: '界面风格：', icon: LayoutTemplate },
 ]
-export function Composer({ ready }: { ready: boolean }) {
-  const [draft, setDraft] = useState(() => recall('new', { prompt: '', id: '' }))
-  const [pending, setPending] = useState(false)
+type Draft = {
+  prompt: string, id: string, requestId?: string, kind?: Mode, sent?: string
+}
+type Props = {
+  ready: boolean, connected: boolean, theme?: Theme, remove: () => void
+}
+export function Composer({ ready, connected, theme, remove }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
+  const [mode, setMode] = useState<Mode>(() => recall('mode', 'build'))
+  const [pending, setPending] = useState<Mode | 'draft'>()
   const [error, setError] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
-  const disabled = pending || !ready || !draft.prompt.trim()
+  const submitting = useRef(false)
+  const value = draft.prompt.trim() + (theme ? '\n视觉风格：' + theme.prompt : '')
+  const disabled = !!pending || !ready || !draft.prompt.trim()
+  const label = mode === 'build' ? '开始构建' : '生成计划'
   useEffect(() => {
-    if (location.hash === '#new') field.current?.focus({ preventScroll: true })
-  }, [])
-
+    if (location.hash === '#new' || theme) field.current?.focus({ preventScroll: true })
+  }, [theme])
+  function switchMode(kind: Mode) { setMode(kind); remember('mode', kind) }
   function change(prompt: string) {
     const next = { prompt, id: '' }
     setDraft(next)
@@ -55,54 +68,71 @@ export function Composer({ ready }: { ready: boolean }) {
       const data = new TextDecoder('utf-8', { fatal: true }).decode(await doc.arrayBuffer()).trim()
       if (!data || data.includes('\0')) return setError('请使用有内容的纯文本文档。')
       append(data)
-    } catch {
-      setError('无法读取文件，请选择 UTF-8 编码的文档。')
-    }
+    } catch { setError('无法读取文件，请选择 UTF-8 编码的文档。') }
   }
-
-  async function create(e?: FormEvent) {
+  async function create(kind: Mode | 'draft', e?: FormEvent) {
     e?.preventDefault()
-    if (disabled) return
-    setPending(true)
+    if (disabled || submitting.current) return
+    if (value.length > MAX_PROMPT) return setError('加上风格后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
+    if (kind !== 'draft' && !connected) return setError('生成服务未连接。可先存为草稿，再从项目中构建。')
+    submitting.current = true
+    setPending(kind)
     setError('')
     try {
-      const input = { id: draft.id || crypto.randomUUID(), prompt: draft.prompt }
-      setDraft(input)
-      remember('new', input)
-      const project = await api.create(input)
+      const same = !draft.sent || draft.sent === value
+      const id = (same && draft.id) || crypto.randomUUID()
+      const requestId = (same && kind === draft.kind && draft.requestId) || crypto.randomUUID()
+      const next = { ...draft, id, sent: value, requestId, kind: kind === 'draft' ? undefined : kind }
+      setDraft(next)
+      remember('new', next)
+      const p = await api.create({ id, prompt: value })
+      if (kind !== 'draft') await api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision })
       remember('new', null)
-      location.assign(projectURL(project.id))
+      remember('theme', null)
+      remember('mode', null)
+      location.assign(projectURL(p.id))
     } catch (error) {
-      setPending(false)
+      setPending(undefined)
       setError(explain(error))
+      submitting.current = false
     }
   }
 
   return <section className="hero" aria-labelledby="hero-title">
     <img className="art" src="/workbench.svg" width="256" height="117" alt=""/>
     <h1 id="hero-title">今天想做什么应用？</h1>
-    <form className="composer" onSubmit={create} onKeyDown={e => onSaveKey(e, create)}>
-      <div className="input-panel">
+    <form className="composer" onSubmit={e => create(mode, e)} onKeyDown={e => onSaveKey(e, () => create(mode))}>
+      <div className="input-panel" onDragOver={e => e.preventDefault()} onDrop={e => {
+        e.preventDefault()
+        if (!pending) void importFile(e.dataTransfer.files[0])
+      }}>
+        {theme && <div className="style-choice">
+          <Palette size={15}/><span><b>{theme.label}</b>　{theme.prompt}</span>
+          <button type="button" aria-label="移除风格" onClick={remove}><X size={15}/></button>
+        </div>}
         <textarea ref={field} aria-label="描述你的想法" id="new" rows={3} maxLength={MAX_PROMPT}
-          placeholder="说说你想为谁解决什么问题…"
-          value={draft.prompt} onChange={e => change(e.target.value)} readOnly={pending}/>
+          placeholder={mode === 'build' ? '描述你的想法，交给 AI 来构建…' : '告诉我目标，我会先拟一份可修改的计划…'}
+          value={draft.prompt} onChange={e => change(e.target.value)} readOnly={!!pending}/>
         <div className="composer-bar">
           <input ref={file} type="file" accept=".txt,.md" hidden onChange={e => importFile(e.target.files?.[0])}/>
-          <button type="button" className="tool" disabled={pending} title="在浏览器中读取 .txt 或 .md 文件"
-            onClick={() => file.current?.click()}><Paperclip size={17}/>导入文本</button>
+          <button type="button" className="icon attach" disabled={!!pending} title="导入 .txt 或 .md 文档" aria-label="导入文本"
+            onClick={() => file.current?.click()}><Paperclip size={18}/></button>
+          <ModeMenu value={mode} change={switchMode} disabled={!!pending}/>
           <div className="create">
-            {draft.prompt.length >= MAX_PROMPT - 500 && <span className="limit">{draft.prompt.length}/{MAX_PROMPT}</span>}
-            <button type="submit" disabled={disabled} className="submit" aria-label="创建草稿" title={'创建草稿 (' + saveKey + ' + Enter)'}>
-              {pending ? '正在创建' : '创建草稿'}
-              <span>{pending ? <LoaderCircle className="spin" size={19}/> : <ArrowUp size={20} strokeWidth={2.2}/>}</span>
+            <button className="tool as-draft" type="button" disabled={disabled} onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
+              {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={15}/>}存为草稿</button>
+            <button type="submit" disabled={disabled || !connected} className="submit" aria-label={label} title={label + ' (' + saveKey + ' + Enter)'}>
+              <strong>{label}</strong><span>{pending && pending !== 'draft' ? <LoaderCircle className="spin" size={18}/> : <ArrowUp size={19} strokeWidth={2.3}/>}</span>
             </button>
           </div>
         </div>
       </div>
+      {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
       {error && <p role="alert" className="error">{error}</p>}
+      {ready && !connected && !error && <p className="connection-warning">生成服务暂未连接。可以先存为草稿，稍后再构建。</p>}
       <div className="guides" role="group" aria-label="补充需求">
         {guides.map(({ label, prefix, icon: Icon }) =>
-          <button type="button" key={label} onClick={() => append(prefix, true)} disabled={pending}>
+          <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>
             <Icon size={15}/>{label}
           </button>)}
       </div>

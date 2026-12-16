@@ -1,26 +1,48 @@
 import { z } from 'zod'
-import { MAX_PROMPT, MAX_TITLE } from './limits.ts'
+import { MAX_DATA, MAX_PROMPT, MAX_SOURCE, MAX_TITLE } from './limits.ts'
 
-const title = z.string().trim().min(1).max(MAX_TITLE)
-const prompt = z.string().trim().min(1).max(MAX_PROMPT)
+const text = z.string().refine(value => !value.includes('\0') && value.isWellFormed())
+const title = text.trim().min(1).max(MAX_TITLE)
+const prompt = text.trim().min(1).max(MAX_PROMPT)
 
-// 客户端在第一次提交时分配 id，重试沿用同一个 id。
 export const createProject = z.strictObject({
-  id: z.uuid(),
-  prompt,
-  title: title.optional(),
+  id: z.uuid(), prompt, title: title.optional(),
 })
-
 export const updateProject = z.strictObject({
-  revision: z.int().positive(),
-  title: title.optional(),
-  prompt: prompt.optional(),
-  favorite: z.boolean().optional(),
+  revision: z.int().positive(), title: title.optional(), prompt: prompt.optional(), favorite: z.boolean().optional(),
 }).refine(value => Object.keys(value).length > 1)
 
+export const sourceFiles = z.strictObject({
+  html: text.max(MAX_SOURCE), css: text.max(MAX_SOURCE), js: text.max(MAX_SOURCE),
+}).refine(files => files.html.length + files.css.length + files.js.length <= MAX_SOURCE)
+
+export const startJob = z.strictObject({
+  id: z.uuid(), kind: z.enum(['build', 'plan']), instruction: prompt,
+  baseId: z.uuid().nullable(), revision: z.int().positive().optional(), selection: text.trim().max(300).optional(),
+  plan: prompt.optional(),
+})
+export const editFiles = z.strictObject({ id: z.uuid(), baseId: z.uuid(), files: sourceFiles })
+export const restoreVersion = z.strictObject({ baseId: z.uuid() })
+export const saveState = z.strictObject({
+  versionId: z.uuid(), revision: z.int().nonnegative(),
+  values: z.record(z.string().min(1).max(120), z.unknown()).refine(value => {
+    const data = JSON.stringify(value)
+    return Buffer.byteLength(data) <= MAX_DATA && !data.includes('\\u0000')
+  }),
+})
+export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true }).extend({
+  original: prompt, current: sourceFiles.nullable(),
+})
+export const agentPlan = z.strictObject({ title, notes: prompt })
+export const agentBuild = agentPlan.extend({ files: sourceFiles })
 export type CreateProject = z.infer<typeof createProject>
 export type UpdateProject = z.infer<typeof updateProject>
-
+export type StartJob = z.infer<typeof startJob>
+export type SaveState = z.infer<typeof saveState>
+export type SourceFiles = z.infer<typeof sourceFiles>
+export type AgentBrief = z.infer<typeof agentBrief>
+export type AgentResult = z.infer<typeof agentBuild> | z.infer<typeof agentPlan>
+export type EditFiles = z.infer<typeof editFiles>
 export interface Project {
   id: string
   title: string
@@ -29,16 +51,39 @@ export interface Project {
   revision: number
   createdAt: number
   updatedAt: number
+  activeId: string | null
 }
-
+export type Mode = 'build' | 'plan'
+export type Provider = 'local' | 'service' | 'disabled'
+export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
+export type Job = Omit<StartJob, 'kind' | 'plan' | 'selection' | 'revision'> & {
+  kind: Mode | 'edit'
+  plan: string | null
+  selection: string | null
+  status: 'running' | 'complete' | 'failed' | 'stopped'
+  events: { stage: Stage, at: number }[]
+  notes: string
+  createdAt: number
+}
+export interface VersionInfo {
+  id: string
+  number: number
+  notes: string
+  createdAt: number
+}
+export interface Version extends VersionInfo { files: SourceFiles }
+export type AppState = Pick<SaveState, 'values' | 'revision'>
+export interface Workspace {
+  project: Project
+  jobs: Job[]
+  versions: VersionInfo[]
+  active: Version | null
+  data: AppState
+}
 export type ProblemCode =
   | 'INVALID_REQUEST' | 'NOT_FOUND' | 'CONFLICT' | 'TOO_LARGE'
-  | 'BAD_ORIGIN' | 'SESSION_REQUIRED' | 'UNAVAILABLE'
-
-export interface Problem {
-  code: ProblemCode
-  message: string
-}
+  | 'BAD_ORIGIN' | 'SESSION_REQUIRED' | 'UNAVAILABLE' | 'INVALID_CODE'
+export interface Problem { code: ProblemCode, message: string }
 
 export function initialTitle(text: string) {
   const line = text.trim().split(/[\n。！？!?]/u)[0]?.trim() || '未命名项目'

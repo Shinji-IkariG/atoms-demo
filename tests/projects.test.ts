@@ -1,43 +1,25 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
+import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
-import express from 'express'
-import { projectApi } from '../server/api.ts'
+import { setup as start, isolated } from './support/db.ts'
+import { migrate } from '../scripts/migrate.ts'
 import { openStore } from '../server/database.ts'
 import { MAX_PROMPT } from '../shared/limits.ts'
 
 async function setup(t: TestContext) {
-  const store = openStore(':memory:')
-  const app = express()
-  app.use('/api', projectApi(store))
-  const server = app.listen(0, '127.0.0.1')
-  t.after(async () => {
-    server.close()
-    await once(server, 'close')
-    store.close()
-  })
-  await once(server, 'listening')
-  const address = server.address()
-  assert(address && typeof address !== 'string')
-  const url = 'http://127.0.0.1:' + address.port + '/api/projects'
-  const response = await fetch(url)
+  const { request, response } = await start(t)
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await response.json(), { projects: [] })
   const raw = response.headers.get('set-cookie')!
   assert.match(raw, /HttpOnly/)
   assert.match(raw, /SameSite=Lax/)
-  const cookie = raw.split(';')[0]!
-  return (method: string, id = '', data?: unknown, headers: Record<string, string> = {}) =>
-    fetch(url + (id && '/' + id), {
-      method, headers: { cookie, 'content-type': 'application/json', ...headers },
-      body: data === undefined ? undefined : JSON.stringify(data),
-    })
+  return request
 }
 
 test('a repeated create returns the original project, not a duplicate', async t => {
@@ -109,15 +91,34 @@ test('invalid bodies, unsupported routes and foreign origins are rejected cleanl
   assert.deepEqual((await (await request('GET')).json()).projects, [])
 })
 
-test('project data survives reopening the SQLite file', t => {
+test('PostgreSQL reopens without losing project data', async t => {
+  const first = await isolated()
+  t.after(() => first.drop())
+  const id = randomUUID()
+  const record = await first.store.create('user', { id, prompt: '测试项目' })
+  const second = await openStore(first.schema)
+  t.after(second.close)
+  assert.deepEqual(await second.find('user', id), record)
+})
+
+test('legacy import preserves ownership, revision, favorites, timestamp ties and is idempotent', async t => {
+  const db = await isolated()
+  t.after(() => db.drop())
   const dir = mkdtempSync(join(tmpdir(), 'atoms-store-'))
   t.after(() => rmSync(dir, { force: true, recursive: true }))
-  const path = join(dir, 'db.sqlite')
-  const first = openStore(path)
+  const path = join(dir, 'legacy.sqlite')
+  const legacy = new DatabaseSync(path)
+  legacy.exec('CREATE TABLE projects(id TEXT,owner TEXT,title TEXT,prompt TEXT,favorite INT,revision INT,createdAt INT,updatedAt INT)')
+  const add = legacy.prepare('INSERT INTO projects VALUES (?,?,?,?,?,?,?,?)')
   const id = randomUUID()
-  const record = first.create('user', { id, prompt: '测试项目' })
-  first.close()
-  const second = openStore(path)
-  assert.deepEqual(second.find('user', id), record)
-  second.close()
+  add.run(randomUUID(), 'A','第一份','第一份需求',0,3,1001,1003)
+  add.run(id, 'A','第二份','第二份需求',1,4,1002,1003)
+  add.run(randomUUID(), 'B','私有','私有',0,1,1000,1003)
+  legacy.close()
+  assert.deepEqual(await migrate(path, db.schema), { total:3, inserted:3, existing:0 })
+  assert.deepEqual(await migrate(path, db.schema), { total:3, inserted:0, existing:3 })
+  const rows = await db.store.list('A')
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows[0], { id,title:'第二份',prompt:'第二份需求',favorite:true,revision:4,createdAt:1002,updatedAt:1003,activeId:null })
+  assert.equal((await db.store.list('B')).length,1)
 })

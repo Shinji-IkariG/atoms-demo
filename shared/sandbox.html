@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'none'">
+<title>应用预览</title>
+<style>body{margin:0;font:16px system-ui,sans-serif}*,*::before,*::after{box-sizing:border-box}button,input,select,textarea{font:inherit}</style>
+<script>
+'use strict'
+function initialize(e) {
+  if (e.source !== window.parent || e.data?.type !== 'mount' || !e.ports[0]) return
+  window.removeEventListener('message', initialize)
+  const {files, values, inspect} = e.data
+  const port = e.ports[0]
+  const send = port.postMessage.bind(port)
+  const data = Object.assign(Object.create(null), values)
+  let selecting = !!inspect
+  let reported = false
+  function problem() {
+    if (!reported) send({type: 'runtime-error'})
+    reported = true
+  }
+  addEventListener('error', problem)
+  addEventListener('unhandledrejection', problem)
+  Object.defineProperty(window, 'appStore', {value: Object.freeze({
+    get(key, fallback) { return Object.hasOwn(data, key) ? structuredClone(data[key]) : fallback },
+    set(key, value) {
+      if (typeof key !== 'string' || !key || key.length > 120 || ['__proto__','constructor','prototype'].includes(key)) throw Error('Invalid appStore key')
+      const clean = JSON.parse(JSON.stringify(value))
+      const next = {...data, [key]:clean}
+      if (new TextEncoder().encode(JSON.stringify(next)).length > 100000) {
+        send({type:'storage-full'})
+        return false
+      }
+      data[key] = clean
+      send({type:'save', values: next})
+      return true
+    }
+  })})
+
+  // Only structural hints go back to the builder. Never read text or input values for selection.
+  const overlay = document.createElement('div')
+  overlay.style.cssText = 'display:none;position:fixed;pointer-events:none;z-index:2147483647;background:#7957ff18;outline:2px solid #7354f5;border-radius:4px'
+  const hide = () => { overlay.style.display = 'none' }
+  function target(node) {
+    if (!(node instanceof Element) || node === document.documentElement) return document.body
+    return node
+  }
+  function path(node) {
+    const steps = []
+    for (let el=node; el && el!==document.documentElement && steps.length<7; el=el.parentElement) {
+      const tag = el.localName
+      let n = 1
+      for (let prev=el.previousElementSibling;prev;prev=prev.previousElementSibling) if (prev.localName === tag) n++
+      steps.unshift(tag + (el === document.body ? '' : ':nth-of-type(' + n + ')'))
+    }
+    return steps.join(' > ').slice(-260)
+  }
+  port.onmessage = ({data}) => {
+    if (data?.type !== 'inspect') return
+    selecting = !!data.active
+    hide()
+  }
+  addEventListener('pointermove', e => {
+    if (!selecting) return
+    if (!overlay.isConnected) document.documentElement.append(overlay)
+    const r = target(e.target).getBoundingClientRect()
+    Object.assign(overlay.style, {display:'block', left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'})
+  }, true)
+  addEventListener('scroll', hide, true)
+  addEventListener('pointerout', e => { if (!e.relatedTarget) hide() }, true)
+  for (const kind of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend']) {
+    addEventListener(kind, e => { if (selecting) e.stopImmediatePropagation() }, true)
+  }
+  addEventListener('click', e => {
+    if (selecting) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      selecting = false
+      hide()
+      const el = target(e.target)
+      send({type:'selected', selector:path(el), tag:el.localName.slice(0,32)})
+    } else if (e.target instanceof Element) {
+      const link = e.target.closest('a')
+      if (link && !link.getAttribute('href')?.startsWith('#')) e.preventDefault()
+    }
+  }, true)
+  addEventListener('submit', e => e.preventDefault(), true)
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape') { selecting=false; hide(); send({type:'escape'}) }
+  }, true)
+
+  const style = document.createElement('style')
+  style.textContent = files.css
+  document.head.append(style)
+  document.body.innerHTML = files.html
+  const script = document.createElement('script')
+  script.textContent = files.js
+  document.body.append(script)
+  send({type:'ready'})
+}
+window.addEventListener('message', initialize)
+</script>
+</head>
+<body></body>
+</html>

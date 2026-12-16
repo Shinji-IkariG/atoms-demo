@@ -1,0 +1,58 @@
+name: atoms-demo
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: atoms
+      POSTGRES_DB: atoms
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets:
+      - database_password
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atoms -d atoms"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+    networks: [private]
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORT:-5173}:5173"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 5173
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: atoms
+      PGDATABASE: atoms
+      PG_PASSWORD_FILE: /run/secrets/database_password
+      BRIDGE_SOCKET: /run/atoms/agent.sock
+      GENERATION_MODE: disabled
+    user: "${ATOMS_UID:-1000}:${ATOMS_GID:-1000}"
+    secrets:
+      - database_password
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    restart: unless-stopped
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+volumes:
+  db_data:
+secrets:
+  database_password:
+    file: ./.local/pg-password
+networks:
+  private:
+    driver: bridge

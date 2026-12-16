@@ -1,0 +1,10 @@
+# Private use via 127.0.0.1 or SSH only. The login stays outside containers.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${PG_LOCAL_PORT:-55432}:5432"
+  web:
+    environment:
+      GENERATION_MODE: local
+    volumes:
+      - ./.local/bridge:/run/atoms:ro

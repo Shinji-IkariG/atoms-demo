@@ -1,0 +1,84 @@
+import { useEffect, useRef, useState } from 'react'
+import { EditorState } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search'
+import { bracketMatching, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
+import { html } from '@codemirror/lang-html'
+import { css } from '@codemirror/lang-css'
+import { javascript } from '@codemirror/lang-javascript'
+import { Check, Copy, RotateCcw, Save } from 'lucide-react'
+import type { SourceFiles } from '../../shared/contracts.ts'
+
+const files = [
+  { key: 'html', label: 'index.html', name: 'HTML', language: html },
+  { key: 'css', label: 'style.css', name: 'CSS', language: css },
+  { key: 'js', label: 'main.js', name: 'JS', language: javascript },
+] as const
+type Props = {
+  source: SourceFiles, dirty: boolean, readonly: boolean, disabled: boolean,
+  onChange: (files: SourceFiles) => void, onReset: () => void, onSave: () => void,
+}
+export default function Code(props: Props) {
+  const [file, setFile] = useState<keyof SourceFiles>('html')
+  const [copied, setCopied] = useState('')
+  const host = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const latest = useRef(props)
+  latest.current = props
+  useEffect(() => {
+    const editor = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: props.source[file],
+        extensions: [
+          EditorState.readOnly.of(props.readonly), EditorView.editable.of(!props.readonly),
+          EditorView.contentAttributes.of({ 'aria-label': '源代码', spellcheck: 'false' }),
+          lineNumbers(), history(), drawSelection(), bracketMatching(), highlightActiveLine(),
+          highlightSelectionMatches(), EditorView.lineWrapping, syntaxHighlighting(defaultHighlightStyle),
+          keymap.of([{ key: 'Mod-s', run: () => {
+            if (!latest.current.disabled && latest.current.dirty) latest.current.onSave()
+            return true
+          } }, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          files.find(f => f.key === file)!.language(),
+          EditorView.updateListener.of(e => {
+            if (e.docChanged && e.state.doc.toString() !== latest.current.source[file]) {
+              latest.current.onChange({ ...latest.current.source, [file]: e.state.doc.toString() })
+            }
+          }),
+        ],
+      }),
+    })
+    view.current = editor
+    return () => { editor.destroy(); view.current = null }
+  }, [file, props.readonly])
+  useEffect(() => {
+    const editor = view.current
+    if (editor && editor.state.doc.toString() !== props.source[file]) {
+      editor.dispatch({ changes: { from:0, to:editor.state.doc.length, insert:props.source[file] } })
+    }
+  }, [props.source, file])
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(''), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  async function copy() {
+    try { await navigator.clipboard.writeText(props.source[file]); setCopied('已复制') }
+    catch { setCopied('请手动复制') }
+  }
+  return <div className="code-area">
+    <div className="code-tabs">
+      {files.map(({ key, label, name }) => <button aria-label={label} key={key} aria-pressed={file === key}
+        onClick={() => setFile(key)}><span>{label}</span><b>{name}</b></button>)}
+      <button className="icon" onClick={copy} title="复制当前文件">{copied ? <Check size={16}/> : <Copy size={16}/>}</button>
+    </div>
+    <div ref={host} className="code-body"/>
+    <div className="code-foot">
+      <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
+      {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.disabled} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
+      {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || !props.dirty}>
+        <Save size={15}/>保存版本</button>}
+    </div>
+  </div>
+}

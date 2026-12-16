@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { CircleHelp, FolderClosed, HardDrive, House, Menu, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { CircleHelp, FolderClosed, ChevronRight, House, Menu, Palette, Star, Plus, Zap, CircleDot, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
-import { api, explain, projectURL } from './client.ts'
+import type { Health } from './client.ts'
+import { Command } from './Command.tsx'
+import { Styles, themes } from './Styles.tsx'
+import { api, explain, projectURL, recall, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
 import { Library } from './Library.tsx'
 import { Editor } from './Editor.tsx'
@@ -9,7 +12,7 @@ import { saveKey, stamp } from './ui.ts'
 
 const page = location.pathname.replace(/\/$/, '') || '/'
 const home = page === '/'
-const detail = page.match(/^\/projects\/([a-f\d-]+)$/i)?.[1]
+const detail = page.match(/^\/projects\/([a-f\d-]+)(?:\/preview)?$/i)?.[1]
 const unknown = !home && page !== '/projects' && !detail
 
 function useResource<T>(fetchResource: () => Promise<T>) {
@@ -43,17 +46,18 @@ function Help() {
     </button>
     <dialog className="help" ref={ref} aria-label="使用帮助">
       <div className="section-bar">
-        <h2>草稿工作区</h2>
+        <h2>使用 Atoms Demo</h2>
         <button onClick={() => ref.current?.close()} className="icon" aria-label="关闭"><X size={18}/></button>
       </div>
       <p>先写下应用的目标，再补充使用人群、核心功能和喜欢的界面风格。也可以从 UTF-8 编码的 Markdown 或纯文本文档导入内容。</p>
-      <p>按 <kbd>Enter</kbd> 换行，按 <kbd>{saveKey}</kbd> + <kbd>Enter</kbd> 创建或保存草稿。当前版本不会调用 AI，也不会发布内容。</p>
-      <p>草稿保存在工作区服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
+      <p>按 <kbd>Enter</kbd> 换行，按 <kbd>{saveKey}</kbd> + <kbd>Enter</kbd> 发送需求。「构建」直接生成应用，「计划」先给你一份可编辑的方案。「存为草稿」不调用 AI。</p>
+      <p>生成后可点选界面元素再描述修改，也可以直接改代码。每次完成都会保留一个版本。恢复版本只切换代码，应用数据独立保存。</p>
+      <p>私人工作区通过 Codex 生成离线网页，会使用已登录账户的用量。请勿输入密钥或隐私信息。项目保存在服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
     </dialog>
   </>
 }
 
-function Sidebar({ projects }: { projects: Project[] }) {
+function Sidebar({ projects, health, refresh }: { projects: Project[], health?: Health, refresh: () => void }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('sidebar') === 'closed' } catch { return false }
   })
@@ -76,11 +80,19 @@ function Sidebar({ projects }: { projects: Project[] }) {
     </div>
     <div className="nav-body">
       <nav aria-label="工作区">
+        <a className="nav-item new-project" title="新建项目" href="/#new" onClick={() => setMobileMenu(false)}><Plus size={18}/><span>新建项目</span></a>
+        <Command projects={projects}/>
         <a className="nav-item" title="首页" href="/" aria-current={home ? 'page' : undefined}>
           <House size={18}/><span>首页</span>
         </a>
-        <a className="nav-item" title="项目" href="/projects" aria-current={!home ? 'page' : undefined}>
+        <a className="nav-item" title="项目" href="/projects" aria-current={!home && !location.search.includes('favorites=1') ? 'page' : undefined}>
           <FolderClosed size={18}/><span>项目</span>
+        </a>
+        <a href="/projects?favorites=1" className="nav-item" title="收藏" aria-current={!home && location.search.includes('favorites=1') ? 'page' : undefined}>
+          <Star size={18}/><span>收藏</span>
+        </a>
+        <a className="nav-item" title="风格库" href="/?styles=all#styles" onClick={() => setMobileMenu(false)}>
+          <Palette size={18}/><span>风格库</span>
         </a>
       </nav>
       {projects.length > 0 && <nav className="recent-nav" aria-label="最近更新的项目">
@@ -91,9 +103,10 @@ function Sidebar({ projects }: { projects: Project[] }) {
       </nav>}
       <div className="side-bottom">
         <Help/>
-        <div className="workspace" title="本地工作区">
-          <HardDrive size={18}/><span>本地工作区</span>
-        </div>
+        <button type="button" className="workspace" title="重新检查生成服务" onClick={refresh}>
+          <Zap size={17}/><span>Codex <small>· {health ? health.generation ? '已连接' : '未连接' : '连接中'}</small></span>
+          <CircleDot size={13} className={health?.generation ? 'online' : ''}/>
+        </button>
       </div>
     </div>
   </aside>
@@ -109,23 +122,63 @@ function Status({ error, retry }: { error: string, retry: () => void }) {
 
 function Dashboard() {
   const state = useResource(api.list)
+  const health = useResource(api.health)
   const projects = state.data ?? []
-  useEffect(() => { document.title = (home ? '首页' : '项目') + ' · Atoms Demo' }, [])
+  const openStyles = location.search.includes('styles=all')
+  const [tab, setTab] = useState<'styles' | 'recent'>()
+  const [all, setAll] = useState(openStyles)
+  const [themeId, setThemeId] = useState(() => recall<string>('theme', ''))
+  const theme = themes.find(t => t.id === themeId)
+  const styles = tab ? tab === 'styles' : openStyles || !projects.length
+  useEffect(() => {
+    document.title = (home ? '首页' : '项目') + ' · Atoms Demo'
+    const refresh = () => health.retry()
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [])
+  useEffect(() => {
+    if (openStyles && state.data) document.getElementById('styles')?.scrollIntoView()
+  }, [!!state.data])
+  useEffect(() => {
+    const retry = () => { if (!document.hidden) health.retry() }
+    const timer = setInterval(retry, health.data?.generation ? 60000 : 8000)
+    return () => clearInterval(timer)
+  }, [health])
+  function pick(id: string) {
+    remember('theme', id || null)
+    setThemeId(id)
+    document.getElementById('new')?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   function update(project: Project) {
     state.setData([project, ...projects.filter(p => p.id !== project.id)])
   }
   return <div className="app">
-    <Sidebar projects={projects}/>
+    <Sidebar projects={projects} health={health.data} refresh={health.retry}/>
     <main className="dashboard">
-      {home && <Composer ready={Boolean(state.data)}/>}
-      {state.data ? <Library projects={projects} home={home} onChange={update}/> : <Status {...state}/>}
+      {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
+        connected={Boolean(health.data?.generation)}/>}
+      {state.data ? <>
+        {home && <div className="shelf wrap" id="styles">
+          <div className="section-bar">
+            <div className="shelf-nav" role="group" aria-label="工作区内容">
+              <button aria-pressed={styles} onClick={() => setTab('styles')}>风格灵感</button>
+              <button aria-pressed={!styles} onClick={() => setTab('recent')}>最近项目</button>
+            </div>
+            {styles ? <button className="text-link" onClick={() => setAll(!all)}>{all ? '收起' : '全部风格'}<ChevronRight size={15}/></button>
+              : <a href="/projects" className="text-link">查看全部 <ChevronRight size={15}/></a>}
+          </div>
+          {styles && <Styles choose={t => pick(t.id)} selected={themeId} all={all}/>}
+        </div>}
+        {(!home || !styles) && <Library projects={projects} home={home} onChange={update}/>}
+      </> : <Status {...state}/>}
     </main>
   </div>
 }
 
 function Detail({ id }: { id: string }) {
-  const state = useResource(() => api.get(id))
-  return state.data ? <Editor project={state.data}/> : <Status {...state}/>
+  const state = useResource(() => api.workspace(id))
+  return state.data ? <Editor initial={state.data} standalone={page.endsWith('/preview')}/> : <Status {...state}/>
 }
 
 export function App() {

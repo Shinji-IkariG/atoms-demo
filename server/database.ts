@@ -1,68 +1,218 @@
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import pg from 'pg'
+import type { PoolClient } from 'pg'
 import { initialTitle } from '../shared/contracts.ts'
-import type { CreateProject, Project, UpdateProject } from '../shared/contracts.ts'
+import type {
+  AgentBrief, AgentResult, AppState, CreateProject, EditFiles, Job, Project, SaveState, Stage,
+  StartJob, UpdateProject, Version, VersionInfo, Workspace,
+} from '../shared/contracts.ts'
+import { conflict, missing } from './problem.ts'
 
-type Row = Omit<Project, 'favorite'> & { favorite: number }
+const projects = 'id, title, prompt, favorite, revision, created_at::float8 AS "createdAt", updated_at::float8 AS "updatedAt", active_id AS "activeId"'
+const jobs = 'id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, events, created_at::float8 AS "createdAt"'
+const versions = 'id, number, notes, created_at::float8 AS "createdAt"'
+const event = (stage: Stage) => JSON.stringify([{ stage, at: Date.now() }])
+const schemaFile = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 
-function project(row: unknown): Project | null {
-  if (!row) return null
-  const record = row as Row
-  return { ...record, favorite: Boolean(record.favorite) }
+export function connect(schema = 'public') {
+  if (schema !== 'public' && !/^test_[a-f0-9]{32}$/.test(schema)) throw Error('Invalid database schema')
+  const pool = new pg.Pool({
+    user: process.env.PGUSER || 'atoms', database: process.env.PGDATABASE || 'atoms',
+    host: process.env.PGHOST || '127.0.0.1', port: Number(process.env.PGPORT || process.env.PG_LOCAL_PORT || 55432),
+    password: process.env.PGPASSWORD || readFileSync(process.env.PG_PASSWORD_FILE || '.local/pg-password', 'utf8').trim(),
+    options: '-c search_path=' + schema, max: 10, connectionTimeoutMillis: 5000, statement_timeout: 10000,
+  })
+  pool.on('error', () => console.error('PostgreSQL 连接已断开。'))
+  return pool
 }
 
-export function openStore(path: string) {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  const db = new DatabaseSync(path)
-  db.exec(`
-    PRAGMA busy_timeout = 3000;
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT NOT NULL PRIMARY KEY,
-      owner TEXT NOT NULL,
-      title TEXT NOT NULL,
-      prompt TEXT NOT NULL,
-      favorite INTEGER NOT NULL DEFAULT 0,
-      revision INTEGER NOT NULL DEFAULT 1,
-      createdAt INTEGER NOT NULL,
-      updatedAt INTEGER NOT NULL
-    ) STRICT;
-    CREATE INDEX IF NOT EXISTS owner_updated ON projects(owner, updatedAt DESC);
-  `)
+export async function openStore(schema = 'public') {
+  const pool = connect(schema)
+  async function txn<T>(fn: (db: PoolClient) => Promise<T>, read = false): Promise<T> {
+    const db = await pool.connect()
+    try {
+      await db.query(read ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN')
+      const value = await fn(db)
+      await db.query('COMMIT')
+      return value
+    } catch (error) {
+      await db.query('ROLLBACK')
+      throw error
+    } finally { db.release() }
+  }
+  try {
+    await txn(async db => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['atoms-schema-' + schema])
+      if (schema !== 'public') await db.query('CREATE SCHEMA IF NOT EXISTS ' + schema)
+      await db.query(schemaFile)
+    })
+  } catch (error) { await pool.end(); throw error }
 
-  const columns = 'id, title, prompt, favorite, revision, createdAt, updatedAt'
-  const list = db.prepare(`SELECT ${columns} FROM projects WHERE owner=? ORDER BY updatedAt DESC, rowid DESC`)
-  const find = db.prepare(`SELECT ${columns} FROM projects WHERE owner=? AND id=?`)
-  const insert = db.prepare(`
-    INSERT INTO projects(owner, id, title, prompt, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO NOTHING RETURNING ${columns}
-  `)
-  const patch = db.prepare(`
-    UPDATE projects
-    SET title=COALESCE(?, title), prompt=COALESCE(?, prompt), favorite=COALESCE(?, favorite),
-        revision=revision+1, updatedAt=MAX(updatedAt+1, ?)
-    WHERE owner=? AND id=? AND revision=?
-    RETURNING ${columns}
-  `)
-
+  async function project(db: PoolClient, owner: string, id: string, lock = true) {
+    const result = await db.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 AND id=$2' + (lock ? ' FOR UPDATE' : ''), [owner, id])
+    if (!result.rows[0]) throw missing()
+    return result.rows[0]
+  }
+  async function ensureIdle(db: PoolClient, id: string) {
+    const check = await db.query("SELECT 1 FROM jobs WHERE project_id=$1 AND status='running'", [id])
+    if (check.rowCount) throw conflict('该项目有任务正在执行，请等待完成或先停止任务。')
+  }
+  async function saveVersion(db: PoolClient, p: Project, jobId: string, result: Extract<AgentResult, { files: unknown }>) {
+    const now = Date.now()
+    const title = !p.activeId && p.title === initialTitle(p.prompt) ? result.title : p.title
+    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at)
+      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5 FROM versions WHERE project_id=$1`,
+    [p.id, jobId, result.files, result.notes, now])
+    await db.query(`UPDATE projects SET active_id=$2, title=$3, updated_at=GREATEST(updated_at+1,$4),
+      revision=revision+1 WHERE id=$1`, [p.id, jobId, title, now])
+  }
+  async function workspace(owner: string, id: string): Promise<Workspace> {
+    return txn(async db => {
+      const p = await project(db, owner, id, false)
+      const history = await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 ORDER BY seq', [id])
+      const list = await db.query<VersionInfo>('SELECT ' + versions + ' FROM versions WHERE project_id=$1 ORDER BY number DESC', [id])
+      const active = p.activeId && (await db.query<Version>('SELECT ' + versions + ', files FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0]
+      const data = await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])
+      return { project: p, jobs: history.rows, versions: list.rows, active: active || null, data: data.rows[0] ?? { revision: 0, values: {} } }
+    }, true)
+  }
+  async function submit(owner: string, id: string, input: StartJob): Promise<{ job: Job, brief?: AgentBrief }> {
+    return txn(async db => {
+      const p = await project(db, owner, id)
+      const prior = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 AND id=$2', [id, input.id])).rows[0]
+      if (prior) {
+        if (prior.kind !== input.kind || prior.baseId !== input.baseId || prior.instruction !== input.instruction ||
+            prior.plan !== (input.plan ?? null) || prior.selection !== (input.selection ?? null)) throw conflict('这次请求已经处理，请刷新后重试。')
+        return { job: prior }
+      }
+      if (input.baseId !== p.activeId || (input.revision !== undefined && input.revision !== p.revision)) throw conflict('当前版本已变更，请刷新后再次发送。')
+      await ensureIdle(db, id)
+      const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9) ON CONFLICT (id) DO NOTHING RETURNING ` + jobs,
+      [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now()])
+      const job = inserted.rows[0]
+      if (!job) throw conflict()
+      const current = p.activeId ? (await db.query('SELECT files FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0].files : null
+      await db.query('UPDATE projects SET updated_at=GREATEST(updated_at+1,$2) WHERE id=$1', [id, Date.now()])
+      const brief = {
+        original: p.prompt, current, kind: input.kind, instruction: input.instruction,
+        selection: input.selection, plan: input.plan,
+      }
+      return { job, brief }
+    })
+  }
+  // Serialize all terminal transitions with the project lock. Late results cannot publish another version.
+  async function finish(owner: string, id: string, jobId: string, outcome:
+    { status: 'complete', result: AgentResult } | { status: 'stopped' | 'failed', message: string }) {
+    return txn(async db => {
+      const p = await project(db, owner, id)
+      const target = (await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE id=$1 AND project_id=$2', [jobId, id])).rows[0]
+      if (!target) throw missing()
+      if (target.status !== 'running') return target
+      const notes = outcome.status === 'complete' ? outcome.result.notes : outcome.message
+      if (outcome.status === 'complete') {
+        if (target.baseId !== p.activeId) throw conflict()
+        if (target.kind === 'build' && 'files' in outcome.result) await saveVersion(db, p, jobId, outcome.result)
+        else if (target.kind !== 'plan' || 'files' in outcome.result) throw Error('Invalid result kind')
+      }
+      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4
+        WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes])
+      if (!result.rowCount) throw conflict()
+      return result.rows[0]!
+    })
+  }
   return {
-    list: (owner: string) => list.all(owner).map(row => project(row)!),
-    find: (owner: string, id: string) => project(find.get(owner, id)),
-    create(owner: string, input: CreateProject) {
-      const now = Date.now()
-      const title = input.title ?? initialTitle(input.prompt)
-      return project(insert.get(owner, input.id, title, input.prompt, now, now))
+    workspace, submit, finish,
+    async list(owner: string) {
+      return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 ORDER BY updated_at DESC, seq DESC', [owner])).rows
     },
-    update(owner: string, id: string, input: UpdateProject) {
-      return project(patch.get(
-        input.title ?? null, input.prompt ?? null,
-        input.favorite === undefined ? null : Number(input.favorite),
-        Date.now(), owner, id, input.revision,
-      ))
+    async find(owner: string, id: string) {
+      return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 AND id=$2', [owner, id])).rows[0]
     },
-    close: () => db.close(),
+    async create(owner: string, input: CreateProject) {
+      return (await pool.query<Project>(`INSERT INTO projects(owner, id, title, prompt, created_at, updated_at)
+        VALUES($1,$2,$3,$4,$5,$5) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
+      [owner, input.id, input.title ?? initialTitle(input.prompt), input.prompt, Date.now()])).rows[0]
+    },
+    async update(owner: string, id: string, input: UpdateProject) {
+      return txn(async db => {
+        const p = await project(db, owner, id)
+        if (input.prompt !== undefined && p.prompt !== input.prompt) await ensureIdle(db, id)
+        return (await db.query<Project>(`UPDATE projects SET title=COALESCE($1,title), prompt=COALESCE($2,prompt),
+          favorite=COALESCE($3,favorite), revision=revision+1, updated_at=GREATEST(updated_at+1,$4)
+          WHERE owner=$5 AND id=$6 AND revision=$7 RETURNING ` + projects,
+        [input.title, input.prompt, input.favorite, Date.now(), owner, id, input.revision])).rows[0]
+      })
+    },
+    async progress(jobId: string, stage: 'generating' | 'checking') {
+      const result = await pool.query(`UPDATE jobs SET events=events || $2::jsonb
+        WHERE id=$1 AND status='running' AND events->-1->>'stage'<>$3`, [jobId, event(stage), stage])
+      return result.rowCount === 1
+    },
+    async job(owner: string, id: string, jobId: string) {
+      const result = await pool.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE id=$1 AND project_id=$2 AND EXISTS(SELECT 1 FROM projects WHERE id=$2 AND owner=$3)', [jobId, id, owner])
+      if (!result.rows[0]) throw missing()
+      return result.rows[0]
+    },
+    async heartbeat(jobId: string) {
+      return (await pool.query("UPDATE jobs SET heartbeat_at=$2 WHERE id=$1 AND status='running'", [jobId, Date.now()])).rowCount === 1
+    },
+    async recover(olderThan: number) {
+      return (await pool.query(`UPDATE jobs SET status='failed', events=events || $1::jsonb,
+        notes='任务已中断，请重新发送。' WHERE status='running' AND COALESCE(heartbeat_at,created_at) < $2`, [event('failed'), olderThan])).rowCount
+    },
+    async version(owner: string, id: string, versionId: string) {
+      return txn(async db => {
+        await project(db, owner, id, false)
+        const version = (await db.query<Version>('SELECT ' + versions + ', files FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
+        if (!version) throw missing()
+        return version
+      }, true)
+    },
+    async restore(owner: string, id: string, versionId: string, baseId: string) {
+      await txn(async db => {
+        const p = await project(db, owner, id)
+        if (p.activeId === versionId) return
+        if (p.activeId !== baseId) throw conflict()
+        await ensureIdle(db, id)
+        const updated = await db.query(`UPDATE projects SET active_id=$2, revision=revision+1, updated_at=GREATEST(updated_at+1,$3)
+          WHERE id=$1 AND EXISTS(SELECT 1 FROM versions WHERE project_id=$1 AND id=$2)`, [id, versionId, Date.now()])
+        if (!updated.rowCount) throw missing()
+      })
+    },
+    async edit(owner: string, id: string, input: EditFiles) {
+      await txn(async db => {
+        const p = await project(db, owner, id)
+        const exists = await db.query(`SELECT 1 FROM versions v JOIN jobs j ON v.id=j.id WHERE v.id=$1 AND v.project_id=$2
+          AND j.kind='edit' AND j.base_id=$3 AND v.files=$4::jsonb`, [input.id, id, input.baseId, input.files])
+        if (exists.rowCount) return
+        if (p.activeId !== input.baseId) throw conflict()
+        await ensureIdle(db, id)
+        const notes = '已保存手动修改的代码。'
+        const inserted = await db.query(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,status,events,notes,created_at)
+          VALUES ($1,$2,'edit',$3,'手动编辑代码','complete',$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+        [input.id, id, input.baseId, event('complete'), notes, Date.now()])
+        if (!inserted.rowCount) throw conflict()
+        await saveVersion(db, p, input.id, { title: p.title, notes, files: input.files })
+      })
+    },
+    async save(owner: string, id: string, input: SaveState): Promise<AppState> {
+      return txn(async db => {
+        const p = await project(db, owner, id)
+        if (p.activeId !== input.versionId) throw conflict('预览版本已更新，请刷新后再操作。')
+        await db.query('INSERT INTO app_data(project_id) VALUES ($1) ON CONFLICT DO NOTHING', [id])
+        const result = await db.query<AppState>(`UPDATE app_data SET "values"=$2, revision=revision+1
+          WHERE project_id=$1 AND revision=$3 RETURNING revision,"values"`, [id, input.values, input.revision])
+        if (result.rows[0]) return result.rows[0]
+        const same = await db.query<AppState>(`SELECT revision,"values" FROM app_data
+          WHERE project_id=$1 AND revision=$2+1 AND "values"=$3::jsonb`, [id, input.revision, input.values])
+        if (same.rows[0]) return same.rows[0]
+        throw conflict('另一个窗口已更新应用数据。请重新载入预览。')
+      })
+    },
+    async ping() { await pool.query('SELECT 1') },
+    close: () => pool.end(),
   }
 }
 
-export type Store = ReturnType<typeof openStore>
+export type Store = Awaited<ReturnType<typeof openStore>>

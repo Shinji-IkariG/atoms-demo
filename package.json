@@ -1,7 +1,7 @@
 {
   "name": "atoms-demo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@10.34.10",
   "engines": {
@@ -14,11 +14,27 @@
     "build": "pnpm typecheck && vite build",
     "test": "node --test tests/*.test.ts",
     "test:e2e": "vite build && playwright test",
-    "check": "pnpm typecheck && pnpm test && pnpm test:e2e"
+    "check": "pnpm typecheck && pnpm test && pnpm test:e2e",
+    "setup:local": "node scripts/prepare.ts",
+    "agent": "node bridge/main.ts",
+    "db:up": "node scripts/prepare.ts && docker compose -f compose.yaml -f compose.local.yaml up -d --wait db",
+    "local:up": "node scripts/prepare.ts && docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait",
+    "migrate:legacy": "node scripts/migrate.ts"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "acorn": "8.19.2",
     "express": "5.3.0",
     "lucide-react": "1.92.0",
+    "parse5": "8.1.1",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -27,10 +43,12 @@
     "@playwright/test": "1.66.0",
     "@types/express": "5.0.6",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "typescript": "7.0.2",
-    "vite": "8.4.4"
+    "vite": "8.4.4",
+    "@openai/codex-sdk": "0.178.0"
   }
 }

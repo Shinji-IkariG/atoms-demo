@@ -1,0 +1,34 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, Hammer, ListChecks } from 'lucide-react'
+import type { Mode } from '../../shared/contracts.ts'
+
+const choices = [
+  { key: 'build', name: '构建', detail: '直接生成应用，可在预览中操作', icon: Hammer },
+  { key: 'plan', name: '计划', detail: '先拟定方案，确认后再开始构建', icon: ListChecks },
+] as const
+type Props = { value: Mode, change: (mode: Mode) => void, disabled?: boolean }
+export function ModeMenu({ value, change, disabled }: Props) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const item = choices.find(x => x.key === value)!
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+  return <div ref={ref} className="mode-wrap" onKeyDown={e => {
+    if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() }
+  }} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+    <button className="tool mode-trigger" type="button" disabled={disabled} aria-expanded={open}
+      title={item.detail} aria-label={'创作模式，当前为' + item.name} onClick={() => setOpen(!open)}>
+      <item.icon size={16}/>{item.name}<ChevronDown size={13}/>
+    </button>
+    {open && <div className="mode-options" role="group" aria-label="选择创作模式">
+      {choices.map(({ key, name, detail, icon: Icon }) => <button key={key} type="button" aria-pressed={key === value}
+        onClick={() => { change(key); setOpen(false); ref.current?.querySelector('button')?.focus() }}>
+        <Icon size={17}/><span><b>{name}</b><small>{detail}</small></span>{key === value && <Check size={15}/>}
+      </button>)}
+    </div>}
+  </div>
+}

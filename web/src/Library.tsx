@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { stamp } from './ui.ts'
-import { ArrowUpRight, ChevronRight, FileText, FolderOpen, Plus, Search, Star, X } from 'lucide-react'
+import { ArrowUpRight, AppWindow, FileText, FolderOpen, Plus, Search, Star, X } from 'lucide-react'
 import type { Project } from '../../shared/contracts.ts'
 import { api, explain, projectURL } from './client.ts'
 
@@ -13,7 +13,7 @@ function excerpt({ title, prompt }: Project) {
 
 type Props = { projects: Project[], home: boolean, onChange: (project: Project) => void }
 export function Library({ projects, home, onChange }: Props) {
-  const [favorites, setFavorites] = useState(false)
+  const [favorites, setFavorites] = useState(location.search.includes('favorites=1'))
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
@@ -33,13 +33,10 @@ export function Library({ projects, home, onChange }: Props) {
     }
   }
   return <section className={home ? 'recents wrap' : 'library wrap'} aria-label={home ? '最近项目' : '项目列表'}>
-    {home ? <div className="section-bar">
-      <h2>最近项目</h2>
-      <a href="/projects" className="text-link">查看全部 <ChevronRight size={15}/></a>
-    </div> : <>
+    {!home && <>
       <div className="section-bar">
         <h1>项目</h1>
-        <a className="primary" href="/#new"><Plus size={17}/>新建草稿</a>
+        <a className="primary" href="/#new"><Plus size={17}/>新建项目</a>
       </div>
       <div className="filters">
         <div className="switcher" role="group" aria-label="筛选项目">
@@ -57,10 +54,10 @@ export function Library({ projects, home, onChange }: Props) {
     {results.length ? <ul className="grid">
       {results.map(p => <li className="card" key={p.id}>
         <a href={projectURL(p.id)} aria-label={'打开项目 ' + p.title}>
-          <span className={'stamp ' + stamp(p.id)}><FileText size={20}/></span>
+          <span className={'stamp ' + stamp(p.id)}>{p.activeId ? <AppWindow size={20}/> : <FileText size={20}/>}</span>
           <h3>{p.title}</h3>
           <p>{excerpt(p)}</p>
-          <span className="caption">草稿 <span>·</span> <time dateTime={new Date(p.updatedAt).toISOString()}>{formatter.format(p.updatedAt)}</time></span>
+          <span className="caption">{p.activeId ? '应用' : '项目'} <span>·</span> <time dateTime={new Date(p.updatedAt).toISOString()}>{formatter.format(p.updatedAt)}</time></span>
           <ArrowUpRight size={16} className="go"/>
         </a>
         <button type="button" className="icon favorite" aria-pressed={p.favorite}
@@ -73,7 +70,7 @@ export function Library({ projects, home, onChange }: Props) {
       {normalized ? <Search size={24}/> : favorites ? <Star size={24}/> : <FolderOpen size={25}/>}
       <div>
         <h3>{normalized ? '没有匹配的项目' : favorites ? '还没有收藏' : '还没有项目'}</h3>
-        <p>{normalized ? '试试其他关键词，或清除搜索。' : favorites ? '点按项目上的星标，就能在这里找到它。' : '保存后的草稿会出现在这里。'}</p>
+        <p>{normalized ? '试试其他关键词，或清除搜索。' : favorites ? '点按项目上的星标，就能在这里找到它。' : '在上方输入需求，或先保存草稿。'}</p>
       </div>
       {normalized ? <button className="link" onClick={() => setQuery('')}>清除搜索</button>
         : favorites ? <button className="link" onClick={() => setFavorites(false)}>查看全部</button>
