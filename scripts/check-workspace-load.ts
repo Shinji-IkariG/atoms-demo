@@ -5,10 +5,14 @@ import { fixture } from '../tests/support/fixture.ts'
 
 process.env.NO_PROXY = process.env.no_proxy = '127.0.0.1'
 const host = '127.0.0.1'
-const port = Number(process.env.PGPORT)
-if (process.argv.length !== 2 || (process.env.PGHOST || host) !== host ||
-    !Number.isInteger(port) || port < 1024 || port > 65535 || !process.env.PG_PASSWORD_FILE) {
-  throw Error('Use a dedicated loopback PostgreSQL port and password file. No arguments allowed.')
+const env = process.env
+const port = Number(env.PGPORT)
+if (process.argv.length !== 2 || env.NODE_ENV !== 'test' || env.LOAD_TEST_PORT !== env.PGPORT ||
+    !Number.isInteger(port) || String(port) !== env.PGPORT || port < 1024 || port > 65535 ||
+    (env.PG_LOCAL_PORT !== undefined && env.PG_LOCAL_PORT !== env.PGPORT) ||
+    env.PGHOST !== '127.0.0.1' || env.PGDATABASE !== 'atoms' || !env.PGUSER?.trim() ||
+    !env.PG_PASSWORD_FILE?.trim() || env.PGPASSWORD !== undefined || env.DATABASE_URL !== undefined) {
+  throw Error('Dedicated test database required')
 }
 
 const sessions = Array.from({ length:12 }, (_, index) => ({
