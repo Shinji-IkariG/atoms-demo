@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import express from 'express'
@@ -8,7 +9,7 @@ import type { Store } from './database.ts'
 import type { Generator } from './provider.ts'
 
 const frame = readFileSync(new URL('../shared/sandbox.html', import.meta.url))
-export async function serve(store: Store, generator: Generator, host: string, port: number, dev: boolean) {
+export async function serve(store: Store, generator: Generator, host: string, port: number, dev: boolean, options?: { trials?: boolean }) {
   const dist = resolve('dist')
   if (!dev && !existsSync(resolve(dist, 'index.html'))) throw Error('Run pnpm build first.')
   const app = express()
@@ -31,7 +32,7 @@ export async function serve(store: Store, generator: Generator, host: string, po
     res.set('Content-Security-Policy', "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; connect-src 'none'")
     res.type('html').send(frame)
   })
-  const api = projectApi(store, runner)
+  const api = projectApi(store, runner, options)
   app.use('/api', api)
   let vite: import('vite').ViteDevServer | undefined
   if (dev) {
@@ -49,9 +50,13 @@ export async function serve(store: Store, generator: Generator, host: string, po
     app.use(express.static(dist))
     app.get(['/projects', '/projects/:id', '/projects/:id/preview'], (_req, res) => res.sendFile('index.html', { root: dist }))
   }
-  http.listen(port, host, () => console.log('Atoms Demo · http://' + host + ':' + port))
+  http.listen(port, host)
+  await once(http, 'listening')
+  const address = http.address()
+  if (!address || typeof address === 'string') throw Error('Missing listener address')
+  console.log('Atoms Demo · http://' + host + ':' + address.port)
   let closed = false
-  return async function stop() {
+  async function stop() {
     if (closed) return
     closed = true
     clearInterval(timer)
@@ -62,4 +67,5 @@ export async function serve(store: Store, generator: Generator, host: string, po
     await runner.close()
     await store.close()
   }
+  return Object.assign(stop, { port:address.port })
 }

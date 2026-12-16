@@ -28,15 +28,19 @@ function body<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) throw invalid()
   return result.data
 }
-export function projectApi(store: Store, runner = createRunner(store, provider('disabled'))) {
+export function projectApi(store: Store, runner = createRunner(store, provider('disabled')), options?: { trials?: boolean }) {
   const router = express.Router()
+  // The local Compose demo can copy bundled apps without enabling a generator.
+  // A service provider never inherits this capability from its environment.
+  const manualTrials = runner.generator.mode === 'disabled' && options?.trials === true
+  const examples = runner.generator.mode === 'local' || manualTrials
   const content = contentService(store, runner.generator)
   async function workspace(owner: string, id: string) {
     return { ...await store.workspace(owner, id), contentEnabled:content.enabled }
   }
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
-    if (runner.generator.mode === 'local' && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.get('Host') || '')) {
+    if (examples && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.get('Host') || '')) {
       throw new ApiError(403, 'BAD_ORIGIN', '私人工作区只允许本机访问。')
     }
     next()
@@ -46,7 +50,8 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     const { generator } = runner
     const availability = generator.availability ? await generator.availability() :
       await generator.ready() ? 'ready' : 'offline'
-    res.json({ status:'ok', generation:availability === 'ready', provider:generator.mode, availability })
+    res.json({ status:'ok', generation:availability === 'ready', provider:generator.mode, availability,
+      ...(manualTrials ? { trials:true } : {}) })
   })
 
   router.use((req, res, next) => {
@@ -83,7 +88,7 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   router.get('/projects', async (_req, res) => res.json({ projects: await store.list(res.locals.owner) }))
   router.get('/projects/examples/:key/preview', (req, res) => {
     const key = z.enum(previewKeys).safeParse(req.params.key)
-    if (runner.generator.mode !== 'local' || !key.success) throw missing()
+    if (!examples || !key.success) throw missing()
     const {day} = body(z.strictObject({day:z.iso.date().optional()}),req.query)
     res.json(previewExample(key.data,day))
   })
@@ -97,7 +102,7 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     trial: z.strictObject({ revision:z.string().regex(/^[a-f0-9]{64}$/), values:saveState.shape.values }).optional(),
   })
   router.post('/projects/from-example', async (req, res) => {
-    if (runner.generator.mode !== 'local') throw missing()
+    if (!examples) throw missing()
     const { id, key, trial } = body(fromExample, req.body)
     const { project, created } = await store.fromExample(res.locals.owner, id, key, trial)
     res.status(created ? 201 : 200).json({ project })

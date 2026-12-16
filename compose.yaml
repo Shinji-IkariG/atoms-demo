@@ -34,6 +34,7 @@ services:
       PG_PASSWORD_FILE: /run/secrets/database_password
       BRIDGE_SOCKET: /run/atoms/agent.sock
       GENERATION_MODE: disabled
+      ATOMS_TRIALS: '1'
     user: "${ATOMS_UID:-1000}:${ATOMS_GID:-1000}"
     secrets:
       - database_password

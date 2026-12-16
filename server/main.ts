@@ -11,6 +11,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PO
 if (mode !== 'disabled' && mode !== 'local' && mode !== 'service') throw Error('Invalid GENERATION_MODE')
 const store = await openStore()
 await store.recover(Date.now() - 20000)
-const shutdown = await serve(store, provider(mode), host, port, process.argv.includes('--dev'))
+const shutdown = await serve(store, provider(mode), host, port, process.argv.includes('--dev'), {
+  trials: process.env.ATOMS_TRIALS === '1',
+})
 process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)

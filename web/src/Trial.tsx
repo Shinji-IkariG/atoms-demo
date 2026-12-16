@@ -5,14 +5,14 @@ import { MAX_DATA, MAX_PROMPT } from '../../shared/limits.ts'
 import { api, explain, projectURL, ProjectError } from './client.ts'
 import './trial.css'
 
-type Props = { example:PreviewKey, title:string, exit:()=>void, draft:string, append:(text:string)=>void }
+type Props = { manual:boolean, example:PreviewKey, title:string, exit:()=>void, draft:string, append:(text:string)=>void }
 type Decision = 'close' | 'copy' | 'brief'
 
 // Only the trial presentation changes. Keep the approved JavaScript untouched.
 // Copying uses the server's original files without these temporary hints.
-function trialSurface(key:PreviewKey, {files}:TrialPreview) {
+function trialSurface(key:PreviewKey, {files}:TrialPreview, manual:boolean) {
   if (key==='editorial') return {...files, html:files.html.replace(
-    '在线资料保存在项目内，各版本共用。离线副本独立保存。','当前为临时体验。保存为项目后，可逐次确认使用 AI 起稿。')}
+    '在线资料保存在项目内，各版本共用。离线副本独立保存。',manual ? '当前为临时体验。可手写稿件，保存为项目后可继续编辑。' : '当前为临时体验。保存为项目后，可逐次确认使用 AI 起稿。')}
   if (key==='repair') return {...files, css:files.css+
     '\nform:has(#device) .scope { display:none }',html:files.html.replace(
     '在线项目数据跨版本共享，离线副本从空数据开始，在本机独立保存。','体验结束后不会保留工单。')}
@@ -23,13 +23,13 @@ function trialSurface(key:PreviewKey, {files}:TrialPreview) {
     .replace('<b>02</b> 核对验收单', '核对验收单')
     .replace('提取草稿 · 可直接手写','试着把 306 改成 305，观察判定结果')
     .replace(/(<textarea id="draft"[^>]*>)(<\/textarea>)/,'$1溪月-18|306\n杉影-12|300\n松白-13|$2')
-    .replace('在线时保存到当前工作区的项目，独立 HTML 在当前浏览器中按导出版本分别保存。','当前使用示例草稿。保存为项目后可开启 AI 提取。'),
+    .replace('在线时保存到当前工作区的项目，独立 HTML 在当前浏览器中按导出版本分别保存。',manual ? '当前使用示例草稿。可手填杯号和容量，核对后保存。' : '当前使用示例草稿。保存为项目后可开启 AI 提取。'),
     css:files.css+'\n.work {grid-template-columns:minmax(0,1fr)} .work>section[hidden]{display:none} .work #draft{min-height:84px;height:104px}'}
 }
 
 // The page keeps no trial data in storage. The isolated child only communicates
 // through this port. It has no content grant, even if the example supports AI.
-export function Trial({example,title,exit,draft,append}:Props) {
+export function Trial({manual,example,title,exit,draft,append}:Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const channel = useRef<MessagePort | null>(null)
   const [preview,setPreview] = useState<TrialPreview>()
@@ -131,7 +131,7 @@ export function Trial({example,title,exit,draft,append}:Props) {
       } catch {setFailure('体验记录无法保存，请关闭后重新打开。')}
     }
     frame.contentWindow.postMessage({
-      type:'mount', files:trialSurface(example,preview), values:preview.values,
+      type:'mount', files:trialSurface(example,preview,manual), values:preview.values,
       inspect:false, contentAI:false, contentGrant:false,
     },'*',[port2])
   }
@@ -177,7 +177,7 @@ export function Trial({example,title,exit,draft,append}:Props) {
         </div> : !ready && <div className="trial-loading" role="status"><LoaderCircle size={18} className="spin"/>载入应用…</div>}
       </div>
       <footer>
-        <p>临时数据 · AI 已关闭<span>{example==='repair'?'。保存为项目后，可继续修改应用。':'。保存为项目后可逐次确认使用 AI。'}</span></p>
+        <p>临时数据 · AI 已关闭<span>{manual?'。保存为项目后，可继续手动操作。':example==='repair'?'。保存为项目后，可继续修改应用。':'。保存为项目后可逐次确认使用 AI。'}</span></p>
         <button className="primary" disabled={!ready || !!failure} onClick={()=>ask('copy')}>
           <CopyPlus size={16}/>保存为项目
         </button>
@@ -186,6 +186,7 @@ export function Trial({example,title,exit,draft,append}:Props) {
     {decision && <div className="trial-shade">
       {decision==='brief' && preview ? <section className="trial-design" role="region" aria-labelledby="trial-brief-heading">
         <h2 id="trial-brief-heading">需求与方案</h2>
+        {manual && example !== 'repair' && <p>以下是原始需求与方案。当前工作区仅支持手动操作，应用内 AI 未启用。</p>}
         <blockquote>{preview.prompt}</blockquote>
         <h3>使用流程</h3>
         <ol>{preview.plan.steps.map((step,index)=><li key={index}>{step}</li>)}</ol>
@@ -203,7 +204,7 @@ export function Trial({example,title,exit,draft,append}:Props) {
         </div>
       </section> : <section role="alertdialog" aria-labelledby="trial-question">
         <h2 id="trial-question">{decision==='copy'?'创建自己的项目？':'结束这次体验？'}</h2>
-        <p>{decision==='copy'?'副本会保留示例数据和你已保存的记录。未提交的输入不会带入。创建不调用 AI。':'关闭后会丢弃这次操作，不会影响已有项目。'}</p>
+        <p>{decision==='copy'?<>副本会保留示例数据和你已保存的记录。未提交的输入不会带入。{manual?'保存后仍仅支持手动操作。':'创建不调用 AI。'}</>:'关闭后会丢弃这次操作，不会影响已有项目。'}</p>
         {error && <p role="alert" className="error">{error} 请重试，或在项目列表中查看是否已创建。</p>}
         <div>
           <button ref={cancel} className="tool" disabled={pending} onClick={dismiss}>{error?'结束体验':copy.current && decision==='close'?'返回保存':'继续体验'}</button>
