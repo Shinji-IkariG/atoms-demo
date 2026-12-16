@@ -11,7 +11,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
   const tasks = new Map<string, { ctrl: AbortController, done: Promise<void> }>()
   const submitting = new Set<Promise<void>>()
   let closing: Promise<void> | undefined
-  async function run(owner: string, id: string, jobId: string, brief: AgentBrief, ctrl: AbortController) {
+  async function run(owner: string, id: string, jobId: string, brief: AgentBrief, ctrl: AbortController, expectedAI?: boolean) {
     const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(JOB_TIMEOUT)])
     // A lost worker expires without automatically spending a second model turn.
     const timer = setInterval(() => {
@@ -25,7 +25,15 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       signal.throwIfAborted()
       if (!await store.progress(jobId, 'checking')) return
       events.emit(jobId)
-      if ('files' in result) validateFiles(result.files, result.blueprint?.architecture)
+      if ('files' in result) {
+        const architecture = result.blueprint?.architecture
+        if (expectedAI !== undefined && (!architecture || !!architecture.ai !== expectedAI)) {
+          throw new ApiError(422, 'INVALID_CODE', expectedAI
+            ? '已批准的方案需要应用内 AI，但生成结果未声明此能力。请重新生成。'
+            : '已批准的方案仅使用本地逻辑，但生成结果未明确保持应用内 AI 关闭。请重新生成。')
+        }
+        validateFiles(result.files, architecture)
+      }
       await store.finish(owner, id, jobId, { status: 'complete', result })
     } catch (error) {
       const message = ctrl.signal.aborted ? '生成已中断，可以重新发送。' :
@@ -48,7 +56,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       const pending = Promise.withResolvers<void>()
       submitting.add(pending.promise)
       try {
-        const { job, brief } = await store.submit(owner, id, input)
+        const { job, brief, expectedAI } = await store.submit(owner, id, input)
         // Replays have no brief and do not own the original job.
         if (!brief) return job
         if (closing) {
@@ -59,7 +67,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
         const ctrl = new AbortController()
         const done = Promise.withResolvers<void>()
         tasks.set(job.id, { ctrl, done: done.promise })
-        done.resolve(run(owner, id, job.id, brief, ctrl))
+        done.resolve(run(owner, id, job.id, brief, ctrl, expectedAI))
         return job
       } finally {
         submitting.delete(pending.promise)
