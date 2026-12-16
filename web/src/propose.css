@@ -9,8 +9,6 @@
 .composer .submit strong { display:inline; }
 @media(max-width:650px) {
   .composer .create { gap:6px; }
-  .composer .as-draft span { display:none; }
-  .composer .as-draft { display:grid; place-items:center; width:34px; }
   .composer .direct-build { font-size:12px; padding:6px; }
   .composer .proposal-note { margin-top:12px; }
   .proposal-note kbd { display:none; }
@@ -20,21 +18,26 @@
   .composer .guides button { font-size:12px; padding-inline:4px; min-height:35px; }
   .composer .guides > button[aria-pressed] { border-color:#e7e3fb; background:#f7f6fe; }
   .composer .attach,.composer .mode-trigger,.composer .submit { min-height:38px; }
-  .composer .create .tool { min-height:38px; }
-  .composer .as-draft { width:31px; padding:4px; }
   .composer .composer-bar,.composer .create { gap:4px; flex-wrap:nowrap; }
 }
 @media(max-width:418px) {
   .composer .mode-trigger svg:first-child { display:none; }
   .composer .mode-trigger { gap:3px; padding-inline:7px; }
   .composer .submit { gap:4px; padding-inline:9px; }
-  .composer .direct-build { padding-inline:4px; }
   .composer .attach { width:32px; padding:0; }
 }
 @media(max-width:356px) {
   .composer .mode-trigger { font-size:12px; padding-inline:5px; }
   .composer .composer-bar,.composer .create { gap:3px; }
-  .composer .as-draft { width:26px; }
   .composer .submit { padding-inline:7px; }
   .composer .submit span { width:16px; }
+}
+@media(max-width:535px) {
+  .composer .composer-bar:has(.direct-build) {
+    display:grid; grid-template-columns:auto auto 1fr; gap:6px 8px;
+  }
+  .composer .create:has(.direct-build) { display:contents; }
+  .composer .as-draft { justify-self:end; font-size:13px; padding-inline:10px; }
+  .composer .direct-build { grid-column:1 / 3; border:1px solid currentColor; }
+  .composer .create:has(.direct-build) button { min-height:44px; justify-content:center; }
 }
