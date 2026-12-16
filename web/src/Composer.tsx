@@ -32,7 +32,7 @@ type Draft = {
   prompt: string, id: string, requestId?: string, kind?: Mode, sent?: string
 }
 type Props = {
-  ready: boolean, samples:boolean, connected: boolean, service:string, theme?: Theme, remove: () => void
+  ready: boolean, samples:'local' | 'manual' | undefined, connected: boolean, service:string, theme?: Theme, remove: () => void
 }
 export function Composer({ ready, samples, connected, service, theme, remove }: Props) {
   const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
@@ -44,6 +44,8 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
   const file = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
   const value = draft.prompt.trim() + (theme ? '\n视觉风格：' + theme.prompt : '')
+  const manual = samples === 'manual'
+  const canGenerate = connected && !manual
   const disabled = !!pending || !ready || !draft.prompt.trim()
   const label = mode === 'build' ? '先看方案' : '生成计划'
   const savedStatus = {
@@ -96,7 +98,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
     e?.preventDefault()
     if (disabled || submitting.current) return
     if (value.length > MAX_PROMPT) return setError('加上风格后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
-    if (kind !== 'draft' && !connected) return
+    if (kind !== 'draft' && !canGenerate) return
     submitting.current = true
     setCreated(false)
     setPending(kind)
@@ -143,45 +145,54 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
           <button type="button" aria-label="移除风格" onClick={remove}><X size={15}/></button>
         </div>}
         <textarea ref={field} aria-label="描述你的想法" id="new" rows={3} maxLength={MAX_PROMPT}
-          placeholder={mode === 'build' ? '描述你的想法，谁会用它，想解决什么问题？' : '告诉我目标，我会先拟一份可修改的计划…'}
+          placeholder={manual || mode === 'build' ? '描述你的想法，谁会用它，想解决什么问题？' : '告诉我目标，我会先拟一份可修改的计划…'}
           value={draft.prompt} onChange={e => change(e.target.value)} readOnly={!!pending}/>
         <div className="composer-bar">
           <input ref={file} type="file" accept=".txt,.md" hidden onChange={e => importFile(e.target.files?.[0])}/>
           <button type="button" className="icon attach" disabled={!!pending} title="导入 .txt 或 .md 文档" aria-label="导入文本"
             onClick={() => file.current?.click()}><Paperclip size={18}/></button>
-          <ModeMenu home value={mode} change={switchMode} disabled={!!pending}/>
+          {!manual && <ModeMenu home value={mode} change={switchMode} disabled={!!pending}/>}
           <div className="create">
-            <button className="tool as-draft" type="button" disabled={disabled} onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
-              {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={16}/>}<span>存为草稿</span></button>
-            <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建，关键操作不明确时可能先提问"
-              disabled={disabled || !connected} onClick={() => create('build')}>
-              {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
+            <button className={manual ? 'submit' : 'tool as-draft'} type="button" disabled={disabled}
+              onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
+              {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={16}/>}
+              {manual ? <strong>存为草稿</strong> : <span>存为草稿</span>}
             </button>
-            <button type="submit" disabled={disabled || !connected} className="submit" aria-label={label} title={label + ' (' + saveKey + ' + Enter)'}>
-              <strong>{label}</strong><span>{pending === 'plan' ? <LoaderCircle className="spin" size={18}/> : <ArrowUp size={19} strokeWidth={2.3}/>}</span>
-            </button>
+            {!manual && <>
+              <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建，关键操作不明确时可能先提问"
+                disabled={disabled || !canGenerate} onClick={() => create('build')}>
+                {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
+              </button>
+              <button type="submit" disabled={disabled || !canGenerate} className="submit" aria-label={label} title={label + ' (' + saveKey + ' + Enter)'}>
+                <strong>{label}</strong><span>{pending === 'plan' ? <LoaderCircle className="spin" size={18}/> : <ArrowUp size={19} strokeWidth={2.3}/>}</span>
+              </button>
+            </>}
           </div>
         </div>
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
-      {!pending && ready && connected && <p className="small proposal-note">
+      {!pending && ready && canGenerate && <p className="small proposal-note">
         <span>{mode === 'build' ? '先看方案，确认后再生成应用' : '先编辑计划并回答问题，确认后再构建'}</span>
         <kbd>{saveKey} + Enter</kbd>
       </p>}
       {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
       {error && <p role="alert" className="error">{error}{created && draft.id && <> <a href={projectURL(draft.id)}>打开已保存的项目查看进度</a></>}</p>}
       {!pending && !ready && <p className="small proposal-note" role="status">工作区尚未就绪，可以先填写需求。</p>}
-      {!pending && ready && !connected && <p className="connection-warning" role="status">生成服务{service}。可以先存为草稿，稍后再生成。</p>}
+      {!pending && ready && !canGenerate && <p className="connection-warning" role="status">
+        {manual ? 'AI 生成未启用。可保存需求草稿、手动体验示例并保存为项目。' : <>生成服务{service}。可以先存为草稿，稍后再生成。</>}
+      </p>}
       <div className={'guides' + (value ? '' : ' starters')} role="group" aria-label="补充需求">
         {!value ? <IdeaStarters disabled={!!pending} onPick={prompt=>append(prompt,true)}/> : guides.map(({ label, prefix, icon: Icon }) =>
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>
             <Icon size={15}/>{label}
           </button>)}
-        <button type="button" disabled={!!pending} aria-pressed={mode === 'plan'}
-          onClick={() => { switchMode('plan'); field.current?.focus() }}><Sparkles size={14}/>帮我理清需求</button>
+        {manual ? <button type="button" disabled={!!pending} onClick={() => append('验收标准：',true)}>
+          <ListChecks size={15}/>验收标准
+        </button> : <button type="button" disabled={!!pending} aria-pressed={mode === 'plan'}
+          onClick={() => { switchMode('plan'); field.current?.focus() }}><Sparkles size={14}/>帮我理清需求</button>}
       </div>
     </form>
   </section>
-  {ready && samples && <QuickExamples disabled={!!pending} draft={draft.prompt} append={prompt=>append(prompt,true)}/>}
+  {ready && samples && <QuickExamples manual={manual} disabled={!!pending} draft={draft.prompt} append={prompt=>append(prompt,true)}/>}
   </>
 }

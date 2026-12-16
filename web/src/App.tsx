@@ -47,7 +47,12 @@ function Brand() {
   </a>
 }
 
-function Help() {
+function examplesFor(health?: Health) {
+  if (health?.provider === 'local') return 'local'
+  if (health?.provider === 'disabled' && health.trials === true) return 'manual'
+}
+
+function Help({ manual }: { manual: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   return <>
     <button className="nav-item" title="使用帮助" onClick={() => ref.current?.showModal()}>
@@ -59,14 +64,20 @@ function Help() {
         <button onClick={() => ref.current?.close()} className="icon" aria-label="关闭"><X size={18}/></button>
       </div>
       <p>先写下应用的目标，再补充使用人群、核心功能和喜欢的界面风格。也可以从 UTF-8 编码的 Markdown 或纯文本文档导入内容。</p>
-      <p>按 <kbd>Enter</kbd> 换行，按 <kbd>{saveKey}</kbd> + <kbd>Enter</kbd> 触发首页主按钮。「存为草稿」只保存需求，不调用 AI。</p>
-      <p>首页默认选中「构建」。点「先看方案」可查看和修改方案，也可一键「批准并构建」。切换到「计划」后，点「生成计划」可逐项编辑、回答问题，确认后再构建。</p>
-      <p>两种模式下都可以点「直接构建」跳过方案预览。需求清楚时直接生成应用，关键操作不明确时，AI 可能先提问。</p>
-      <p>计划和追问都不会创建版本。只有成功保存代码才会创建新版本。恢复旧版只切换代码，应用数据不会回退。</p>
-      <p>自动检查只覆盖报告中列出的离线步骤。请在预览中亲自试用关键功能，确认数据能保存。你可以点选界面元素描述修改，也可以直接改代码。</p>
-      <p><strong>应用内 AI</strong>　你可以要求应用根据新输入生成文本，例如把笔记整理成摘要。排序、计算等可用本地逻辑完成。</p>
-      <p>批准构建只授权生成应用。复杂任务可多轮设计、生成和复核。预览内每次 AI 起稿须另行核对并确认。各次调用均计入登录账户的个人用量。</p>
-      <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
+      {manual ? <>
+        <p>当前工作区未启用 AI 生成。「存为草稿」可以保存需求，示例应用可以手动操作。</p>
+        <p>打开首页的体验卡，可以试用示例数据。点「需求与方案」把原需求填入首页，或点「保存为项目」保留体验中已保存的记录。</p>
+        <p>点「全部示例」直接创建空白副本。你可以修改代码、试用并保存记录。「说明书问答」仅在当前页面保留内容。</p>
+      </> : <>
+        <p>按 <kbd>Enter</kbd> 换行，按 <kbd>{saveKey}</kbd> + <kbd>Enter</kbd> 触发首页主按钮。「存为草稿」只保存需求，不调用 AI。</p>
+        <p>首页默认选中「构建」。点「先看方案」可查看和修改方案，也可一键「批准并构建」。切换到「计划」后，点「生成计划」可逐项编辑、回答问题，确认后再构建。</p>
+        <p>两种模式下都可以点「直接构建」跳过方案预览。需求清楚时直接生成应用，关键操作不明确时，AI 可能先提问。</p>
+        <p>计划和追问都不会创建版本。只有成功保存代码才会创建新版本。恢复旧版只切换代码，应用数据不会回退。</p>
+        <p>自动检查只覆盖报告中列出的离线步骤。请在预览中亲自试用关键功能，确认数据能保存。你可以点选界面元素描述修改，也可以直接改代码。</p>
+        <p><strong>应用内 AI</strong>　你可以要求应用根据新输入生成文本，例如把笔记整理成摘要。排序、计算等可用本地逻辑完成。</p>
+        <p>批准构建只授权生成应用。复杂任务可多轮设计、生成和复核。预览内每次 AI 起稿须另行核对并确认。各次调用均计入登录账户的个人用量。</p>
+        <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
+      </>}
       <p>请勿输入密钥或隐私信息。项目保存在服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
     </dialog>
   </>
@@ -117,7 +128,7 @@ function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean,
         </a>)}
       </nav>}
       <div className="side-bottom">
-        <Help/>
+        <Help manual={examplesFor(health) === 'manual'}/>
         <button type="button" className="workspace" title="重新检查生成服务" onClick={refresh}>
           <Zap size={17}/><span>Codex <small>· {healthName(health)}</small></span>
           <CircleDot size={13} className={health?.generation ? 'online' : ''}/>
@@ -144,7 +155,7 @@ function Dashboard() {
   }
   const health = useResource(api.health)
   const connection: Health | undefined = health.error
-    ? { generation:false, provider:health.data?.provider ?? 'disabled', availability:'offline' }
+    ? { generation:false, provider:health.data?.provider ?? 'disabled', availability:'offline', trials:health.data?.trials }
     : health.data
   const projects = state.data ?? []
   const openStyles = location.search.includes('styles=all')
@@ -212,7 +223,7 @@ function Dashboard() {
     <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
-        samples={connection?.provider === 'local'} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
+        samples={examplesFor(connection)} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
       {state.data ? <>
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">

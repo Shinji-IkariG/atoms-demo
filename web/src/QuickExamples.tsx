@@ -20,8 +20,15 @@ const examples = [
 ] as const
 type Key = typeof examples[number]['key']
 
-type Props = {disabled:boolean, draft:string, append:(text:string)=>void}
-export function QuickExamples({disabled,draft,append}:Props) {
+const manualDescriptions: Partial<Record<Key, string>> = {
+  editorial:'建品牌和选题，手写文章、图文或脚本，审核后加入日历并记录执行结果。',
+  drafts:'手写标题和百字以内的招募文案，保存到草稿箱，随时打开修改。',
+  explain:'对照说明书手写回答草稿。智能问答关闭，内容仅保留在当前页面。',
+  cups:'手填杯号和容量，自动判定是否合格。逐杯核对后保存。',
+}
+
+type Props = {manual:boolean, disabled:boolean, draft:string, append:(text:string)=>void}
+export function QuickExamples({manual,disabled,draft,append}:Props) {
   const [active,setActive] = useState<typeof trials[number]>()
   const dialog = useRef<HTMLDialogElement>(null)
   const ids = useRef<Partial<Record<Key, string>>>({})
@@ -62,18 +69,19 @@ export function QuickExamples({disabled,draft,append}:Props) {
         <b>打开体验<ArrowUpRight size={14}/></b>
       </button>)}
     </div>
-    {active && <Trial draft={draft} append={append} example={active.key} title={active.title} exit={()=>setActive(undefined)}/>}
+    {active && <Trial manual={manual} draft={draft} append={append} example={active.key} title={active.title} exit={()=>setActive(undefined)}/>}
     <dialog className="example-picker" ref={dialog} aria-label="试用已生成应用" onCancel={e => { if (pending) e.preventDefault() }}>
       <div className="section-bar">
         <h2>从空白副本开始</h2>
         <button className="icon" disabled={!!pending} aria-label="关闭" onClick={() => dialog.current?.close()}><X size={18}/></button>
       </div>
-      <p>选择应用会创建可编辑副本，不含示例数据和原项目记录。创建不消耗构建次数，每次调用 AI 都需你确认。</p>
+      <p>选择应用会创建可编辑副本，不含示例数据和原项目记录。{manual ?
+        '可手动操作，AI 生成和应用内 AI 均未启用。' : '创建不消耗构建次数，每次调用 AI 都需你确认。'}</p>
       <div className="example-grid">
       {examples.map(({ key, title, description, icon: Icon }) =>
         <button key={key} className="quick-choice" disabled={!!pending} onClick={() => open(key)}>
           <Icon size={20}/>
-          <span><strong>{title}</strong>{description}</span>
+          <span><strong>{title}</strong>{manual ? manualDescriptions[key] ?? description : description}</span>
           <ChevronRight size={16}/>
         </button>)}
       </div>

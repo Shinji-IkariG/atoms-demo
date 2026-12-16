@@ -12,7 +12,7 @@ export class ProjectError extends Error {
     this.code = problem.code
   }
 }
-export type Health = { generation: boolean, provider: Provider, availability:Availability }
+export type Health = { generation: boolean, provider: Provider, availability:Availability, trials?: boolean }
 const healthNames: Record<Availability,string> = {
   ready:'已连接', busy:'任务已满', offline:'连接中断', disabled:'未启用', incompatible:'版本不匹配',
   login:'上次授权失败', limit:'上次请求受限',

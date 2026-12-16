@@ -19,11 +19,11 @@ export async function isolated() {
     },
   }
 }
-export async function setup(t: TestContext, generator = provider('disabled')) {
+export async function setup(t: TestContext, generator = provider('disabled'), options?: { trials?: boolean }) {
   const db = await isolated()
   const runner = createRunner(db.store, generator)
   const app = express()
-  app.use('/api', projectApi(db.store, runner))
+  app.use('/api', projectApi(db.store, runner, options))
   const server = app.listen(0, '127.0.0.1')
   t.after(async () => {
     server.closeAllConnections()
