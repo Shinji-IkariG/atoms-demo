@@ -86,20 +86,33 @@ async function initialize(e) {
     await wait(270)
     if (reported) return finish('runtime')
     overflow = tooWide()
-    const media = document.querySelectorAll('input,select,textarea,button,canvas,svg,img,video,[contenteditable]')
-    if (!document.body.innerText.trim() && !Array.from(media).some(visible)) return finish('blank')
+    function blank() {
+      if (document.body.innerText.trim()) return false
+      const media = document.querySelectorAll('input,select,textarea,button,canvas,svg,img,video,[contenteditable]')
+      return !Array.from(media).some(visible)
+    }
+    if (blank()) return finish('blank')
     function matches(el, {action, value}) {
       if (action === 'contains') {
         const text = el.innerText ?? el.textContent ?? ''
         // Compare complete numeric tokens so the initial and final samples agree.
         const numbers = /[+−-]?(?:\d+(?:[,，\u00a0\u202f]\d{3})*(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/g
         const expected = value.trim()
-        if (numbers.exec(expected)?.[0] !== expected) return text.includes(value)
+        if (!/\d/.test(expected)) return text.includes(value)
+        const needle = numbers.exec(expected)?.[0] === expected ? expected : value
         numbers.lastIndex = 0
-        for (const [token] of text.matchAll(numbers)) {
-          if (token === expected) return true
+        // A literal occurrence may start or end in prose, but never inside a number.
+        let start = text.indexOf(needle)
+        for (const token of text.matchAll(numbers)) {
+          const end = token.index + token[0].length
+          while (start !== -1 && start < end) {
+            if (start + needle.length <= token.index) return true
+            if (start <= token.index && start + needle.length >= end) break
+            start = text.indexOf(needle, start + 1)
+          }
+          if (start === -1) return false
         }
-        return false
+        return start !== -1
       }
       if (action === 'checked') return el.checked || el.getAttribute('aria-checked') === 'true'
       if (action === 'value') return el.value === value
@@ -161,6 +174,8 @@ async function initialize(e) {
         if (stable >= 4) break
       }
     } else await wait(180)
+    overflow = overflow || tooWide()
+    if (blank()) return finish('blank')
     finish(goal && !satisfied() ? 'mismatch' : 'ok')
   }
   const seed = reading ? await new Promise(done => {
