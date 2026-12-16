@@ -105,10 +105,11 @@ export function usePlan(job?: Job) {
     ...rules, first, missing, empty, pending, final, overflow, error:saved?.key === key && saved.error }
 }
 
-export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
-  replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
+export function PlanCard({ state, addsAI, disabled, conflict, start, replan, bringDraft }: {
+  addsAI:boolean, replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
 }) {
-  const unavailable = useContext(GenerationContext) === 'unavailable'
+  const mode = useContext(GenerationContext)
+  const unavailable = mode === 'unavailable'
   const { cardDraft:draft, updateCard:update, questions, answers, editable, omitted, answered, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
@@ -155,6 +156,12 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   }
   return <div className="plan-card">
     <h3><ListChecks size={16}/>构建计划<span>可直接编辑</span></h3>
+    {addsAI && <p role="status">
+      <strong>此方案建议新增应用内 AI。</strong>上一版仍可使用，AI 不会自动开启。
+      {mode === 'local'
+        ? '可勾选「只用本地逻辑」。即使启用 AI，每次调用前也会单独确认。'
+        : '可补充「只用本地逻辑」后重新拟定。'}
+    </p>}
     {brief && state.proposal?.notes.startsWith(incompleteDesign) && <p role="status">{incompleteDesign}</p>}
     {state.proposal?.selection && <p>原选元素 · {state.proposal.selection}</p>}
     {conflict && <p role="alert">已选 {conflict}，请先移除或放弃计划。</p>}

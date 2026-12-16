@@ -286,7 +286,8 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
                 onClick={() => send({ retryOf:job.id, kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?
-              <PlanCard state={plan} disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
+              <PlanCard state={plan} addsAI={!!active && job.baseId === active.id && active.contentAI !== true && !!job.blueprint?.architecture?.ai}
+                disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
                 replan={instruction => send({ kind:'plan', instruction, selection:job.selection ?? undefined })}
                 start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
               isProposal(job) ? <>
