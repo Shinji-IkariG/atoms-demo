@@ -5,6 +5,8 @@ import { promptFor, schemaFor } from './prompt.ts'
 import { incompleteDesign, noticeFirst } from '../shared/review-notice.ts'
 import { ReviewBudgetExceeded } from './review-budget.ts'
 import { reflectOnPlan } from './plan-reflection.ts'
+import { resolvedScope, scopeClauses } from './resolved-scope.ts'
+import { approvedWork } from './studio/coverage.ts'
 import { designFidelity } from './design-fidelity.ts'
 
 export type Ask = (prompt: string, schema: object, effort: 'low'|'medium'|'high', phase:BuildPhase) => Promise<string>
@@ -20,6 +22,46 @@ function designSchema() {
   return { ...base, required:[...base.required,'shape'], properties:{
     ...base.properties,shape:{type:'string',enum:['focused','platform']},
   }}
+}
+
+const money = /金额|单笔|\d\s*元|块钱|[¥$€£]|\b(?:amount|usd|dollars?|price|budget)\b/
+const cap = /(?:上限|最多|至多|(?:不|不得|不能)超过|限额|≤|<=|\b(?:at most|up to|maximum|cap(?:ped)?|must not exceed|no more than|limit)\b)\s*(?:为|是|of|at|is|:)?\s*[¥$€£]?\s*(\d+(?:\.\d+)?)/
+
+function duplicateRule(text:string) {
+  if (!/重复|\bduplicates?\b/.test(text)) return
+  if (/禁止重复|拒绝重复|不允许重复|不能重复|重复.{0,12}(?:无效|不计|拒绝)|\b(?:reject|ignore|block|no) duplicates?\b|\bduplicates?.{0,20}\b(?:invalid|rejected|ignored)\b/.test(text)) return 'reject'
+  if (/允许重复|重复.{0,12}(?:有效|也计入|仍计入)|\b(?:allow|count) duplicates?\b|\bduplicates?.{0,20}\b(?:valid|allowed|count twice)\b/.test(text)) return 'allow'
+}
+
+// A focused scope suppresses general coverage review. Check only explicit
+// rules against operational evidence, excluding a possible echo in the goal.
+function focusedConflict(brief:AgentBrief, draft:ReturnType<typeof agentPlan.parse>) {
+  const b = draft.blueprint
+  const a = b?.architecture
+  if (brief.plan || brief.current || brief.selection || !a || b.questions.length) return false
+  const instruction = approvedWork(brief)
+  const { text } = resolvedScope({...brief, instruction})
+  let amount: string | undefined
+  let rule: ReturnType<typeof duplicateRule>
+  let disabled = false
+  for (const { clause, resets } of scopeClauses(instruction)) {
+    if (resets) {
+      disabled = false
+      amount = rule = undefined
+    }
+    if (text.includes(clause)) {
+      if (money.test(clause)) amount = cap.exec(clause)?.[1] ?? amount
+      rule = duplicateRule(clause) ?? rule
+    }
+    if (/(?:关闭|禁用|禁止|不用|不要|不使用|无需)\s*(?:应用内)?ai\s*$|\b(?:(?:no|without|disable|turn off) (?:in-app )?ai|ai (?:is )?disabled)\s*\.?$/.test(clause)) disabled = true
+    else if (/(?:启用|开启|使用)\s*ai|\b(?:enable|use|turn on) ai\b/.test(clause)) disabled = false
+  }
+  if (disabled && a.ai) return true
+  const evidence = [...b.steps, ...b.checks, b.storage, a.flow, a.recovery, ...a.modules]
+    .map(line => line.normalize('NFKC').toLowerCase())
+  if (amount && !evidence.some(line =>
+    money.test(line) && Number(cap.exec(line)?.[1]) === Number(amount))) return true
+  return !!rule && !evidence.some(line => duplicateRule(line) === rule)
 }
 
 export async function designProduct(brief: AgentBrief, ask:Ask) {
@@ -43,7 +85,8 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   const b=draft.blueprint
   const actionable=b?.architecture && b.architecture.modules.length>=3 && b.steps.length>=3 && b.checks.length>=2
   const fidelity = designFidelity(brief, b, platform || shape === 'platform')
-  if (((!platform && shape==='focused') || actionable) && !fidelity?.review) return draft
+  const focused = !platform && shape === 'focused'
+  if ((focused || actionable) && !fidelity?.review && !(focused && focusedConflict(brief, draft))) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   let reviewed:string
   try { reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design') }
