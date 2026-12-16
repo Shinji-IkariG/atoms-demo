@@ -150,7 +150,7 @@ In [health status](http://127.0.0.1:5173/api/health), look for `generation: true
 
 | Choose | What you get |
 | --- | --- |
-| Download app (下载应用) | Standalone HTML with separate browser storage. It excludes project records, online sessions and AI access. |
+| Download app (下载应用) | Standalone HTML without project records, online sessions or AI access. The browser stores new records locally. [Edit in one tab](docs/data-and-versions.en.md#offline-save). |
 | Code → Download source (下载源码 ZIP) | HTML, CSS and JavaScript snippets. They use the preview runtime and contain no app data. |
 | Data → Export (导出 JSON) | Latest app data saved on the server. Pending edits are excluded. One-click import is unavailable. |
 

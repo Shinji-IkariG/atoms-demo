@@ -64,7 +64,8 @@ Only the title changed in version 2. Entries for the same date still follow inse
 - **Open app** (打开应用, or 打开 on phones) opens the online project in a new tab. Use 返回编辑 to return. All versions share its saved data.
 - **Save before leaving.** In the workspace preview or separate online tab, enter a sample title and try to reload the page or leave before saving. If prompted, stay on the page, add the date, save and wait for 数据已保存. Searching and filtering alone usually cause no warning. The warning depends on form detection and browser support. It never saves your input.
 - **Export JSON** (数据 → 导出 JSON) downloads the latest server records. If saving reveals a conflict with another tab, download your local copy first with 下载暂存 (下载最新数据 for memory-only changes). Check the file before choosing 放弃并重载, which discards local changes.
-- **Download app** (下载应用) exports standalone HTML including unsaved code edits, without project data, online sessions or AI access. Offline records stay in that browser per exported version. Moving the file, switching browsers or clearing browser data can make records inaccessible. The source ZIP contains only code fragments.
+- **Download app** (下载应用) exports standalone HTML including unsaved code edits, without project data, online sessions or AI access. The browser stores new records by version. Moving the file, switching browsers or clearing browser data can make records inaccessible. The source ZIP contains only code fragments.
+- **Edit offline in one tab.** After submitting, wait for the footer to confirm the local write. If saving fails, keep the tab open and [back up or retry the last save](data-and-versions.en.md#offline-save). Copy unfinished text separately.
 - **New copy** (版本历史 → 新建副本) starts an independent project with the chosen code and original prompt. Check 复制当前已保存的应用数据 to include the latest saved records.
 
 <a id="build"></a>
@@ -80,6 +81,8 @@ Only the title changed in version 2. Entries for the same date still follow inse
 3. Choose **Approve and build** (批准并构建). You can include feedback directly. To edit steps or checks, dismiss the dialog and use the chat card. Both share the checkbox. Remove obsolete questions if the scope changed and answer the rest. Merge extra feedback with 补充到计划 or clear it before **Confirm build** (确认构建).
 4. Toggle **Follow agent** (跟随智能体) to track progress. To request a “this week” filter later, click **Add to queue** (加入待发送). Edit, reorder or remove up to five pending items in this tab. Review the result, then send each manually.
 
+After revising in the same tab, expand 查看本轮修改意见 in the dialog. If the tab retained your previous feedback, choose 沿用上轮反馈 to append it to the current text. This only copies text. Review your answers and checkbox setting before sending.
+
 **Build directly** (直接构建) skips the plan preview but may pause for questions. The checkbox overrides conflicting plan text, answers and feedback. **Resend** (重新发送) after a failed or stopped build retains the approved restriction. Revisions, builds and resends can still use your model allowance.
 
 API key mode hides the checkbox. If an old plan requires in-app AI, choose 填入手动输入建议 in the dialog, then 按反馈重拟. If a failed build cannot be resent, choose 引用需求, edit the request and ask for a new plan.
@@ -91,3 +94,5 @@ API key mode hides the checkbox. If an old plan requires in-app AI, choose 填�
 1. In the new app, add B then A on the same date. If the approved plan calls for alphabetical order, check that A appears first. Review **Checks**. If **Goals** (目标) is available, expand 这版的依据 to compare the prompt and approved plan. **Manual checks** (人工验收) keep your marks in this tab only.
 2. Try **Text and theme** (修改文本与主题) in preview or **Visual editing** (可视修改) in Code. To style an element, select it and use 微调样式 → 暂存到代码 → 保存版本. Only static text mapped to source supports direct editing. For dynamic content, describe the change in chat. Edited versions may lack the original goals.
 3. In local Codex mode, some apps can draft text, cite a manual or extract cup details. Review each request and its source text before confirming. AI calls may consume your allowance. Automated checks skip them.
+
+To remove existing in-app AI, send “Disable in-app AI” on its own. If the result still uses AI, the edit fails. The old version retains its AI capability and still requires confirmation for each request. The system may miss conditional or multiline instructions. Select **Use local logic only** when reviewing the plan.

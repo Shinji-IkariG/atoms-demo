@@ -57,9 +57,11 @@ flowchart TD
 
 勾选「只用本地逻辑，不启用应用内 AI」后，这项限制优先于正文、回答和反馈中启用 AI 的要求。按反馈重拟会带上要求。要在新方案中保留这项限制，请再次勾选。[原样重发](../tests/browser/manual-explicit-lock.spec.ts)失败或停止的构建会保留限制。不勾选不会自动启用 AI，服务端仍会[核对可识别的批准内容](../server/approved-mode.ts)，自由改写可能使判断失效。
 
+在 `local` 模式追改不含应用内 AI 的版本时，[新增这项能力需要确认](../server/runner.ts)。直接追改可能先返回待确认方案，上版仍可用。若已明确要求关闭 AI，或已提交最终方案却无法核实新增 AI 的授权，仍含 AI 的生成结果会被拒绝。
+
 只有 `local` 模式下支持应用内 AI 的生效版本能申请生成文字。切到 `service` 后，依赖应用内 AI 的旧方案请改用手动输入并重拟，[受限的失败任务](../tests/browser/service-blocked-resend.spec.ts)不能直接重发。构建授权与发送内容分开。用户逐次确认后，Web 核对归属、版本、修订和并发，再调用 [`/content`](../server/content.ts)。结果不创建代码版本。自动检查、历史预览和离线 HTML 不调用真实模型。[运行时协议](runtime-ai.md)
 
-[沙箱](../shared/sandbox.html)中的 `appStore.set` 接受本地写入后，由[工作区](../web/src/useAppData.ts)按数据修订号提交。等待服务器确认后再离开。生效版本首次载入已有数据时，在用户操作前会阻止覆盖旧键。各版本共享项目数据，恢复只换代码。原文或生成结果若被应用保存，也会进入这份数据。[冲突、导出与恢复](data-and-versions.md)
+`appStore.set` 返回 `true` 只表示[沙箱](../shared/sandbox.html)接受了操作。[在线项目](../web/src/useAppData.ts)按数据修订号提交，服务器确认后显示「数据已保存」。[离线 HTML](../web/src/export.ts)的页脚只统计本次打开期间浏览器成功写入的次数。生效版本首次载入已有数据时，在用户操作前会阻止覆盖旧键。各版本共享项目数据，恢复只换代码。原文或生成结果若被应用保存，也会进入这份数据。[冲突、导出与恢复](data-and-versions.md)
 
 ## 不调用模型怎样复现
 
