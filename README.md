@@ -13,7 +13,12 @@
 
 Atoms Demo is an open-source platform for building software with AI. Describe what you have in mind, work out the details with AI, and try the first version in your browser. Want to change something? Click it and say what you’d like instead. You can revisit any version and take the code with you.
 
-![Atoms Demo asks what you want to build. The home screen includes a prompt box, planning and build controls, and a gallery of visual styles. The workspace UI is in Chinese.](docs/images/home.png)
+![Atoms Demo asks what you want to build. The home screen includes a prompt box, planning and build controls, and three hands-on sample apps, and a gallery of visual styles. The workspace UI is in Chinese.](docs/images/home.png)
+
+**Try a working app first.** In local mode, open a card on the home screen. Explore a brand workspace, send a repair back for rework, or check a batch of ceramic cups. Each demo starts with fictional data. No model request or project creation occurs while you try it.
+
+- Choose **Requirements and plan** (需求与方案) to see the request, workflow and checks. Use it as a starting point for a new app.
+- Choose **Save as project** (保存为项目) and confirm to keep an editable copy with the records you saved. Choose **All examples** (全部示例) for an empty copy.
 
 ## Start with one sentence
 
@@ -29,7 +34,7 @@ You don’t need a complete plan. Try the first version and let it give you idea
 
 ## Build it together
 
-1. **Shape the idea.** Choose **Preview plan** (先看方案) to review the features and how to test them. Answer questions, edit the plan, or ask AI to revise it. If you already know what you want, choose **Build directly** (直接构建).
+1. **Shape the idea.** Choose **Preview plan** (先看方案) to review the features and how to test them. Answer questions, edit the plan, or ask AI to revise it. If you already know what you want, choose **Build directly** (直接构建). AI may still ask about choices that affect how the app works.
 2. **Try it.** Choose **Approve and build** (批准并构建) when the plan looks right. Use the app in the live preview and check both desktop and phone layouts.
 3. **Point to a change.** Use **Select element** (点选元素) to show AI what you mean. You can also edit text and styles yourself or work directly in HTML, CSS, and JavaScript.
 4. **Keep both versions.** Open **Version history** (版本历史) to compare changes, restore code, or make a copy to try a different direction.
