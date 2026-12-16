@@ -1,3 +1,4 @@
+import type { Blueprint } from '../shared/intent.ts'
 import type { AgentBrief } from '../shared/contracts.ts'
 import { MAX_AI_INPUT, MAX_AI_INSTRUCTION, MAX_AI_OUTPUT } from '../shared/limits.ts'
 
@@ -22,4 +23,42 @@ export function reflectOnPlan(brief: AgentBrief, draft: unknown): string {
   const data = JSON.stringify({ brief, draft: draft ?? null })
     .replace(/[<>\u2028\u2029]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'))
   return review + data
+}
+
+const restriction = /拒|禁止|不得|不能|不可|不允许|不计|不变|不再|不回|不纳入|不参与|不应|不影响|仍|仅限|只有|保持原|\b(?:never|must\s*not|unchanged|reject|blocked)\b/
+const upper = /最多|至多|上限|不超过|不得超过|限额|≤|<=|atmost/
+const lower = /至少|最少|下限|不低于|不得低于|≥|>=|atleast/
+const quantities = /\d+(?:\.\d+)?%?/g
+
+// Match within one step or check. A value on a different record, or a
+// verbatim copy in the goal, is weak evidence for an acceptance condition.
+export function dropsRequirement(instruction: string, effective: string, draft: Blueprint) {
+  const a = draft.architecture
+  const evidence = [...draft.steps, ...draft.checks, draft.storage, a?.flow, a?.recovery, ...(a?.modules ?? [])]
+    .map(line => (line ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, ''))
+  for (const sentence of instruction.split(/[。;!\n]/)) {
+    const acceptance = /验收(?:要求|标准|[:·])|预期结果|acceptance criteria/.test(sentence)
+    for (const raw of sentence.split(',')) {
+      // Scope resolution may have removed an earlier object or entire clause.
+      if (!raw.trim() || !effective.includes(raw.trim())) continue
+      const clause = raw.replace(/^\s*\d+[.)、]\s*|^.*?验收(?:要求|标准|[:·])[为:·]?/, '').replace(/\s/g, '')
+      if (!clause) continue
+      const key = /(?:按|通过|以)([^,、并]{1,12}?)(?:关联|联动|绑定|匹配|同步)/.exec(clause)?.[1]
+      if (key && !evidence.some(line => line.includes(key) &&
+        /关联|联动|绑定|匹配|同步|对应|共享|连接|更新|映射/.test(line))) return true
+      const values = clause.match(quantities) ?? []
+      const bound = values.length && [upper, lower].find(pattern => pattern.test(clause))
+      const guarded = !bound && restriction.test(raw)
+      const threshold = values.length && /限|超过|低于|每|满|[<>]/.test(clause)
+      if (!guarded && !acceptance && !bound && !threshold && !/重复|冲突/.test(clause)) continue
+      const anchors = Array.from(clause.matchAll(/(?=(\p{Script=Han}{2}))/gu), match => match[1]!)
+      if (!evidence.some(line => {
+        const numbers: string[] = line.match(quantities) ?? []
+        return values.every(value => numbers.includes(value)) &&
+          (!bound || bound.test(line)) && (!guarded || restriction.test(line)) &&
+          anchors.filter(pair => line.includes(pair)).length >= Math.ceil(anchors.length / 3)
+      })) return true
+    }
+  }
+  return false
 }
