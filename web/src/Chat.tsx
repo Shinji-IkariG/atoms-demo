@@ -13,6 +13,7 @@ import { ModeMenu } from './ModeMenu.tsx'
 import { recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
 import { RevisionQueue, loadQueue, queueLimit, type Staged } from './RevisionQueue.tsx'
+import { revisionSummary } from './revision.ts'
 import './work-progress.css'
 
 const clock = new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })
@@ -191,6 +192,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         const current = active?.id === job.id
         const copied = job.kind === 'edit' && job.baseId === null
         const isPlan = job.kind === 'plan'
+        const revision = revisionSummary(job.instruction)
         const possible = job === last && job.baseId === project.activeId && !running
         return <article className="turn" key={job.id}>
           {!copied && <div className="request">
@@ -198,10 +200,13 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
             {job.plan ? <details className="approval-trace">
               <summary><FileText size={14}/><span>按计划构建</span><small>已批准</small><ChevronDown size={13}/></summary>
               <p>{job.plan}</p>
-              <small>原始需求</small>
+              <small>{revision ? '本轮方案调整' : '原始需求'}</small>
               <p>{job.instruction}</p>
             </details>
-              : <p>{job.instruction}</p>}
+              : revision && isPlan ? <>
+                <p>{revision}</p>
+                <details><summary>重拟方案 · 完整请求</summary><p>{job.instruction}</p></details>
+              </> : <p>{job.instruction}</p>}
             {job.plan && <div className="approval-excerpt">{job.plan.split('\n', 1)[0]}</div>}
           </div>}
           <div className="agent">
