@@ -24,7 +24,7 @@ async function initialize(e) {
   const marker = e.data.marker
   const includesMarker = value => typeof marker === 'string' && marker.length > 0 &&
     JSON.stringify(value)?.includes(marker)
-  let readMarker = false
+  const markerKeys = new Set()
   let retained = true
   const changed = new Set()
   if (checking) {
@@ -62,7 +62,7 @@ async function initialize(e) {
       const stored = writing && result === 'ok' && wrote && includesMarker(data)
       if (stored) pair.postMessage(data)
       if (writing) pair.close()
-      send({ type:'observation', result, overflow, step, wrote, retained:reading && retained && !!includesMarker(data), matched:reading ? readMarker : !!stored })
+      send({ type:'observation', result, overflow, step, wrote, retained:reading && retained && markerKeys.size > 0 && [...markerKeys].every(key => includesMarker(data[key])), matched:reading ? markerKeys.size > 0 : !!stored })
     }
     const tooWide = () => document.documentElement.scrollWidth > innerWidth + 3
     if (reading) {
@@ -75,7 +75,7 @@ async function initialize(e) {
         let el
         try { el = document.querySelector(steps[0].selector) } catch { return finish('missing') }
         const displayed = visible(el) && (el.innerText ?? el.textContent ?? '').includes(marker)
-        matches = displayed && readMarker ? matches + 1 : 0
+        matches = displayed && markerKeys.size > 0 ? matches + 1 : 0
         if (matches >= 8) {
           overflow = tooWide()
           return finish('ok')
@@ -152,7 +152,7 @@ async function initialize(e) {
   Object.defineProperty(window, 'appStore', {value: Object.freeze({
     get(key, fallback) {
       if (!Object.hasOwn(data, key)) return fallback
-      if (reading && !changed.has(String(key)) && includesMarker(data[key])) readMarker = true
+      if (reading && !changed.has(String(key)) && includesMarker(data[key])) markerKeys.add(String(key))
       return structuredClone(data[key])
     },
     set(key, value) {
@@ -166,7 +166,7 @@ async function initialize(e) {
       }
       if (reading) {
         changed.add(key)
-        if (!includesMarker(next)) retained = false
+        if (markerKeys.has(key) && !includesMarker(clean)) retained = false
       }
       data[key] = clean
       wrote = true
