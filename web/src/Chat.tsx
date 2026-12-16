@@ -26,6 +26,13 @@ export function stageLabel(job: Job) {
   if (stage === 'checking') return job.kind === 'plan' ? '正在检查方案' : '正在检查生成结果'
   return stageLabels[stage]
 }
+function buildContext(job: Job) {
+  switch (job.events.at(-1)?.stage) {
+    case 'accepted': return '服务器已收到需求，等待开始生成。'
+    case 'generating': return job.plan ? '正在按已批准的方案生成应用代码。' : '正在根据需求生成应用方案或代码。'
+    case 'checking': return '已收到生成结果，正在检查能否保存。'
+  }
+}
 function Elapsed({ start }: { start: number }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -179,6 +186,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         const base = versions.find(v => v.id === job.baseId)
         const references = ['项目需求', base && 'v' + base.number + ' 代码', job.plan && '确认的计划', job.selection && '所选元素'].filter(Boolean).join(' · ')
         const live = job.status === 'running'
+        const context = live && job.kind === 'build' && buildContext(job)
         const failed = job.status === 'failed'
         const current = active?.id === job.id
         const copied = job.kind === 'edit' && job.baseId === null
@@ -187,8 +195,14 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         return <article className="turn" key={job.id}>
           {!copied && <div className="request">
             {job.selection && <span className="ref"><MousePointer2 size={13}/>已选元素</span>}
-            {job.plan ? <details><summary><FileText size={14}/>按计划构建<ChevronDown size={13}/></summary><p>{job.plan}</p></details>
+            {job.plan ? <details className="approval-trace">
+              <summary><FileText size={14}/><span>按计划构建</span><small>已批准</small><ChevronDown size={13}/></summary>
+              <p>{job.plan}</p>
+              <small>原始需求</small>
+              <p>{job.instruction}</p>
+            </details>
               : <p>{job.instruction}</p>}
+            {job.plan && <div className="approval-excerpt">{job.plan.split('\n', 1)[0]}</div>}
           </div>}
           <div className="agent">
             <div className="agent-name">
@@ -207,9 +221,13 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                 <LoaderCircle size={16} className="spin"/><b role="status">{stageLabel(job)}</b>
                 <Elapsed start={job.createdAt}/>
               </div>
+              {context && <p className="job-context">{context}</p>}
               <p className="job-context">{waitingHint}</p>
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
+              {job.plan && job === last && <p className="job-context">{possible && !pendingPlan
+                ? '重新发送会沿用已批准的方案。也可以引用需求后修改。'
+                : '展开「按计划构建」可查看已批准的方案和原始需求。'}</p>}
               {isPlan && job === last && <p>可引用本次需求继续修改，或展开历史中的「查看计划」找回旧计划。</p>}
               {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
                 onClick={() => send({ kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
@@ -228,6 +246,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                   <button className="link" disabled={disabled || !!conflict} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>
                 </>}
               </> : <p className="answer">{job.notes}</p>}
+            {job.plan && version && current && job === last && <p className="job-context">可在预览中试用，再回到对话提出修改。</p>}
             {version && <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
               <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
