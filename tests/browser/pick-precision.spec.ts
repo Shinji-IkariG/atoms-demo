@@ -18,12 +18,20 @@ test('嵌套图标定位到对应行按钮，换选和移除同步预览提示',
     const chip = page.locator('.selection-chip span')
     await expect(chip).toContainText('button')
     const selector = await chip.getAttribute('title')
-    expect(selector).not.toContain('private')
+    expect(selector).toBe(`body > ul > li:nth-of-type(${index + 1}) > button`)
     await expect(frame.locator(selector!)).toHaveCount(1)
     expect(await frame.locator(selector!).evaluate(el => Array.from(document.querySelectorAll("button")).indexOf(el as HTMLButtonElement))).toBe(index)
     if (isMobile) await page.getByRole('button', { name:'工作区', exact:true }).click()
     await expect(page.locator('.inspect-info')).toContainText(selector!)
   }
+  await frame.locator('body').evaluate(body => {
+    body.innerHTML = '<div></div><private-card data-value="private"><svg width="48" height="48"><circle cx="24" cy="24" r="22"/></svg></private-card>'
+  })
+  await page.getByTitle('点选元素', { exact:true }).click()
+  const circle = frame.locator('circle')
+  if (isMobile) await circle.tap()
+  else await circle.click()
+  await expect(page.locator('.selection-chip span')).toHaveAttribute('title', 'body > :nth-child(2) > svg')
   if (isMobile) await page.getByRole('button', { name:'对话', exact:true }).click()
   await page.getByLabel('移除所选元素').click()
   await expect(page.locator('.inspect-info')).toHaveCount(0)
