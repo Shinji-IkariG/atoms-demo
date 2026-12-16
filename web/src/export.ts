@@ -45,6 +45,16 @@ export function exportPage(title: string, version: Version) {
     const note=document.getElementById("edit-note");
     const recovery=document.querySelector("footer div");
     let writes=0, paint=0, pending=null;
+    let draft=false;
+    function confirmLeave(event){
+      event.preventDefault();
+      event.returnValue="";
+    }
+    function updateGuard(){
+      // The frame can finish submitting before the host has persisted its snapshot.
+      if(draft)window.addEventListener("beforeunload",confirmLeave);
+      else if(pending===null)window.removeEventListener("beforeunload",confirmLeave);
+    }
     recovery.querySelector("button").onclick=()=>{
       if(pending===null)return;
       const link=document.createElement("a");
@@ -60,7 +70,10 @@ export function exportPage(title: string, version: Version) {
       out.textContent=message;
     }
     port1.onmessage=({data})=>{
-      if(data.type==="runtime-error"){
+      if(data.type==="form-draft"){
+        draft=data.pending===true;
+        updateGuard();
+      }else if(data.type==="runtime-error"){
         fault=true;
         showError("应用运行时遇到错误");
       }else if(data.type==="save"){
@@ -75,6 +88,7 @@ export function exportPage(title: string, version: Version) {
           return;
         }
         pending=null;
+        updateGuard();
         recovery.hidden=true;
         writes++;
         if(fault || protectedWrite)return;
