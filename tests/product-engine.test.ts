@@ -109,7 +109,7 @@ test('a discarded revision points to the original blocker and its public accepta
   assert.doesNotMatch(result.notes,/secret|记录仍在/)
 })
 test('an improved revision only flags the remaining issue in the delivered source',async()=>{
-  const f=fixture([trial,{issues:[stock,reopen]},cssPatch,{issues:[reopen]}])
+  const f=fixture([trial,{issues:[stock,reopen]},{edits:[...cssPatch.edits,{file:'js',find:"'已追加'",replace:"'已追加，合计 ' + load().length"}]},{issues:[reopen]}])
   const result=await f.generate(complex)
   assert.ok('files' in result)
   assert.match(result.files.css,/43rem/)

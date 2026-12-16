@@ -32,7 +32,10 @@ async function build(phases:string[], ...responses:unknown[]) {
 }
 
 test('部分修订只披露仍待核实的候补步骤',async()=>{
-  const result = await build(['review','repair','review'],review,patch,{issues:[promote]})
+  const result = await build(['review','repair','review'],review,{edits:[
+    ...patch.edits,
+    {file:'js',find:'box.onchange = () => {',replace:"box.onchange = () => { document.getElementById('seats').textContent = document.querySelector('input:checked') ? '0' : '1';"},
+  ]},{issues:[promote]})
   assert.match(result.files.css,/43rem/)
   assert.match(result.notes,/已修订.*人工验收第 2 项.*第二人候补后可递补/)
   assert.doesNotMatch(result.notes,/余位变为零/)

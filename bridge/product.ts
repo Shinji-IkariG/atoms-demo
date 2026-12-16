@@ -10,6 +10,7 @@ import { readComposition } from './studio/compile.ts'
 import { promptFor, schemaFor } from './prompt.ts'
 import { validateFiles } from '../server/validate.ts'
 import { applyRepair, repairPrompt, repairSchema } from './source-repair.ts'
+import { unsupportedRepair } from './repair-delta.ts'
 import { verifiedRepair } from './verified-repair.ts'
 import { incrementalPrompt } from './incremental.ts'
 import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
@@ -113,7 +114,8 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
       const downgraded = after.issues.some(issue=>issue.priority==='should' &&
         blockers.some(old=>(old.checkpoint===issue.checkpoint && old.risk===issue.risk) ||
           (old.gap===issue.gap && old.change===issue.change)))
-      if (!subset || !original.size || downgraded)
+      if (!subset || !original.size || downgraded ||
+          unsupportedRepair(built.files,files,blockers.filter(issue=>original.has(JSON.stringify(issue)))))
         return flagReview(built,'关键流程仍需核实，自动修改未采用。',assessment.issues)
     }
     if (!remaining.length) return patched
