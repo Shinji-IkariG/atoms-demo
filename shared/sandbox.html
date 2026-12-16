@@ -88,6 +88,20 @@ async function initialize(e) {
     overflow = tooWide()
     const media = document.querySelectorAll('input,select,textarea,button,canvas,svg,img,video,[contenteditable]')
     if (!document.body.innerText.trim() && !Array.from(media).some(visible)) return finish('blank')
+    function matches(el, {action, value}) {
+      if (action === 'contains') return (el.innerText ?? el.textContent ?? '').includes(value)
+      if (action === 'checked') return el.checked || el.getAttribute('aria-checked') === 'true'
+      if (action === 'value') return el.value === value
+      return action === 'visible'
+    }
+    // Require a transition of the final condition, even across selector aliases or re-renders.
+    const goal = steps.at(-1)
+    let observedUnmet = false
+    function satisfied() {
+      let target
+      try { target = document.querySelector(goal.selector) } catch { return false }
+      return visible(target) && matches(target, goal)
+    }
     for (const action of steps) {
       step++
       const {selector, value} = action
@@ -103,20 +117,22 @@ async function initialize(e) {
         if (action.action === 'click') {
           if (typeof el.click !== 'function') break
           if (!clickable(el)) { failure='disabled'; continue }
+          if (!satisfied()) observedUnmet = true
           el.click()
         } else if (action.action === 'fill' || action.action === 'select') {
+          const before = satisfied()
           if (el.matches('input:not([type=file]),textarea,select') && !el.readOnly) el.value = value
           else if (el.isContentEditable) el.textContent = value
           else break
+          // The runner's own write cannot prove a result. Sample before app handlers run.
+          if (!satisfied()) observedUnmet = true
+          else if (!before) observedUnmet = false
           el.dispatchEvent(new Event('input', { bubbles:true }))
           el.dispatchEvent(new Event('change', { bubbles:true }))
-        } else if (action.action === 'contains') {
-          if (!(el.innerText ?? el.textContent ?? '').includes(value)) continue
-        } else if (action.action === 'checked') {
-          if (!el.checked && el.getAttribute('aria-checked') !== 'true') continue
-        } else if (action.action === 'value') {
-          if (el.value !== value) continue
-        } else if (action.action !== 'visible') break
+        } else {
+          if (!matches(el, action)) continue
+          if (action === goal && !observedUnmet) return finish('mismatch')
+        }
         failure = ''
         break
       }
