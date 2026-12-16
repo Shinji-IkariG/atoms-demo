@@ -56,8 +56,8 @@ function probe(files: SourceFiles, scenario: Scenario | null, mobile: boolean, s
 }
 
 // Run a separate text-entry trial with a unique sample. Its store travels on
-// a dedicated channel from the first sandbox to a fresh sandbox of the same version.
-async function reopen(version: Version, signal: AbortSignal): Promise<Reopened | null> {
+// a dedicated channel from the first sandbox to a fresh sandbox for readback.
+export async function reopen(version: Version, signal: AbortSignal, destination: Version = version): Promise<Reopened | null> {
   const original = version.scenario
   const plan = reopenPlan(original)
   if (!original || !plan) return null
@@ -68,8 +68,8 @@ async function reopen(version: Version, signal: AbortSignal): Promise<Reopened |
     const result = await probe(version.files, { ...original, steps }, false, signal, { mode:'write', port:port1, marker })
     if (result.observed.result !== 'ok') return 'inconclusive'
     if (!result.matched) return 'not-written'
-    const readback: Scenario = { name:'重开', steps:[{ action:'contains', selector:plan.target, value:marker }] }
-    const check = await probe(version.files, readback, false, signal, { mode:'read', port:port2, marker })
+    const readback: Scenario = { name:'重开', steps:[{ action:'contains', selector:reopenPlan(destination.scenario)?.target ?? plan.target, value:marker }] }
+    const check = await probe(destination.files, readback, false, signal, { mode:'read', port:port2, marker })
     if (!['ok','missing','mismatch','blank'].includes(check.observed.result)) return 'inconclusive'
     if (!check.matched) return 'not-read'
     if (!check.retained) return 'not-retained'
