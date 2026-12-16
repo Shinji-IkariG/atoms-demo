@@ -46,9 +46,7 @@ function library(s) {
       !active && option('', '请选择新稿格式'), formats());
     const hint = muted(active?.hint || '原格式已停用。请选择当前格式另存为新稿。');
     const createDraft = btn(active ? '创建新稿' : '另存为新稿', () => {
-      if (current(target.value)) s.go('compose', {
-        format: target.value, title: doc.title, brief: doc.brief, text: doc.text, parentId:doc.id, topicId:doc.topicId
-      });
+      if (current(target.value)) s.go('compose', { format: target.value, parentId: doc.id });
     }, 'secondary', { disabled: !active });
     target.addEventListener('change', () => {
       const selected = current(target.value);
@@ -67,7 +65,7 @@ function library(s) {
           from && btn('来源 · '+label(from.format),()=>s.go('library',{docId:from.id})),
           children.map(child=>btn('衍生稿 · '+label(child.format)+' · '+heading(child),()=>s.go('library',{docId:child.id})))),
         active && doc.format==='script' && current('video') && btn('从脚本制作分镜',()=>s.go('compose',{
-          format:'video',title:doc.title+' · 分镜',brief:doc.brief,text:doc.text,parentId:doc.id,topicId:doc.topicId
+          format:'video',title:doc.title+' · 分镜',parentId:doc.id
         })) ,
         doc.brief.trim() && box('stack', el('strong', {}, '创作要求'), box('lib-text', doc.brief)),
         box('row',
