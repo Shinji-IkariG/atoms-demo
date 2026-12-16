@@ -44,6 +44,11 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
   const value = draft.prompt.trim() + (theme ? '\n视觉风格：' + theme.prompt : '')
   const disabled = !!pending || !ready || !draft.prompt.trim()
   const label = mode === 'build' ? '先看方案' : '生成计划'
+  const savedStatus = {
+    draft: '草稿已保存',
+    plan: mode === 'build' ? '项目已保存，正在请求方案…' : '项目已保存，正在请求计划…',
+    build: '项目已保存，正在启动构建…',
+  }
   useEffect(() => {
     if (location.hash === '#new' || theme) field.current?.focus({ preventScroll: true })
   }, [theme])
@@ -89,7 +94,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
     e?.preventDefault()
     if (disabled || submitting.current) return
     if (value.length > MAX_PROMPT) return setError('加上风格后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
-    if (kind !== 'draft' && !connected) return setError('生成服务未连接。可先存为草稿，再从项目中构建。')
+    if (kind !== 'draft' && !connected) return
     submitting.current = true
     setCreated(false)
     setPending(kind)
@@ -141,11 +146,11 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <input ref={file} type="file" accept=".txt,.md" hidden onChange={e => importFile(e.target.files?.[0])}/>
           <button type="button" className="icon attach" disabled={!!pending} title="导入 .txt 或 .md 文档" aria-label="导入文本"
             onClick={() => file.current?.click()}><Paperclip size={18}/></button>
-          <ModeMenu value={mode} change={switchMode} disabled={!!pending}/>
+          <ModeMenu home value={mode} change={switchMode} disabled={!!pending}/>
           <div className="create">
             <button className="tool as-draft" type="button" disabled={disabled} onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
               {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={15}/>}存为草稿</button>
-            <button type="button" className="tool direct-build" aria-label="开始构建"
+            <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建，关键操作不明确时可能先提问"
               disabled={disabled || !connected} onClick={() => create('build')}>
               {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
             </button>
@@ -156,10 +161,13 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
         </div>
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
-      {(!pending || pending === 'plan') && <p className="small proposal-note">收到方案后可以先修改，批准后才开始构建。</p>}
-      {pending && <p role="status" className="small">{created ? pending === 'draft' ? '草稿已保存' : pending === 'plan' ? '项目已保存，正在请求方案…' : '项目已保存，正在启动构建…' : '正在保存项目…'}</p>}
+      {!pending && ready && connected && <p className="small proposal-note">
+        <kbd>{saveKey} + Enter</kbd> {label}，{mode === 'build' ? '批准后才构建' : '逐项编辑并确认后再构建'}。直接构建时，AI 可能先提问。
+      </p>}
+      {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
       {error && <p role="alert" className="error">{error}{created && draft.id && <> <a href={projectURL(draft.id)}>打开已保存的项目查看进度</a></>}</p>}
-      {ready && !connected && !error && <p className="connection-warning">生成服务{service}。可以先存为草稿，稍后再构建。</p>}
+      {!pending && !ready && <p className="small proposal-note" role="status">工作区尚未就绪，可以先填写需求。</p>}
+      {!pending && ready && !connected && <p className="connection-warning" role="status">生成服务{service}。可以先存为草稿，稍后再生成。</p>}
       <div className="guides" role="group" aria-label="补充需求">
         {guides.map(({ label, prefix, icon: Icon }) =>
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>
