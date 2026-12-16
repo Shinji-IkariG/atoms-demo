@@ -52,8 +52,8 @@ export function exportPage(title: string, version: Version) {
     }
     function updateGuard(){
       // The frame can finish submitting before the host has persisted its snapshot.
-      if(draft)window.addEventListener("beforeunload",confirmLeave);
-      else if(pending===null)window.removeEventListener("beforeunload",confirmLeave);
+      if(draft || pending!==null)window.addEventListener("beforeunload",confirmLeave);
+      else window.removeEventListener("beforeunload",confirmLeave);
     }
     recovery.querySelector("button").onclick=()=>{
       if(pending===null)return;
@@ -83,6 +83,7 @@ export function exportPage(title: string, version: Version) {
           localStorage.setItem(bundle.key, snapshot);
         }catch{
           pending=snapshot;
+          updateGuard();
           recovery.hidden=false;
           if(!fault && !protectedWrite)showError("此浏览器无法保存本地数据");
           return;
