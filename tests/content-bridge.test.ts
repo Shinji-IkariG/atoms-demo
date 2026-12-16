@@ -80,8 +80,25 @@ async function bridge(t: TestContext, auth = 'local') {
     }
     await stream.return?.()
   }
-  return { post, response, started, trace: () => readFile(calls, 'utf8') }
+  return { socketPath, child, closed, post, response, started, trace: () => readFile(calls, 'utf8') }
 }
+
+test('shutdown releases an unfinished build upload without launching the SDK', async t => {
+  const { socketPath, child, closed, post, response, trace } = await bridge(t)
+  const pending = request({ socketPath, path:'/generate', method:'POST', headers, agent:false })
+  pending.on('error', () => {})
+  t.after(() => { pending.destroy() })
+  await new Promise<void>((resolve,reject) => {
+    pending.write('{"kind":"plan",', error => error ? reject(error) : resolve())
+  })
+  // Ensure that the unfinished upload was accepted. The normal response from
+  // a second request is an ordering barrier on the private test server.
+  await response(await post('{}', headers, '/generate'), 400)
+  child.kill('SIGTERM')
+  const result = await Promise.race([closed, delay(3000, null, {ref:false})])
+  assert.deepEqual(result, [0,null])
+  assert.equal(await trace(), '')
+})
 
 test('content reserves one of two shared slots and disconnect cancels both kinds of work', async t => {
   const { post, started, response, trace } = await bridge(t)

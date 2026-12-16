@@ -56,11 +56,11 @@ const server = createServer(async (req, res) => {
   const budget = content ? null : generationBudget(ctrl.signal)
   const signal = budget?.signal ?? AbortSignal.any([ctrl.signal, AbortSignal.timeout(CONTENT_TIMEOUT)])
   const send = (value: unknown) => { if (!res.destroyed) res.write(JSON.stringify(value) + '\n') }
+  // A stalled upload must release its slot even when no next chunk arrives.
+  const stopReading = () => req.destroy()
+  signal.addEventListener('abort', stopReading, { once:true })
   try {
     if (!budget) {
-      // A stalled upload must also release its slot on timeout or shutdown.
-      const stopReading = () => req.destroy()
-      signal.addEventListener('abort', stopReading, { once: true })
       const chunks: Buffer[] = []
       let size = 0
       for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -91,6 +91,7 @@ const server = createServer(async (req, res) => {
       body += chunk
       if (body.length > 500_000) return res.writeHead(413).end()
     }
+    signal.removeEventListener('abort', stopReading)
     const parsed = agentBrief.safeParse(JSON.parse(body))
     if (!parsed.success) return res.writeHead(400).end()
     budget.check()
@@ -124,6 +125,7 @@ const server = createServer(async (req, res) => {
     console.error('Codex request failed:', reason)
     send({ type: 'error', reason })
   } finally {
+    signal.removeEventListener('abort', stopReading)
     active.delete(ctrl)
     if (content) contentActive = false
     res.end()

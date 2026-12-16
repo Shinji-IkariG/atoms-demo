@@ -46,6 +46,34 @@ function fixture() {
   return { runner, start, submit, finishing, finish, calls, signals, submissions: () => submissions }
 }
 
+test('shutdown during checking never begins a new completion transaction', async () => {
+  const waiting = Promise.withResolvers<void>()
+  const checked = Promise.withResolvers<boolean>()
+  const writes: string[] = []
+  const runner = createRunner({
+    submit: async () => ({ job,brief }),
+    heartbeat: async () => true,
+    async progress(_,stage) {
+      assert.equal(stage,'checking')
+      waiting.resolve()
+      return checked.promise
+    },
+    async finish(_owner, _id, _jobId, outcome) {
+      writes.push(outcome.status)
+      return { ...job, status:outcome.status }
+    },
+  }, {
+    mode:'service',ready:async()=>true,
+    generate:async()=>({ title:'计数器',notes:'本地计算',files:{html:'<p>0</p>',css:'',js:''} }),
+  })
+  await runner.start('owner','project',input)
+  await waiting.promise
+  const closing = runner.close()
+  checked.resolve(true)
+  await closing
+  assert.deepEqual(writes,['failed'])
+})
+
 test('close rejects new starts and waits for a late insert and its terminal write', async () => {
   const f = fixture()
   const started = f.start()

@@ -28,6 +28,7 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
       })
       signal.throwIfAborted()
       if (!await store.progress(jobId, 'checking')) return
+      signal.throwIfAborted()
       events.emit(jobId)
       if ('files' in result) {
         const architecture = result.blueprint?.architecture
@@ -38,6 +39,8 @@ export function createRunner(store: Pick<Store, 'submit' | 'finish' | 'progress'
         }
         validateFiles(result.files, architecture)
       }
+      // A shutdown or lost lease during checking must not start a completion write.
+      signal.throwIfAborted()
       await store.finish(owner, id, jobId, { status: 'complete', result })
     } catch (error) {
       const message = ctrl.signal.aborted ? '生成已中断，可以重新发送。' :
