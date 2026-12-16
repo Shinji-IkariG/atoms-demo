@@ -29,7 +29,7 @@ export function FirstBuildActivity({ job, prompt, following, reconnecting }: Pro
       <strong role="status">{reconnecting ? '正在重新连接，上次状态为' : ''}{stageLabel(job)}</strong>
       <BuildMilestones stages={job.events.flatMap(e => e.phase ? [e.phase] : [])}
         active={!reconnecting && latest?.stage === 'generating' && !!latest.phase}/>
-      <p className="activity-return">构建可能需要几分钟。可以先回项目库，稍后用同一浏览器在 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
+      <p className="activity-return">构建可能需要几分钟。可以先回项目库，稍后在同一浏览器的 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
       <p>无需重复提交。{!job.plan && '如果关键信息不足，可能会在对话中追问。'}
         {following ? '首版生成成功后会在这里打开。' : '已关闭跟随，可在对话中查看结果。'}
         试用后，可以在对话中提出修改。</p>
