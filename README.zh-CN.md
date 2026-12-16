@@ -1,0 +1,153 @@
+<h1 align="center"><img src="web/public/mark.svg" width="36" alt=""> Atoms Demo</h1>
+
+<p align="center"><strong>把你的想法变成软件</strong></p>
+
+<p align="center"><a href="README.md">English</a> · 简体中文</p>
+
+<p align="center">
+  <a href="#本地启动">快速开始</a> ·
+  <a href="docs/ideas.md">创作示例</a> ·
+  <a href="#系统架构">系统架构</a> ·
+  <a href="docs/self-host.md">部署指南</a>
+</p>
+
+Atoms Demo 是一个开源的 AI 软件创作平台。说说你想做什么，AI 会和你一起理清需求，写出能在浏览器里运行的第一版。试用时，哪里不顺手，就点哪里，告诉 AI 怎么改。你可以随时回看之前的版本，也可以带走源码。
+
+![Atoms Demo 首页。输入框上方写着「今天想做什么应用？」，下方可以选择界面风格、先看方案或直接构建。](docs/images/home.png)
+
+## 从一句话开始
+
+你不必一次想清楚所有细节。先说说最想做的事，等用上第一版，再把新想法加进去。
+
+| 你可以这样开始 | 试过之后，接着说 |
+| --- | --- |
+| 做一张生日贺卡。点开信封，让蛋糕和祝福语滑出来。 | 先把祝福藏起来，等我点灭最后一支蜡烛再显示。 |
+| 我们四个人出去玩，轮流垫钱。帮我算算最后谁该转给谁。 | 有人没参加晚餐。这笔钱只让吃饭的人平摊。 |
+| 做个记颜色的游戏。先看一种颜色，三秒后从四个色块里找出它。 | 连续答对三次，就让四个颜色更接近一点。 |
+
+[看看这些想法怎么往下做](docs/ideas.md)
+
+## 和 AI 一起做软件
+
+1. **把想法说清楚。** 在首页输入需求，点「先看方案」。AI 会列出准备做的功能和验证方法。你可以回答追问、直接改方案，或写下反馈让 AI 重拟。需求已经很清楚时，可以跳过方案预览，选「直接构建」。
+2. **用一用第一版。** 确认方案后点「批准并构建」。构建完成后，直接在预览里操作应用，切换桌面和手机视图，看看它用起来是否符合预期。
+3. **指着界面说怎么改。** 用「点选元素」选中页面里的某个部分，说出你想要的变化。也可以自己调整文字、颜色和圆角，或直接编辑 HTML、CSS 和 JavaScript。
+4. **保留喜欢的版本。** 在「版本历史」里对比改动、恢复旧版，或从任意一版创建副本。想试两种设计，就在副本里改，保留原来的版本。
+
+用本机 Codex 登录时，还可以把 AI 做进你的应用。比如，让读书笔记根据选中的段落出一道题。在支持应用内 AI 的版本中，每次发送前都能检查指令和原文，确认后才会调用模型。
+
+## 本地启动
+
+在个人 Linux 主机上准备 Node.js 24.14 或更高版本、pnpm 10.34.10 和 [Codex CLI](https://developers.openai.com/codex/cli/)。选择一种部署方式即可。
+
+| 部署方式 | 运行环境 |
+| --- | --- |
+| [从源码构建](#从源码构建) | 在宿主机上构建并运行应用，连接自己的 PostgreSQL 17，无需 Docker |
+| [Docker Compose](#docker-compose) | 用 Docker 和 Compose v2 构建 Web 镜像，在容器里运行 Web 和 PostgreSQL 17。AI 连接服务留在宿主机 |
+
+### 先选择 AI 接入方式
+
+下载或克隆仓库，在仓库根目录打开两个终端。在**终端一**安装依赖，然后从下面选一种方式启动 AI 连接服务。保持终端运行。
+
+```sh
+pnpm install --frozen-lockfile
+```
+
+**Codex 登录**支持拟定方案、构建、修改、试用内置作品和应用内 AI。已登录可跳过第一行。
+
+```sh
+codex login
+codex login status
+BRIDGE_AUTH=local pnpm agent
+```
+
+**OpenAI API Key** 通过 Codex SDK 支持拟定方案、构建和修改，无需登录 ChatGPT。内置作品和应用内 AI 仅在本机登录模式开放。把[自己的密钥](https://platform.openai.com/api-keys)存放在仓库外、仅当前用户可读的文件中，替换下面的路径。API 用量[单独计费](https://developers.openai.com/api/docs/quickstart)。
+
+```sh
+export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
+BRIDGE_AUTH=service pnpm agent
+```
+
+两种方式都需要 Codex CLI。需求、方案和相关代码可能会发送给模型服务，请勿输入密钥或私人资料。[没有模型账号也可以先试用工作区](docs/self-host.md#不接入-ai)。
+
+### 从源码构建
+
+在**终端二**连接[独立的 PostgreSQL 17 数据库](docs/self-host.md#本机-postgresql)。默认连接 `127.0.0.1:55432`，数据库名和用户名均为 `atoms`，密码从 `.local/pg-password` 读取。可用 `PGPORT` 和 `PG_PASSWORD_FILE` 指定其他端口和密码文件。
+
+按终端一选择的身份执行下面一组命令。
+
+**Codex 登录**
+
+```sh
+pnpm build
+GENERATION_MODE=local pnpm start
+```
+
+**OpenAI API Key**
+
+```sh
+pnpm build
+GENERATION_MODE=service pnpm start
+```
+
+保持服务运行，直接[打开工作区](#打开工作区)。
+
+### Docker Compose
+
+在**终端二**使用能运行 Docker 的普通用户，选择独立的项目名和空闲端口。
+
+```sh
+export COMPOSE_PROJECT_NAME=atoms-home
+export ATOMS_UID="$(id -u)"
+export ATOMS_GID="$(id -g)"
+export PORT=5173 PG_LOCAL_PORT=55432
+```
+
+| AI 身份 | 构建并启动 |
+| --- | --- |
+| Codex 登录 | `pnpm local:up` |
+| OpenAI API Key | `pnpm service:up` |
+
+Compose 会构建 Web 镜像并启动两个容器。请将首次生成的 `.local/pg-password` 与数据库卷一起保留。
+
+### 打开工作区
+
+访问 [127.0.0.1:5173](http://127.0.0.1:5173/)，说出你的想法，点「先看方案」。如果想把灵感先记下来，点「存为草稿」即可，不会调用模型。
+
+[健康状态](http://127.0.0.1:5173/api/health)应显示 `generation: true`，且 `provider` 与所选方式一致，为 `local` 或 `service`。这个检查只验证连接，实际权限和额度要通过首次模型请求确认。[排错与重启](docs/self-host.md#检查和重启)
+
+> 工作区没有公网登录保护，请勿直接对外开放。项目保存在服务器上，浏览器通过 Cookie 找回项目。清除 Cookie 或更换浏览器后可能无法再访问原项目。
+
+## 带走你的作品
+
+恢复旧版只会切换代码，应用数据保持最新。旧代码可能读不懂新增的字段，建议在恢复前先导出数据。
+
+| 在工作区选择 | 拿到的文件 | 适合做什么 |
+| --- | --- | --- |
+| 下载应用 | 独立 HTML | 在浏览器里离线打开，不含工作区数据，无法调用工作区的 AI 服务 |
+| 代码 → 下载源码 ZIP | HTML、CSS 和 JavaScript 片段 | 阅读和继续开发，不含应用数据，运行时依赖预览接口 |
+| 数据 → 导出 JSON | 当前已保存的应用数据 | 单独留存记录，当前没有一键导入功能 |
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    P["隔离预览"] <-->|MessageChannel| W["React 工作区"]
+    W <-->|HTTP / SSE| A["Node.js API"]
+    A <--> D[("PostgreSQL 17")]
+    A <-->|Unix socket| B["宿主机 Bridge"]
+    B -->|Codex SDK| M["模型服务"]
+```
+
+- **任务进度**由服务端写入 PostgreSQL，通过 SSE 推送到浏览器。刷新后可继续查看任务。
+- **版本和数据**分别保存。构建成功后，服务端在同一事务中记录新版本并更新当前版本。每个项目独立保存应用数据，JSON 编码后最多 100,000 字节。
+- **隔离预览**在受限 iframe 里运行生成的 HTML、CSS 和 JavaScript，通过工作区读写数据。
+- **模型凭据**留在宿主机，Web 容器通过 Unix 套接字连接生成服务。
+
+## 更多文档
+
+- [创作示例](docs/ideas.md) · [内置作品与操作教程](docs/creator-walkthrough.md) · [如何验收生成的应用](docs/intent-acceptance.md)
+- [部署与配置](docs/self-host.md) · [升级与运维](docs/operations.md) · [备份与恢复](docs/recovery.md)
+- [架构设计](docs/architecture.md) · [应用内 AI 协议](docs/runtime-ai.md) · [安全说明](SECURITY.md)
+
+本项目参考 [Atoms.dev](https://atoms.dev/) 的核心交互独立实现，属非官方项目，采用 [MIT 许可证](LICENSE)。
