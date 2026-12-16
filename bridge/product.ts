@@ -8,7 +8,7 @@ import { needsRevisionReview } from './revision-risk.ts'
 import { chooseStudio, couldCompose, needsEditorialWorkflow } from './studio/selection.ts'
 import { studioBuild, isLargeEdit } from './studio/delivery.ts'
 import { readComposition } from './studio/compile.ts'
-import { promptFor, schemaFor } from './prompt.ts'
+import { finalActionProof, promptFor, scenarioGuidance, schemaFor } from './prompt.ts'
 import { validateFiles } from '../server/validate.ts'
 import { applyRepair, repairPrompt, repairSchema } from './source-repair.ts'
 import { unsupportedRepair } from './repair-delta.ts'
@@ -34,6 +34,7 @@ async function editExisting(brief:AgentBrief, ask:Ask) {
   const instructions = [
     'Include blueprint (actual design after the edits, questions:[], accurate runtime AI declaration), title, notes, scenario and patch. Never claim tests ran.',
     'The patch has 1–12 edits with file, find, replace. Match literal text exactly once each in the original file. Keep anchors short (max 2000 chars), unique and nonoverlapping. No more than half a file may be matched. Each replacement ≤8000 characters. Keep all edits under 24000 characters together.',
+    scenarioGuidance,
     incrementalPrompt(brief),
   ].join('\n')
   const raw = await ask(instructions, output, 'medium','compose')
@@ -67,13 +68,14 @@ function warning(candidate:Built,note:string):Built {
   return {...candidate, notes:text}
 }
 
-const writeRecovery = `For appStore writes, stage changes separately and check set in try/catch. Only on true adopt changes, clear drafts or show success. On false or throw clear stale success, show a visible save error, keep drafts editable and prior records intact, and allow retry. On false explain the capacity limit and suggest reducing data.`
+const reviewRules = `${finalActionProof} Weak scenario evidence alone is no product defect. Never change UI to fit tests. Preserve business results, reopen checks and prior regressions.
+For appStore writes, stage changes separately and check set in try/catch. Only on true adopt changes, clear drafts or show success. On false or throw clear stale success, show a visible save error, keep drafts editable and prior records intact, and allow retry. On false explain the capacity limit and suggest reducing data.`
 
 async function assess(brief:AgentBrief,built:Built,ask:Ask, followup?:{
   before:Built['files'], blockers:Assessment['issues']
 }):Promise<Assessment> {
   const evidence = reviewEvidence(brief,built)
-  const prompt = (followup ? followupRules + '\n' : '') + writeRecovery + '\n' +
+  const prompt = (followup ? followupRules + '\n' : '') + reviewRules + '\n' +
     criticPrompt(brief,built,followup ? {...evidence,followup} : evidence)
   const raw = await ask(prompt,criticSchema,'medium','review')
   return parseCritique(raw)
@@ -102,7 +104,7 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
   }
   let patched:Built|undefined
   try {
-    const instructions = writeRecovery + '\n' +
+    const instructions = reviewRules + '\n' +
       'appStore.set true confirms only the current view. The host reports online save status. Never claim server confirmation or fake network retries.\n' +
       repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
     const raw = await ask(instructions,repairSchema,'medium','repair')
