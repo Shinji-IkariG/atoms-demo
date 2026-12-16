@@ -20,3 +20,4 @@
 }
 .st-calendar summary {cursor:pointer}
 .st-calendar .pill.due {color:#923509;background:#ffedd5}
+.st-calendar .card.highlighted {outline:2px solid var(--accent,currentColor);outline-offset:2px}
