@@ -21,4 +21,12 @@ export const test = base.extend<{ watch: void }>({
 
 export const compose = (page: Page) => page.getByRole('textbox', { name: '描述你的想法' })
 
+// A newly mounted child can expose appAI before the parent removes the loading
+// layer or Chrome composites the child. Interact only after the host has painted.
+export async function previewPainted(page: Page) {
+  await expect(page.locator('.frame-loading')).toHaveCount(0)
+  await page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
 export { expect }

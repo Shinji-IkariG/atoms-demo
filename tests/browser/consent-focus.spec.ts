@@ -1,4 +1,4 @@
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 test('预览连续申请时回车取消，显式选择发送后焦点移到停止和返回', async ({page}) => {
   await page.route('**/api/projects/*/workspace', async route => {
@@ -37,6 +37,7 @@ test('预览连续申请时回车取消，显式选择发送后焦点移到停�
     if (i > 1) await page.reload()
     await expect(request).toBeVisible()
     await expect.poll(() => request.evaluate(() => Reflect.get(window,'appAI')?.available)).toBe(true)
+    await previewPainted(page)
     await request.click()
     await expect(dialog.getByText('取消')).toBeFocused()
     if (i === 1) await expect(send).toBeEnabled()

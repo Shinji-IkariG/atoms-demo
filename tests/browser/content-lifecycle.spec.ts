@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 // Keep the production host, /sandbox, MessageChannel and appAI implementation.
 const files = {
@@ -177,6 +177,7 @@ test('历史版即使标记可生成也不能申请', async ({page,isMobile}) =>
   await page.getByRole('dialog').getByText('版本 1',{exact:true}).click()
   await expect(page.getByText('恢复此版')).toBeVisible()
   await expect.poll(access).toBe(false)
+  await previewPainted(page)
   await button.click()
   await expect(output).toContainText('不可用')
   expect(calls).toHaveLength(0)
