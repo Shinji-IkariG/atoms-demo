@@ -6,11 +6,17 @@ import { studioStrategy } from './strategy.ts'
 import { resolvedScope } from '../resolved-scope.ts'
 import { approvedWork, coverageGaps, hasEditorialWorkflow, needsCodeEdit } from './coverage.ts'
 
-export function couldCompose(brief:AgentBrief) {
+// Estimate the work independently from whether every requirement fits the
+// catalog. Falling back to custom code cannot make the same task simpler.
+export function needsEditorialWorkflow(brief:AgentBrief) {
   if (!brief.plan || brief.current) return false
   const {text,focused}=resolvedScope({...brief,plan:approvedWork(brief)})
   if (focused || /(?:静态|展示|介绍|宣传|落地)(?:页面?|网站)|不要平台|不要工作台/.test(text)) return false
-  return hasEditorialWorkflow(text) && !needsCodeEdit(brief)
+  return hasEditorialWorkflow(text)
+}
+
+export function couldCompose(brief:AgentBrief) {
+  return needsEditorialWorkflow(brief) && !needsCodeEdit(brief)
 }
 
 const choiceSchema = {

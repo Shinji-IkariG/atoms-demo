@@ -3,7 +3,7 @@ import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '
 import { normalizeDecision } from './decision.ts'
 import { designProduct, scopeShape, type Ask, type Checkpoint } from './product-design.ts'
 import { needsProductReview } from './product-depth.ts'
-import { chooseStudio, couldCompose } from './studio/selection.ts'
+import { chooseStudio, couldCompose, needsEditorialWorkflow } from './studio/selection.ts'
 import { studioBuild, isLargeEdit } from './studio/delivery.ts'
 import { readComposition } from './studio/compile.ts'
 import { promptFor, schemaFor } from './prompt.ts'
@@ -149,7 +149,7 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   }
   // An approved multi-format workflow still needs implementation and review
   // when the studio cannot express it, even if its description is brief.
-  const deep=tryStudio || scopeShape(brief)
+  const deep=tryStudio || scopeShape(brief) || (!brief.selection && needsEditorialWorkflow(brief))
   const raw=await ask(promptFor(brief),schemaFor(brief.kind),deep?'medium':'low','compose')
   const result=normalizeDecision(brief,raw)
   if (!('files' in result)) return result

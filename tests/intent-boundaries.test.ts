@@ -68,6 +68,17 @@ test('编辑与交易联动走通用实现及独立复核，跳过不适用的�
   assert.deepEqual(phases,['compose','review'])
 })
 
+test('同一短需求超出配置能力时，绕过选型但保留独立复核',async()=>{
+  const brief=initial('编辑文章和脚本，登记订单金额和退款，按净收入结算提成。')
+  assert.equal(couldCompose(brief),false)
+  const phases:BuildPhase[]=[]
+  await createProduct(brief,async(_prompt,_schema,_effort,phase)=>{
+    phases.push(phase)
+    return JSON.stringify(phase==='compose'?reviewCases[3]!.candidate:{issues:[]})
+  },new AbortController().signal)
+  assert.deepEqual(phases,['compose','review'])
+})
+
 test('超出当前组件的数据操作从首次批准及追改均直达代码实现，不多花一次选型',async()=>{
   for (const task of ['在内容库为已保存稿件增加按更新时间范围筛选的控件，并显示过滤前后的条数。',
     '内容库按作者筛选。','内容库按评分筛选。','按渠道汇总提及率。','对比文章和脚本的字数。','提及观察按渠道对比本周和上周提及率。','自选两周对比提及率。',
