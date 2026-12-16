@@ -6,6 +6,8 @@ import type { Report } from '../../shared/checks.ts'
 import { useAppData } from './useAppData.ts'
 import { api, explain, recall, remember } from './client.ts'
 
+const syncError = '任务已结束，工作区尚未同步。请切回此窗口或刷新后重试。'
+
 export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 'checks', completed?: boolean) => void) {
   const [workspace, setWorkspace] = useState(initial)
   const { project, active, jobs } = workspace
@@ -41,6 +43,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     setWorkspace(ws => ({ ...ws, active:ws.active && attach(ws.active), versions:ws.versions.map(attach) }))
     setPast(prev => prev && attach(prev))
   }
+  const stream = useRef<{ id:string, apply:(job: Job) => void, reconcile:() => Promise<void>, readonly terminal?: Job } | null>(null)
   const busy = useRef(false)
   const [error, setError] = useState('')
   const [reconnecting, setReconnecting] = useState(false)
@@ -80,26 +83,54 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     return () => window.removeEventListener('beforeunload', guard)
   }, [changed])
   useEffect(() => {
+    setReconnecting(false)
+    setError(message => message === syncError ? '' : message)
     if (!running) return
     const jobId = running.id
     const source = api.watch(id, jobId)
     let alive = true
     let checking = false
-    let finalizing = false
-    // An open SSE connection can silently miss the last snapshot. Both GETs
-    // use the client's 12-second timeout. Never replay the generation request.
+    let syncing = false
+    let terminal: Job | undefined
+    let failures = 0
+    const current = { id:jobId, apply, reconcile, get terminal() { return terminal } }
+    stream.current = current
+
+    // Once a terminal snapshot arrives, retry only the read that can lag behind it.
+    async function sync(job: Job) {
+      if (!alive || syncing) return
+      syncing = true
+      try {
+        const next = await api.workspace(id)
+        if (!alive) return
+        const saved = next.jobs.find(j => j.id === jobId)
+        if (!saved || saved.status !== job.status) throw Error('Stale workspace')
+        finish(saved, next)
+      } catch {
+        if (!alive) return
+        syncing = false
+        if (++failures >= 4) {
+          window.clearInterval(timer)
+          setReconnecting(false)
+          setError(message => message || syncError)
+        } else setReconnecting(true)
+      }
+    }
     async function reconcile() {
-      if (!alive || checking || finalizing) return
+      if (!alive) return
+      if (terminal) return sync(terminal)
+      if (checking) return
       checking = true
-      try { await apply(await api.job(id, jobId)) }
-      catch { if (alive && !finalizing) setReconnecting(true) }
+      try { apply(await api.job(id, jobId)) }
+      catch { if (alive && !terminal) setReconnecting(true) }
       finally { checking = false }
     }
     function resume() {
       if (!document.hidden) void reconcile()
     }
-    async function apply(job: Job) {
-      if (!alive || finalizing || job.id !== jobId) return
+    function apply(job: Job) {
+      if (!alive || terminal || job?.id !== jobId || !Array.isArray(job.events) ||
+        !['running','complete','failed','stopped'].includes(job.status)) return
       setReconnecting(false)
       if (job.status === 'running') {
         setWorkspace(prev => {
@@ -109,29 +140,27 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         })
         return
       }
-      finalizing = true
+      terminal = job
       source.close()
-      try {
-        const next = await api.workspace(id)
-        if (!alive) return
-        finish(job, next)
-      } catch {
-        finalizing = false
-        if (alive) setReconnecting(true)
-      }
+      void sync(job)
     }
-    source.onmessage = e => { void apply(JSON.parse(e.data)) }
-    source.onerror = () => { if (alive && !finalizing) setReconnecting(true) }
+    source.onmessage = e => {
+      if (!alive || terminal) return
+      try { apply(JSON.parse(e.data)) }
+      catch { setReconnecting(true) }
+    }
+    source.onerror = () => { if (alive && !terminal) setReconnecting(true) }
     const timer = window.setInterval(reconcile, 2500)
-    window.addEventListener('focus', reconcile)
-    window.addEventListener('online', reconcile)
+    window.addEventListener('focus', resume)
+    window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', resume)
     return () => {
       alive = false
+      stream.current = null
       source.close()
       window.clearInterval(timer)
-      window.removeEventListener('focus', reconcile)
-      window.removeEventListener('online', reconcile)
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('online', resume)
       document.removeEventListener('visibilitychange', resume)
     }
   }, [id, running?.id])
@@ -169,16 +198,27 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         if (next?.jobs.some(j => j.status === 'running')) receive(next)
         throw err
       }
+      if (job.status !== 'running') {
+        const next = await api.workspace(id)
+        if (!next.jobs.some(j => j.id === job.id)) throw Error(syncError)
+        receive(next)
+        return
+      }
       remember(key, null)
-      if (job.status !== 'running') receive(await api.workspace(id))
-      else setWorkspace(prev => ({ ...prev, jobs:[...prev.jobs.filter(j => j.id !== job.id),job] }))
+      setWorkspace(prev => ({ ...prev, jobs:[...prev.jobs.filter(j => j.id !== job.id),job] }))
     })
   }
   function stop() {
-    if (running) void action(async () => {
-      await api.stop(id, running.id)
-      receive(await api.workspace(id))
-      setReconnecting(false)
+    const current = stream.current
+    if (!current || current.id !== running?.id) return
+    if (current.terminal) return void current.reconcile()
+    void action(async () => {
+      try { current.apply(await api.stop(id, current.id)) }
+      catch (err) {
+        if (stream.current !== current || current.terminal) return
+        void current.reconcile()
+        throw err
+      }
     })
   }
   async function view(item: VersionInfo, target: 'preview' | 'checks' = 'preview') {
@@ -228,7 +268,12 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     if (saving || (changed && !unsaved)) { setError('请先完成保存，再刷新预览。'); return }
     await action(async () => {
       const before = dataQueue.epoch.current
+      const watching = stream.current
       const next = await api.workspace(id)
+      if (watching && (watching !== stream.current || watching.terminal)) {
+        if (watching === stream.current) void watching.reconcile()
+        return
+      }
       if (before !== dataQueue.epoch.current) { setError('刷新期间收到新的数据，已保留最新输入。'); return }
       if (changed && next.active?.id !== active?.id) {
         setError('当前版本已变更。请先下载或还原代码，再重新载入。')
