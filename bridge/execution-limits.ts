@@ -32,7 +32,11 @@ function required(source:string, operation:string, operations:ReadonlyMap<string
     const generic = target === '本地准备和手工执行' ||
       (operations.size === 1 && /^(?:模拟|手工处理)$/.test(target))
     const handwritten = /^手写(.+)$/.exec(target)?.[1]
-    const accepted = generic || (handwritten && operation.endsWith(handwritten) && /生成|撰写/.test(operation)) ||
+    const omitted = suffix === '' && index >= 0 && (
+      (choice && target === '省略'+operation) ||
+      /^(?:已选·)?(?:i |we )?agree to omit $/.test(prefix)
+    )
+    const accepted = generic || omitted || (handwritten && operation.endsWith(handwritten) && /生成|撰写/.test(operation)) ||
       (choice && index >= choice.length && /^(?:模拟|本地|手动|手工|人工|预览|演示)+$/.test(prefix.slice(choice.length))) ||
       (index >= 0 && (
         /(?:^|并|且|^已选·)(?:由我|由用户)?(?:人工|手工|手动)$/.test(prefix) ||
@@ -41,11 +45,12 @@ function required(source:string, operation:string, operations:ReadonlyMap<string
         /^(?:已选·)?(?:i |we )?(?:agree to |will |can |only )?(?:manually |simulate )$/.test(prefix) ||
         /^(?:改为|改成|可以|允许|同意)(?:本地|手动|人工|模拟)/.test(suffix)
       ))
-    const targeted = alternative.test(target) || /^(?:只做|仅做|改为|改成)(?:模拟|本地|手动|人工|预览)/.test(clause)
-    if ((resets && !targeted) || accepted || clause.endsWith('移除无法执行的操作') || /(?:取消|撤回|不再要求)(?:原|上述|之前的)?(?:限定|要求|真实执行)$/.test(clause)) {
+    const targeted = target.startsWith('省略') || alternative.test(target) || /^(?:只做|仅做|改为|改成)(?:模拟|本地|手动|人工|预览)/.test(clause)
+    if ((resets && !targeted) || accepted || /^(?:已选·)?(?:同意|接受)?移 除无法执行的操作$/.test(clause) || /(?:取消|撤回|不再要求)(?:原|上述|之前的)?(?:限定|要求|真实执行)$/.test(clause)) {
       demanded = mentioned = refused = false
     }
     if (accepted) continue
+    if (index >= 0 && /\b(?:do not|don't) agree to omit $/.test(prefix)) continue
     if (index >= 0) {
       mentioned = !withdrawn.test(prefix) && !/无法|不能|不支持/.test(prefix)
       demanded = mentioned && (demanded || insist.test(prefix) || /^ (?:for real|directly|in production)\b/.test(suffix))
@@ -68,6 +73,8 @@ export function executionPause(brief:AgentBrief, blueprint?:Blueprint|null) {
   const instruction = brief.current || brief.plan || brief.original === brief.instruction
     ? brief.instruction : brief.original + '\n' + brief.instruction
   const source = normalizeSpacing(approvedWork({...brief,instruction}).replace(/(?<!\d)\.(?=\s|$)|(?=但仍?必须)/g,'。'))
+    // Match the removal choice before scopeClauses splits at 移除 and loses a preceding negation.
+    .replaceAll('移除无法执行的操作','移 除无法执行的操作')
   const operations = new Map<string,string>()
   for (const limit of limits) {
     for (const part of normalizeSpacing(limit.normalize('NFKC').toLowerCase()).split(/[,。.;!]/)) {
