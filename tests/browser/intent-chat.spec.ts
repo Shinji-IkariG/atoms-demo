@@ -20,6 +20,7 @@ for (const kind of ['build','plan','legacy']) {
       return response.json()
     }).toMatchObject({ id, kind:'plan', status:'complete' })
 
+    let revision:number | undefined
     const posts:unknown[] = []
     page.on('request', r => {
       if (r.method() === 'POST' && r.url().endsWith('/jobs')) posts.push(r.postDataJSON())
@@ -27,6 +28,7 @@ for (const kind of ['build','plan','legacy']) {
     await page.route('**/api/projects/*/workspace', async route => {
       const response = await route.fetch()
       const json = await response.json()
+      revision = json.project.revision
       const source = json.jobs.find((job:{ id:string }) => job.id === id)
       expect(source).toBeDefined()
       Object.assign(source, {
@@ -90,7 +92,12 @@ for (const kind of ['build','plan','legacy']) {
       await extra.fill('补充内容')
       await extra.press('Control+Enter')
     } else await page.getByRole('button', { name:'补充到计划' }).click()
-    await expect(editor).toHaveValue('新目标\n补充内容')
+    await expect(editor).toHaveValue('新目标')
+    await expect(extra).toHaveValue('')
+    await expect(page.getByLabel('已合入的反馈')).toHaveValue('补充内容')
+    const final = '新目标' + (kind === 'build' ? '\n排序：时间\n分类：按颜色' : '') + '\n请优先采纳我的反馈：补充内容'
+    await page.locator('.plan-review summary').click()
+    expect(await page.locator('.plan-review p').textContent()).toBe(final)
     expect(await page.locator('.thread').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(posts).toEqual([])
     const accepted = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(jobs))
@@ -99,10 +106,10 @@ for (const kind of ['build','plan','legacy']) {
     expect(response.ok()).toBe(true)
     expect(await response.json()).toMatchObject({ kind:'build', id:response.request().postDataJSON().id })
     if (isMobile) await expect(page.getByRole('button', { name:'对话', exact:true })).not.toContainText('待确认')
-    expect(posts).toEqual([expect.objectContaining({
-      kind:'build', proposalId:id, instruction:'调整列表', selection:'#list', baseId:null,
-      plan:'新目标\n补充内容' + (kind === 'build' ? '\n排序：时间\n分类：按颜色' : ''),
-    })])
+    expect(posts).toEqual([{
+      id:expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+      kind:'build', proposalId:id, instruction:'调整列表', selection:'#list', baseId:null, revision, plan:final,
+    }])
   })
 }
 
