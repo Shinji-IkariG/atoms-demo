@@ -154,7 +154,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
           {!manual && <ModeMenu home value={mode} change={switchMode} disabled={!!pending}/>}
           <div className="create">
             <button className={manual ? 'submit' : 'tool as-draft'} type="button" disabled={disabled}
-              onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
+              onClick={() => create('draft')} aria-label="存为草稿（创建草稿）" title="仅保存草稿，不调用 AI">
               {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={16}/>}
               {manual ? <strong>存为草稿</strong> : <span>存为草稿</span>}
             </button>

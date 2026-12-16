@@ -5,7 +5,7 @@ for (const manual of [false, true]) {
   test((manual ? '手动' : 'AI') + '模式首屏区分临时体验和空白副本', async ({ page, manualURL, isMobile }) => {
     await page.goto(manual ? manualURL : '/')
     const region = page.getByRole('region', { name:'体验应用' })
-    const entry = button(page, '试用已生成应用')
+    const entry = page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ })
     const trials = region.getByRole('button', { name:/^体验/ })
     await expect(trials).toHaveCount(3)
     const summary = (await trials.count()) + ' 个含示例数据'
@@ -23,7 +23,7 @@ for (const manual of [false, true]) {
     await expect(choices).toHaveCount(6)
     const label = '空白副本（' + await choices.count() + '）'
     await expect(entry).toHaveText(label)
-    await expect(entry).toHaveAccessibleDescription(label)
+    await expect(entry).toHaveAccessibleDescription('选择应用，创建不含示例数据的副本')
     await page.keyboard.press('Escape')
     await expect(entry).toBeFocused()
     await button(page,'体验社区维修站').click()

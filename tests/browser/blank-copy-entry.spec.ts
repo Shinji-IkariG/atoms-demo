@@ -1,5 +1,5 @@
 import { expect, previewPainted } from './session.ts'
-import { button, preview, test } from './manual-session.ts'
+import { preview, test } from './manual-session.ts'
 
 test('首页区分带数据的体验和空白副本', async ({ page, manualURL, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width:320, height:640 })
@@ -8,9 +8,9 @@ test('首页区分带数据的体验和空白副本', async ({ page, manualURL, 
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(manualURL)
   const region = page.getByRole('region', { name:'体验应用' })
-  const entry = button(page, '试用已生成应用')
+  const entry = page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ })
   await expect(entry).toHaveText('空白副本（6）')
-  await expect(entry).toHaveAccessibleDescription('空白副本（6）')
+  await expect(entry).toHaveAccessibleDescription('选择应用，创建不含示例数据的副本')
   await expect(region.getByText('3 个含示例数据')).toBeVisible()
   const trials = region.getByRole('button', { name:/^体验/ })
   await expect(trials).toHaveCount(3)

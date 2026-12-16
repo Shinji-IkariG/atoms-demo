@@ -1,11 +1,11 @@
-import { button, preview, test } from './manual-session.ts'
+import { preview, test } from './manual-session.ts'
 import { expect, previewPainted } from './session.ts'
 
 test('同一选题两种体裁，改稿审定后按目标渠道登记执行，切换品牌重开仍可追溯', async ({ page, manualURL }) => {
   test.setTimeout(45000)
   page.setDefaultTimeout(5000)
   await page.goto(manualURL)
-  await button(page, '试用已生成应用').click()
+  await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /品牌GEO创作工作台/ }).click()
   await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}$/)
   await previewPainted(page)

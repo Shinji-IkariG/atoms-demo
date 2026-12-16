@@ -49,7 +49,7 @@ async function checkExports(page: Page, name: string, files: SourceFiles, draft:
 
 test('手动副本的代码草稿和保存版本均可解包和独立运行', async ({ page, manualURL }) => {
   await page.goto(manualURL)
-  await button(page, '试用已生成应用').click()
+  await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /发稿清单/ }).click()
   const app = preview(page)
   await expect(app.locator('#records')).toBeAttached()

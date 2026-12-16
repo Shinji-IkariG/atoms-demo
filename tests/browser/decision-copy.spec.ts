@@ -29,7 +29,7 @@ test('切换创作模式和查看帮助不提交需求', async ({ page, isMobile
   await button('创作模式，当前为计划').click()
   await modes.getByRole('button', { name:/^构建/ }).click()
   await expect(button('开始构建')).toBeEnabled()
-  await expect(button('创建草稿')).toBeVisible()
+  await expect(button('存为草稿（创建草稿）')).toBeVisible()
   if (isMobile) await button('打开菜单').click()
   await button('使用帮助').click()
   const help = page.getByRole('dialog', { name:'使用帮助' })

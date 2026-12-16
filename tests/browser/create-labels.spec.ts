@@ -3,7 +3,7 @@ import { compose, expect, test } from './session.ts'
 import { button, test as manualTest } from './manual-session.ts'
 
 async function checkActions(page: Page, mobile: boolean, manual = false) {
-  const draft = button(page, '创建草稿')
+  const draft = button(page, '存为草稿（创建草稿）')
   const direct = button(page, '开始构建')
   const plan = button(page, '先看方案')
   const actions = manual ? [draft] : [draft, direct, plan]
@@ -30,7 +30,7 @@ async function checkActions(page: Page, mobile: boolean, manual = false) {
   }
 }
 
-for (const [name, kind] of [['创建草稿','draft'], ['先看方案','plan'], ['开始构建','build']] as const) {
+for (const [name, kind] of [['存为草稿（创建草稿）','draft'], ['先看方案','plan'], ['开始构建','build']] as const) {
   test('首页选择' + name, async ({ page, isMobile }) => {
     await page.goto('/')
     await checkActions(page, isMobile)
@@ -49,6 +49,6 @@ for (const [name, kind] of [['创建草稿','draft'], ['先看方案','plan'], [
 manualTest('手工模式只提供草稿', async ({ page, isMobile, manualURL }) => {
   await page.goto(manualURL)
   await checkActions(page, isMobile, true)
-  await button(page, '创建草稿').click()
+  await button(page, '存为草稿（创建草稿）').click()
   await expect(page.getByLabel('需求描述')).toHaveValue('每日便签')
 })

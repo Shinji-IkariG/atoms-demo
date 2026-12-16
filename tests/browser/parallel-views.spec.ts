@@ -7,7 +7,7 @@ const app = (page: Page) => page.frameLocator('iframe[title="应用预览"], ifr
 
 async function createList(page: Page, url: string) {
   await page.goto(url)
-  await button(page, '试用已生成应用').click()
+  await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /发稿清单/ }).click()
   await expect(app(page).locator('#title')).toBeVisible()
   await previewPainted(page)

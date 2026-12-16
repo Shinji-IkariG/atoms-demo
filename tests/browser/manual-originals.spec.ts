@@ -7,7 +7,7 @@ for (const title of ['发稿清单','社区活动文案台']) {
     const app = preview(page)
     const create = async () => {
       await page.goto(manualURL)
-      await button(page,'试用已生成应用').click()
+      await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
       await page.getByRole('dialog').getByRole('button',{name:new RegExp(title)}).click()
       await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}$/)
       await expect(app.locator('body')).toContainText(title)
