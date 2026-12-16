@@ -24,11 +24,12 @@ export const sourceFiles = z.strictObject({
   html: text.max(MAX_SOURCE), css: text.max(MAX_SOURCE), js: text.max(MAX_SOURCE),
 }).refine(files => files.html.length + files.css.length + files.js.length <= MAX_SOURCE)
 
-export const startJob = z.strictObject({
+const jobRequest = z.strictObject({
   id: z.uuid(), kind: z.enum(['build', 'plan']), instruction: prompt,
   baseId: z.uuid().nullable(), revision: revision.positive().optional(), selection: text.trim().max(300).optional(),
-  plan: prompt.optional(), proposalId: z.uuid().optional(),
+  plan: prompt.optional(), proposalId: z.uuid().optional(), retryOf: z.uuid().optional(),
 })
+export const startJob = jobRequest.refine(input => input.proposalId === undefined || input.retryOf === undefined)
 export const editFiles = z.strictObject({ id: z.uuid(), baseId: z.uuid(), files: sourceFiles })
 export const restoreVersion = z.strictObject({ baseId: z.uuid() })
 // PostgreSQL jsonb rejects NUL and unpaired surrogates, including in nested keys.
@@ -45,7 +46,7 @@ export const saveState = z.strictObject({
     return validData(value) && Buffer.byteLength(JSON.stringify(value)) <= MAX_DATA
   }),
 })
-export const agentBrief = startJob.omit({ id: true, proposalId: true, baseId: true, revision: true }).extend({
+export const agentBrief = jobRequest.omit({ id: true, retryOf: true, proposalId: true, baseId: true, revision: true }).extend({
   original: prompt, current: sourceFiles.nullable(), previousScenario: scenario.nullish(),
   previousBlueprint: blueprint.nullish(),
 })
@@ -94,7 +95,7 @@ export type Mode = 'build' | 'plan'
 export type Availability = 'ready' | 'busy' | 'offline' | 'disabled' | 'incompatible' | 'login' | 'limit'
 export type Provider = 'local' | 'service' | 'disabled'
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
-export type Job = Omit<StartJob, 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
+export type Job = Omit<StartJob, 'retryOf' | 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
   kind: Mode | 'edit'
   blueprint?: Blueprint | null
   plan: string | null
