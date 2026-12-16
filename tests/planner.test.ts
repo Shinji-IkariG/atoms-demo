@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { normalizeDecision } from '../bridge/decision.ts'
+import { promptFor, schemaFor } from '../bridge/prompt.ts'
+
+const input = { kind: 'build', original: '预算', instruction: '计算总计', current: null } as const
+const blueprint = {
+  goal: '汇总预算', steps: ['填写两笔预算'], storage: '临时', checks: ['总计等于两笔之和'],
+  limits: [], questions: [],
+}
+const plan = { title: '预算', notes: '输入预算查看总计', blueprint }
+const question = { question: '如何分享？', choices: ['本机轮流查看', '手动复制摘要'] }
+const proposal = { ...plan, blueprint: { ...blueprint, questions: [question] } }
+const pause = { ...proposal, files: null, scenario: null, suggestions: [] }
+const files = { html: '<output id="total"></output>', css: '', js: '' }
+const build = {
+  ...plan, files, suggestions: [],
+  scenario: {
+    name: '汇总', reopen: { input: '', target: '' },
+    steps: [
+      { action: 'fill', selector: '#first', value: '12' },
+      { action: 'fill', selector: '#second', value: '17' },
+      { action: 'contains', selector: '#total', value: '29' },
+    ],
+  },
+}
+
+test('strict object roots and bounded editable questions', () => {
+  for (const kind of ['build', 'plan'] as const) {
+    const schema = schemaFor(kind)
+    assert.equal(schema.type, 'object')
+    assert.equal('anyOf' in schema, false)
+    assert.equal(schema.additionalProperties, false)
+    assert.deepEqual(schema.required, Object.keys(schema.properties))
+    const intent = JSON.parse(JSON.stringify(schema.properties.blueprint))
+    assert.equal(intent.additionalProperties, false)
+    assert.deepEqual(intent.required, Object.keys(intent.properties))
+    assert.equal(intent.properties.questions.maxItems, 2)
+    assert.equal(intent.properties.questions.items.additionalProperties, false)
+  }
+})
+
+test('plan, pause and direct build produce separate wire shapes', () => {
+  for (const value of [plan, proposal])
+    assert.deepEqual(normalizeDecision({ ...input, kind: 'plan' }, JSON.stringify(value)), value)
+  assert.deepEqual(normalizeDecision(input, JSON.stringify(pause)), { ...proposal, clarify: true })
+  for (const brief of [input, { ...input, plan: '只在本机使用' }])
+    assert.deepEqual(normalizeDecision(brief, JSON.stringify(build)), build)
+})
+
+test('invalid or mixed decisions fail without exposing model text', () => {
+  const error = { message: 'Invalid model response' }
+  assert.throws(() => normalizeDecision(input, '429 unauthorized'), error)
+  assert.throws(() => normalizeDecision({ ...input, plan: '本机' }, JSON.stringify(pause)), error)
+  assert.throws(() => normalizeDecision({ ...input, kind: 'plan' }, JSON.stringify(build)), error)
+  for (const value of [
+    { ...pause, blueprint }, { ...pause, scenario: build.scenario }, { ...pause, suggestions: [{}] },
+    { ...build, blueprint: proposal.blueprint }, { ...build, blueprint: null },
+    { ...pause, scenario: {} }, { ...pause, files }, { ...build, clarify: true },
+    { ...pause, blueprint: { ...blueprint, questions: [{ ...question, choices: ['a', ' a'] }] } },
+  ]) assert.throws(() => normalizeDecision(input, JSON.stringify(value)), error)
+})
+
+test('invalid checks degrade only the scenario on a valid build', () => {
+  const check = build.scenario
+  for (const scenario of [
+    null, {}, { ...check, steps: [] }, { ...check, steps: check.steps.slice(0, 2) },
+    { ...check, steps: [...check.steps, { action: 'contains', selector: '#total', value: ' ' }] },
+  ]) {
+    const output = JSON.stringify({ ...build, scenario })
+    assert.deepEqual(normalizeDecision(input, output), { ...build, scenario: null })
+  }
+  assert.throws(() => normalizeDecision({ ...input, kind: 'plan' },
+    JSON.stringify({ ...plan, scenario: {} })), { message: 'Invalid model response' })
+})
+
+test('runtime distinguishes an input echo from restoring the same value', () => {
+  const fill = build.scenario.steps[0]
+  const restored = { ...fill, action: 'value' }
+  for (const steps of [
+    [fill, restored],
+    [fill, { action: 'click', selector: '#clear', value: '' },
+      { ...restored, value: '' }, { action: 'click', selector: '#undo', value: '' }, restored],
+  ]) {
+    const value = { ...build, scenario: { ...build.scenario, steps } }
+    assert.deepEqual(normalizeDecision(input, JSON.stringify(value)), value)
+  }
+})
+
+test('edits use current intent, approved changes and independent results', () => {
+  const prompt = promptFor({ ...input, current: files, previousBlueprint: blueprint, plan: '改算平均值' })
+  assert.match(prompt, /never ask again/)
+  assert.match(prompt, /independently computed total/)
+  assert.match(prompt, /persistent keys/)
+  const context = JSON.parse(prompt.split('\n').at(-1)!)
+  assert.deepEqual(context.previousBlueprint, blueprint)
+  assert.equal(context.approvedPlan, '改算平均值')
+  assert.doesNotMatch(promptFor({ ...input, current: files, previousBlueprint: proposal.blueprint }), /如何分享/)
+})
