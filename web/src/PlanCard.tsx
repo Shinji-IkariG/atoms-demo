@@ -4,7 +4,7 @@ import type { Job } from '../../shared/contracts.ts'
 import { planText } from '../../shared/intent-view.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { recall, remember } from './client.ts'
-import { cardLead, revisionSummary } from './revision.ts'
+import { feedbackLabel, revisionRequest, revisionSummary } from './revision.ts'
 import './plan.css'
 
 export function outline(job: Job) {
@@ -14,7 +14,7 @@ export function outline(job: Job) {
 const adjustedScope = '仅以以下范围为准，未保留的要求已取消，改写项替代原要求。'
 type Item = { value:string, included:boolean }
 type Scope = { steps:Item[], checks:Item[] }
-type Draft = { scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, dismissed:boolean }
+type Draft = { scope?:Scope, omitted?:number[], plan:string, answers:string[], extra:string, merged?:string, dismissed:boolean }
 
 function readDraft(job: Job) {
   return recall<Draft>('proposal-' + job.id, {
@@ -22,7 +22,16 @@ function readDraft(job: Job) {
   })
 }
 
-// Appending a supplement leaves the original scope intact.
+// Keep feedback separate even after merging. User prose may contain the label verbatim.
+function feedback(draft:Draft) {
+  return [draft.merged, draft.extra].filter(Boolean).join('\n')
+}
+
+function approvalBody(draft:Draft, answered:string[]) {
+  const note = feedback(draft).trim()
+  return [draft.plan.trim(), ...answered, note && feedbackLabel + note].filter(Boolean).join('\n')
+}
+
 function scopeEdited(job:Job, plan:string) {
   const original = outline(job).trim()
   const text = plan.trim()
@@ -43,13 +52,14 @@ export function OldPlan({ job, disabled, bring }: {
 }) {
   const draft = readDraft(job)
   const { answered, omitted } = planAnswers(job, draft)
-  const text = [draft.plan, ...answered, draft.extra].filter(Boolean).join('\n').trim()
+  const text = draft.merged?.trim() ? approvalBody(draft, answered)
+    : [draft.plan, ...answered, draft.extra].filter(Boolean).join('\n').trim()
   return <details className="old-plan">
     <summary>查看计划</summary>
     {job.selection && <p>原选元素 · {job.selection}</p>}
     <p>{outline(job)}</p>
     {job.blueprint?.questions.map(q => <p key={q.question}>{q.question}</p>)}
-    {(draft.plan !== outline(job) || answered.length > 0 || draft.extra) && <>
+    {(draft.plan !== outline(job) || answered.length > 0 || feedback(draft)) && <>
       <b>本标签页草稿</b>
       {!!omitted.length && <p>草稿未包含 {omitted.length} 组问答</p>}
       <p>{text}</p>
@@ -79,16 +89,21 @@ export function usePlan(job?: Job) {
   const first = rules.answers.findIndex((answer,i) => !answer && !rules.omitted.includes(i))
   const missing = first >= 0
   const empty = !draft.plan.trim() || draft.plan.trim() === adjustedScope
-  const final = [draft.plan.trim(), ...answered].join('\n')
-  const appended = [draft.plan.trimEnd(), draft.extra.trim()].filter(Boolean).join('\n')
-  const overflow = [appended.trim(), ...answered].join('\n').length > MAX_PROMPT
-  return { proposal:job, pendingPlan:!!job && !draft.dismissed, draft, update, ...rules, first, missing, empty, pending, final, appended, overflow, error:saved?.key === key && saved.error }
+  const final = approvalBody(draft, answered)
+  const overflow = final.length > MAX_PROMPT
+  // ProposalReview edits the entire feedback field. A replacement awaits a fresh merge on the card.
+  function updateReview(change:Partial<Draft>) {
+    update(change.extra === undefined ? change : { ...change, merged:undefined })
+  }
+  return { proposal:job, pendingPlan:!!job && !draft.dismissed,
+    draft:{ ...draft, extra:feedback(draft) }, update:updateReview, cardDraft:draft, updateCard:update,
+    ...rules, first, missing, empty, pending, final, overflow, error:saved?.key === key && saved.error }
 }
 
 export function PlanCard({ state, disabled, conflict, start, replan, bringDraft }: {
   replan:(instruction:string) => void, conflict?:string, bringDraft?:() => void, state:ReturnType<typeof usePlan>, disabled:boolean, start:(plan:string) => void,
 }) {
-  const { draft, update, questions, answers, editable, omitted, answered, final, overflow, error } = state
+  const { cardDraft:draft, updateCard:update, questions, answers, editable, omitted, answered, final, overflow, error } = state
   const dialog = useRef<HTMLDialogElement>(null)
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
   const { first, missing, empty } = state
@@ -111,7 +126,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const prefix = renderScope(scope)
   const structured = brief && (draft.plan === prefix || draft.plan.startsWith(prefix + '\n'))
   const changed = structured && revised(scope)
-  const instruction = cardLead + [draft.plan.trim(), ...answered, ...state.pending].join('\n')
+  const instruction = revisionRequest([final, ...state.pending].join('\n'))
   const blocked = !!conflict || empty || disabled || !!draft.extra.trim()
   function changeRow(group:keyof Scope, index:number, patch:Partial<Item>) {
     if (!structured) return
@@ -187,7 +202,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <strong>最终正文</strong>
       <button className="link" onClick={() => dialog.current?.showModal()}>大屏编辑</button>
       {draft.plan !== original && <button className="link" disabled={disabled} onClick={() => {
-        if (window.confirm('恢复将替换当前正文，包括已合入的补充和逐条修改。答案和未合入的补充会保留。所有问题将恢复为必答。确定恢复？')) edit(original)
+        if (window.confirm('恢复将替换当前正文，包括逐条修改。答案和补充会保留。所有问题将恢复为必答。确定恢复？')) edit(original)
       }}>恢复原计划</button>}
     </div>
     <textarea aria-label="编辑计划" value={draft.plan} readOnly={disabled}
@@ -197,8 +212,12 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
         <button className="link" onClick={() => dialog.current?.close()}>完成编辑</button>
       </div>
       <textarea aria-label="大屏正文" value={draft.plan} readOnly={disabled} onChange={e => edit(e.target.value)}/>
-      <span>{final.length} / {MAX_PROMPT} · 含问答，修改同步到本标签页草稿</span>
+      <span>{final.length} / {MAX_PROMPT} · 含问答和反馈，修改同步到本标签页草稿</span>
     </dialog>
+    {draft.merged !== undefined && <label>已合入的反馈（优先于问答）
+      <textarea aria-label="已合入的反馈" value={draft.merged} readOnly={disabled}
+        onChange={e => update({ merged:e.target.value })}/>
+    </label>}
     {state.proposal?.blueprint?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
     {!missing && draft.plan.trim() && !draft.extra.trim() && <details className="plan-review">
       <summary>核对提交内容 · {final.length} / {MAX_PROMPT}</summary>
@@ -208,10 +227,14 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     {overflow ? <p role="alert">计划、答案和补充合计超过 {MAX_PROMPT} 字，请精简。</p>
       : draft.extra.trim() ? <p>请先补充到计划，或清空下方输入。</p>
       : missing ? <button className="link" onClick={locate}>请回答{omitted.length ? '保留的' : '所有'}问题后确认。前往第 {first+1} 题</button> : null}
-    <p>重新拟定会调用一次模型，发送当前正文和已答内容。旧计划可回看，新计划需确认后才构建。</p>
+    <p>重新拟定会调用一次模型，发送当前正文、已答内容和反馈。旧计划可回看，新计划需确认后才构建。</p>
+    {!blocked && <details className="revision-review">
+      <summary>核对重拟内容 · {instruction.length} / {MAX_PROMPT}</summary>
+      <p>{instruction}</p>
+    </details>}
     {state.pending.map(q => <p key={q}>{q}</p>)}
     {empty && <p>请先填写计划内容。</p>}
-    {instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
+    {!overflow && instruction.length > MAX_PROMPT && <p role="alert">含重拟指令超过 {MAX_PROMPT} 字，请精简后重新拟定。</p>}
     <div className="plan-actions">
       <button className="link" disabled={blocked || error || instruction.length > MAX_PROMPT}
         onClick={() => replan(instruction)}>重新拟定</button>

@@ -78,7 +78,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
   const submitted = remaining.length !== queue.length
   const { proposal, pendingPlan } = plan
   const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
-  const text = pendingPlan ? plan.draft.extra : message
+  const text = pendingPlan ? plan.cardDraft.extra : message
   const placeholder = pendingPlan ? '补充计划细节…'
     : selection ? '想怎样修改这个元素？'
     : running && staged ? '继续写另一条草稿…'
@@ -93,7 +93,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
   function compose(next:string) {
     if (!pendingPlan) return type(next)
     setIssue('')
-    plan.update({ extra:next })
+    plan.updateCard({ extra:next })
   }
   function updateStaged(next: Staged[]) {
     const value = next.length > 1 ? next : next[0] ?? null
@@ -140,7 +140,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
   }
   function bringDraft() {
     const input = message.trim()
-    if (('\n' + plan.draft.plan + '\n').includes('\n' + input + '\n')) {
+    if ([plan.draft.plan, plan.cardDraft.merged].some(value => value && ('\n' + value + '\n').includes('\n' + input + '\n'))) {
       setIssue('计划里已有这份草稿。')
       return
     }
@@ -172,7 +172,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
     if (!text.trim() || disabled) return
     if (pendingPlan) {
       if (plan.overflow) return
-      plan.update({ plan:plan.appended, extra:'' })
+      plan.updateCard({ merged:plan.draft.extra.trim(), extra:'' })
       return
     }
     if (running) return stage()
