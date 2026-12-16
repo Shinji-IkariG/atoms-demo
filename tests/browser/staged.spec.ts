@@ -102,12 +102,30 @@ test('320 像素下引用不覆盖草稿，暂存移除和存储异常均不重�
 })
 
 test('创建项目和请求生成分开反馈',async ({page}) => {
+  const save = Promise.withResolvers<void>()
   const go = Promise.withResolvers<void>()
-  await page.route('**/projects/*/jobs',async route => { await go.promise; await route.continue() })
+  const jobs:string[] = []
+  await page.route('**/api/projects',async route => {
+    if (route.request().method() === 'POST') await save.promise
+    await route.continue()
+  })
+  await page.route('**/projects/*/jobs',async route => {
+    jobs.push(route.request().postDataJSON().kind)
+    await go.promise
+    await route.continue()
+  })
   await page.goto('/')
   await compose(page).fill('输入测试')
   await button(page,'开始构建').click()
-  try { await expect(page.getByRole('status')).toHaveText('项目已保存，正在启动 Codex…') }
-  finally { go.resolve() }
+  try {
+    await expect(page.getByRole('status')).toHaveText('正在保存项目…')
+    expect(jobs).toHaveLength(0)
+    save.resolve()
+    await expect(page.getByRole('status')).toHaveText('项目已保存，正在启动构建…')
+  } finally {
+    save.resolve()
+    go.resolve()
+  }
   await expect(page.frameLocator('iframe[title="应用预览"]').locator('h1')).toHaveText('测试页')
+  expect(jobs).toEqual(['build'])
 })
