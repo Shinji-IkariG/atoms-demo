@@ -232,6 +232,9 @@ export function Editor({ initial, standalone }: Props) {
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
       restoring={restoring} stylePreview={editableTarget ? stylePreview : ''}
       projectId={id} projectTitle={title} revision={project.revision} manual={manual}
+      onRuntimeFeedback={!standalone && !manual && !draft && canReview && project.activeId === version.id
+        ? () => suggest('请修复应用运行时出现的错误，保留已有数据。触发错误的操作是（请补充实际操作）：')
+        : undefined}
       contentGrant={!manual && workspace.contentEnabled === true && project.activeId === version.id && !past}
       contentEnabled={!past && !running && !pending && !changed && !history && !rethink && tab === 'preview' &&
         (standalone || !mobile || mobilePreview)}
