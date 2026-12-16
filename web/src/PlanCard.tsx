@@ -111,6 +111,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   const fields = useRef<(HTMLFieldSetElement | null)[]>([])
   const { first, missing, empty } = state
   const brief = state.proposal?.blueprint
+  const needsRevision = unavailable && !!brief?.architecture?.ai
   const original = state.proposal ? outline(state.proposal) : ''
   const item = (value:string) => ({ value, included:true })
   const scope = draft.scope ?? { steps:brief?.steps.map(item) ?? [], checks:brief?.checks.map(item) ?? [] }
@@ -227,7 +228,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <textarea aria-label="已合入的反馈" value={draft.merged} readOnly={disabled}
         onChange={e => update({ merged:e.target.value })}/>
     </label>}
-    {unavailable ? <p>重拟和构建可能产生模型调用费用。<strong>{brief?.architecture?.ai && '原方案依赖应用内 AI。'}成品当前无法调用应用内 AI。</strong>可补充手动输入的要求，再点「重新拟定」。</p>
+    {unavailable ? <p>重拟和构建可能产生模型调用费用。<strong>{brief?.architecture?.ai && '原方案依赖应用内 AI。'}成品当前无法调用应用内 AI。</strong>{needsRevision ? '请先补充手动输入等修改要求，再点' : '可补充手动输入的要求，再点'}「重新拟定」。</p>
       : brief?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
     {!missing && draft.plan.trim() && !draft.extra.trim() && <details className="plan-review">
       <summary>核对提交内容 · {final.length} / {MAX_PROMPT}</summary>
@@ -249,7 +250,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
       <button className="link" disabled={blocked || error || instruction.length > MAX_PROMPT}
         onClick={() => replan(instruction)}>重新拟定</button>
       <button className="link" disabled={disabled} onClick={() => update({ dismissed:true })}>放弃计划</button>
-      <button disabled={blocked || overflow || missing}
+      <button disabled={blocked || needsRevision || overflow || missing}
         className="primary" onClick={() => start(final)}><Hammer size={15}/>确认构建</button>
     </div>
   </div>

@@ -10,6 +10,8 @@ import { PlanningNow } from './PlanningNow.tsx'
 import { revisionRequest, revisionSummary } from './revision.ts'
 import './proposal-review.css'
 
+const manualFeedback = '关闭应用内 AI，改为手动输入'
+
 type Props = {
   job: Job, plan: ReturnType<typeof usePlan>, auto: boolean, disabled: boolean,
   error: string, reconnecting: boolean, message: string,
@@ -52,6 +54,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   }, [empty])
 
   const brief = job.blueprint
+  const needsRevision = unavailable && !!brief?.architecture?.ai
   const editing = draft.plan !== outline(job)
   const canRevise = editing || !!draft.extra.trim() || !!answered.length
   // A revision is another proposal. Never infer decisions for unanswered questions.
@@ -69,7 +72,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   }
   async function submit(kind:'plan'|'build') {
     const input = kind === 'plan' ? revised : body
-    if (frozen || empty || input.length > MAX_PROMPT || (kind === 'plan' ? !canRevise : missing)) return
+    if (frozen || empty || input.length > MAX_PROMPT || (kind === 'plan' ? !canRevise : missing || needsRevision)) return
     mark(kind)
     try { await send(kind, input) }
     finally { mark(undefined) }
@@ -133,8 +136,13 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
                     onChange={e => { setTyping(i); change(i,e.target.value) }}/>
                 </fieldset>)}
               <label>方案反馈<textarea ref={feedback} aria-label="方案反馈" rows={2} disabled={frozen} value={draft.extra}
-                placeholder="写下修改意见，可以先看新方案，也可以带着意见直接批准。"
+                placeholder={needsRevision ? "写下修改意见，再按反馈重拟。" : "写下修改意见，可以先看新方案，也可以带着意见直接批准。"}
                 onChange={e => update({ extra:e.target.value })}/></label>
+              {needsRevision && <button type="button" disabled={frozen || draft.extra.includes(manualFeedback)}
+                onClick={() => {
+                  update({ extra:[draft.extra, manualFeedback].filter(Boolean).join('\n') })
+                  goTo(feedback.current)
+                }}>填入手动输入建议</button>}
               {hasDraft && <details><summary>对话里还有草稿，未包含在本次反馈中</summary>
                 <p>{waitingDraft}</p>
                 <button disabled={frozen} onClick={() => update({ extra:[draft.extra.trimEnd(),waitingDraft].filter(Boolean).join('\n') })}>复制到反馈</button>
@@ -149,8 +157,8 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         </>}
       </section>
       <div className="review-status" aria-live="polite">
-        {!waiting && unavailable && brief?.architecture?.ai && <p role="alert">
-          <strong>原方案依赖应用内 AI，当前无法调用。</strong>可在「方案反馈」中要求改为手动输入，再点「按反馈重拟」。
+        {!waiting && needsRevision && <p role="alert">
+          <strong>原方案依赖应用内 AI，当前无法调用。</strong>请在「方案反馈」中说明如何调整，再点「按反馈重拟」。
         </p>}
         {error && <p role="alert">{error} <button disabled={frozen} onClick={() => void refresh()}>同步最新状态</button></p>}
         {waiting && reconnecting && !error && <p>正在重新连接以同步任务，请勿重复发送。</p>}
@@ -171,7 +179,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         {canRevise ? <button disabled={frozen || empty || revised.length > MAX_PROMPT}
           onClick={() => void submit('plan')}>按反馈重拟</button> :
           <button disabled={frozen} onClick={() => goTo(feedback.current)}>提意见</button>}
-        <button className="review-go" disabled={frozen || empty || missing || full}
+        <button className="review-go" disabled={frozen || empty || missing || needsRevision || full}
           onClick={() => void submit('build')}>批准并构建</button>
       </>}</footer>
     </dialog>
