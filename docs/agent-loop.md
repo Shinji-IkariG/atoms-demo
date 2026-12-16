@@ -28,7 +28,7 @@ flowchart TD
 
 ## 用户究竟批准了什么
 
-1. 启用生成后，首页「构建」默认先提交 `plan`。「先看方案」产出结构化方案 `blueprint`，列出目标、分工、操作、数据和验收，最多问两个关键问题。复杂需求若缺少必要步骤，或初稿可能遗漏要求，可再做一次设计复核。复核若擅自删改未决问题或选项，保留初稿。[规划逻辑](../bridge/product-design.ts)
+1. 启用生成后，首页「构建」默认先提交 `plan`。「先看方案」产出结构化方案 `blueprint`，列出目标、分工、操作、数据和验收，最多问两个关键问题。复杂需求有遗漏，或模型判断一次操作会联动多条记录时，可再复核一次方案。复核若擅自删改未决问题或选项，保留初稿。[规划逻辑](../bridge/product-design.ts)
 2. 「按反馈重拟」用当前保留的正文、已答内容与反馈新建计划任务。最新明确修改优先于早期假设。批准前须答完保留的问题。也可带着反馈直接「批准并构建」，将最终正文和回答作为 `plan` 交给新的 `build` 任务。「直接构建」遇到关键歧义可暂停提问。计划或提问完成都不产生代码版本。[确认界面](../web/src/ProposalReview.tsx) · [反馈正文](../web/src/revision.ts) · [模型输入](../bridge/prompt.ts)
 3. 当前界面随批准或重拟发送 `proposalId`。服务端在项目锁内核对最新方案和基线，旧方案返回 409。相同任务 ID 和请求内容重放可读回原任务。追改使用当前项目需求、当轮指令、选中元素、生效版本的源码和可用的上版方案与场景。已保存的应用记录不会自动附上，写入需求或源码的内容可能发给模型。[任务入库](../server/database.ts)
 
@@ -43,7 +43,9 @@ flowchart TD
 | [组件组合](../bridge/studio/selection.ts) | 新项目须有获批方案，未点选元素，且范围符合多体裁内容创作。模型提出配置，代码[核对体裁、渠道、日历等约束](../bridge/studio/coverage.ts)。不完整时最多纠正一次。渠道校验针对建议列表，实际表单允许手填其他渠道。合适的配置由[本地编译器](../bridge/studio/compile.ts)生成 HTML、CSS 和 JavaScript。分镜预演和手动排期不生成视频文件，也不对外发布。 |
 | [定制实现](../bridge/product.ts) | 单一工具、一般业务应用、点选修改、超出组件能力或选型失败时走源码路径。已有组合须能重现为当前或已知历史实现，才可重新组合。其余追改若三份代码合计超过 28,000 个 UTF-16 单元，模型返回受限的查找替换补丁，否则请求完整源码。 |
 
-`focused` 和 `platform` 帮助判断[复核深度](../bridge/product-depth.ts)，组件适配另行判断。即使只有一句话，新建应用若涉及重复扣减、更正后重算合计或批量导入防重，也可能触发独立复核。例如[固定输入测试](../tests/agent-quality-budget.test.ts)中，「批量导入流水，按编号去重」走 `compose → review`，「批量文本去重」只走 `compose`。这条一致性规则不用于已有版本追改，追改仍可因大文件补丁等原因复核。
+**联动操作怎样复核。** 即使只有一个页面，调拨也要核对两边。甲仓有 8 件、乙仓有 2 件，从甲调 3 件到乙后应各有 5 件。同一操作重试不应再扣，库存不足时两边都应保持原数。[方案复核](../tests/linked-plan-scope.test.ts)会要求写清这些验收条件。
+
+[首次定制构建](../tests/effect-assessment.test.ts)会独立判断是否需要联动复核。模型若识别出一次操作还会改变另一笔记录、余额、占用或排队顺序，会再检查源码中两边的标识、数值和[失败路径](../tests/critic-linked-proof.test.ts)。判断可能遗漏，时间和调用次数也有限。请在成品中亲自试成功、重复提交和失败三种情况。单条编辑或只读导出通常不触发这项复核。[其他一致性规则](../bridge/product-depth.ts)和追改复核另行判断。
 
 ## 哪些结果还需要人确认
 
@@ -53,7 +55,9 @@ flowchart TD
 
 ## 成品内的 AI 和数据
 
-构建授权与发送应用内容分开。原方案和答案仍能[明确判断 AI 开关](../server/approved-mode.ts)时，服务端还会拒绝与其冲突的构建结果。自由改写后未必能推断原开关。只有 `local` 模式下受支持的生效版本能申请生成文字。用户逐次核对指令与输入后确认，Web 检查归属、版本、修订及并发，调用独立的 [`/content`](../server/content.ts)。结果不创建构建任务或代码版本。自动检查、历史预览和离线 HTML 不调用真实模型。[运行时协议](runtime-ai.md)
+勾选「只用本地逻辑，不启用应用内 AI」后，这项限制优先于正文、回答和反馈中启用 AI 的要求。按反馈重拟会带上要求。要在新方案中保留这项限制，请再次勾选。[原样重发](../tests/browser/manual-explicit-lock.spec.ts)失败或停止的构建会保留限制。不勾选不会自动启用 AI，服务端仍会[核对可识别的批准内容](../server/approved-mode.ts)，自由改写可能使判断失效。
+
+只有 `local` 模式下支持应用内 AI 的生效版本能申请生成文字。切到 `service` 后，依赖应用内 AI 的旧方案请改用手动输入并重拟，[受限的失败任务](../tests/browser/service-blocked-resend.spec.ts)不能直接重发。构建授权与发送内容分开。用户逐次确认后，Web 核对归属、版本、修订和并发，再调用 [`/content`](../server/content.ts)。结果不创建代码版本。自动检查、历史预览和离线 HTML 不调用真实模型。[运行时协议](runtime-ai.md)
 
 [沙箱](../shared/sandbox.html)中的 `appStore.set` 接受本地写入后，由[工作区](../web/src/useAppData.ts)按数据修订号提交。等待服务器确认后再离开。生效版本首次载入已有数据时，在用户操作前会阻止覆盖旧键。各版本共享项目数据，恢复只换代码。原文或生成结果若被应用保存，也会进入这份数据。[冲突、导出与恢复](data-and-versions.md)
 
@@ -65,6 +69,9 @@ flowchart TD
 pnpm install --frozen-lockfile
 node --test \
   tests/plan-reflection.test.ts \
+  tests/effect-plan.test.ts \
+  tests/effect-assessment.test.ts \
+  tests/critic-linked-proof.test.ts \
   tests/channel-requirement.test.ts \
   tests/agent-quality-budget.test.ts \
   tests/review-call-budget.test.ts \
@@ -74,11 +81,16 @@ node --test \
 下面的[执行冲突测试](../tests/unsupported-approval.test.ts)与浏览器用例需要[独立 PostgreSQL 17](self-host.md#本机-postgresql)，角色须能创建临时测试 schema。先核对批准前的选择和批准后失败时版本不变，再用 Chrome 和空闲端口 5179 做浏览器测试。[测试服务](../tests/support/serve.ts)默认使用固定响应，[Playwright](../playwright.config.ts)跑桌面和手机。核对批准附带反馈、旧方案冲突、逐笔内容确认和取消版本恢复。这些用例不能衡量真实模型的生成质量。
 
 ```sh
-node --test tests/unsupported-approval.test.ts
+node --test tests/unsupported-approval.test.ts tests/manual-only-approval.test.ts tests/service-original-plan.test.ts
 pnpm build
 pnpm exec playwright test \
   tests/browser/proposal-first.spec.ts \
   tests/browser/approval-latest.spec.ts \
+  tests/browser/plan-local-control.spec.ts \
+  tests/browser/manual-explicit-lock.spec.ts \
+  tests/browser/service-blocked-resend.spec.ts \
+  tests/browser/leave-draft-form.spec.ts \
+  tests/browser/standalone-draft-guard.spec.ts \
   tests/browser/content-consent.spec.ts \
   tests/browser/version-recovery-context.spec.ts
 ```

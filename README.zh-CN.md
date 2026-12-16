@@ -60,7 +60,7 @@ cd atoms-demo &&
 3. **提出修改。** 在预览工具栏点「点选元素」，选中要改的部分，说出希望看到的变化。你也可以手动调整文字、颜色和圆角，或直接编辑 HTML、CSS 和 JavaScript。
 4. **核对新版本。** 打开「检查」，查看实际执行的步骤。没有覆盖的业务规则要亲自核对。在「版本历史」里可对比改动、恢复旧版，或创建副本尝试另一种做法。
 
-用本机 Codex 登录时，还可以把 AI 做进你的应用。比如，让读书笔记根据选中的段落出一道题。在支持应用内 AI 的版本中，每次发送前都能检查指令和原文，确认后才会调用模型。
+用本机 Codex 登录时，若只需要表单、排序等功能，可在[确认方案](docs/creator-walkthrough.md#build)时勾选「只用本地逻辑，不启用应用内 AI」。构建仍用 Codex 额度。若应用需要根据新输入生成内容，每次发送前还要单独确认指令和原文。
 
 [早期的 Codex 首页截图](docs/images/home.png)展示了「先看方案」和「直接构建」。当前示例入口请看[免模型体验](#try-image)。
 
@@ -89,7 +89,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API Key** 通过 Codex SDK 支持拟定方案、构建和修改，无需登录 ChatGPT。这种模式不提供内置示例和应用内 AI。把[自己的密钥](https://platform.openai.com/api-keys)存放在仓库外、仅当前用户可读的文件中，替换下面的路径。API 用量[单独计费](https://developers.openai.com/api/docs/quickstart)。
+**OpenAI API Key** 通过 Codex SDK 支持拟定方案、构建和修改，无需登录 ChatGPT。这种模式不提供内置示例和应用内 AI。若旧方案依赖应用内 AI，请改用手动输入并重拟。把[自己的密钥](https://platform.openai.com/api-keys)存放在仓库外、仅当前用户可读的文件中，替换下面的路径。API 用量[单独计费](https://developers.openai.com/api/docs/quickstart)。
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key

@@ -60,7 +60,7 @@ Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.
 3. **Request a change.** Choose **Select element** (点选元素) in the preview toolbar, select the part you want to change and describe the result. You can also edit text, styles, HTML, CSS or JavaScript yourself.
 4. **Check the new version.** Open **Checks** (检查) to see which steps ran. Test any remaining business rules yourself. In **Version history** (版本历史), compare changes, restore earlier code or make a copy to try another approach.
 
-With a local Codex login, you can also build AI into the app itself. A reading journal could turn a selected passage into a quiz question. You review the instructions and text before each request.
+With a local Codex login, select **Use local logic only** (只用本地逻辑，不启用应用内 AI) when [reviewing the plan](docs/creator-walkthrough.en.md#build) to keep AI out of the finished app. Building still uses your Codex allowance. In apps with AI, you review and confirm the instructions and text before each request.
 
 [An earlier Codex home screen](docs/images/home.png) shows the planning and build controls. See [Try without AI](#try-image) for the current example picker.
 
@@ -89,7 +89,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API key** · Plan, build, and edit through the Codex SDK without signing in to ChatGPT. This mode excludes built-in examples and in-app AI. Store [your key](https://platform.openai.com/api-keys) in a private file **outside the repository** and replace the path below. API usage is [billed separately](https://developers.openai.com/api/docs/quickstart).
+**OpenAI API key** · Plan, build, and edit through the Codex SDK without signing in to ChatGPT. This mode excludes built-in examples and in-app AI. If an earlier plan requires in-app AI, request a revised plan with manual input. Store [your key](https://platform.openai.com/api-keys) in a private file **outside the repository** and replace the path below. API usage is [billed separately](https://developers.openai.com/api/docs/quickstart).
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key

@@ -62,7 +62,8 @@ Only the title changed in version 2. Entries for the same date still follow inse
 [Practice saving a project, resolving edits from two tabs and checking version compatibility](data-and-versions.en.md)
 
 - **Open app** (打开应用, or 打开 on phones) opens the online project in a new tab. Use 返回编辑 to return. All versions share its saved data.
-- **Export JSON** (数据 → 导出 JSON) downloads the latest records saved on the server. Retry failed saves or download pending records separately when prompted. JSON contains no app code.
+- **Save before leaving.** In the workspace preview or separate online tab, enter a sample title and try to reload the page or leave before saving. If prompted, stay on the page, add the date, save and wait for 数据已保存. Searching and filtering alone usually cause no warning. The warning depends on form detection and browser support. It never saves your input.
+- **Export JSON** (数据 → 导出 JSON) downloads the latest server records. If saving reveals a conflict with another tab, download your local copy first with 下载暂存 (下载最新数据 for memory-only changes). Check the file before choosing 放弃并重载, which discards local changes.
 - **Download app** (下载应用) exports standalone HTML including unsaved code edits, without project data, online sessions or AI access. Offline records stay in that browser per exported version. Moving the file, switching browsers or clearing browser data can make records inaccessible. The source ZIP contains only code fragments.
 - **New copy** (版本历史 → 新建副本) starts an independent project with the chosen code and original prompt. Check 复制当前已保存的应用数据 to include the latest saved records.
 
@@ -75,11 +76,13 @@ Only the title changed in version 2. Entries for the same date still follow inse
 > Build an editorial calendar with a title and date for each entry. Sort by date, let me search by title, and keep entries when I reopen the app.
 
 1. On the home page, enter the prompt. Choose **Preview plan** (先看方案), expand 查看或修改方案全文 and answer any questions.
-2. In **Feedback** (方案反馈), request alphabetical order for equal dates. Choose **Revise** (按反馈重拟), review the plan and answer remaining questions.
-3. Choose **Approve and build** (批准并构建). You can also approve with feedback directly. To edit individual steps first, dismiss the dialog, edit steps and checks on the chat card, remove obsolete questions and answer the rest. Incorporate or clear extra notes before **Confirm build** (确认构建).
+2. In **Feedback** (方案反馈), request alphabetical order for equal dates. With a local Codex login, try **Use local logic only** (只用本地逻辑，不启用应用内 AI). Choose **Revise** (按反馈重拟). The request includes that preference. Review the new plan, answer remaining questions and check the box again to keep in-app AI off.
+3. Choose **Approve and build** (批准并构建). You can include feedback directly. To edit steps or checks, dismiss the dialog and use the chat card. Both share the checkbox. Remove obsolete questions if the scope changed and answer the rest. Merge extra feedback with 补充到计划 or clear it before **Confirm build** (确认构建).
 4. Toggle **Follow agent** (跟随智能体) to track progress. To request a “this week” filter later, click **Add to queue** (加入待发送). Edit, reorder or remove up to five pending items in this tab. Review the result, then send each manually.
 
-**Build directly** (直接构建) skips the plan preview. Ambiguous actions may still trigger questions.
+**Build directly** (直接构建) skips the plan preview but may pause for questions. The checkbox overrides conflicting plan text, answers and feedback. **Resend** (重新发送) after a failed or stopped build retains the approved restriction. Revisions, builds and resends can still use your model allowance.
+
+API key mode hides the checkbox. If an old plan requires in-app AI, choose 填入手动输入建议 in the dialog, then 按反馈重拟. If a failed build cannot be resent, choose 引用需求, edit the request and ask for a new plan.
 
 <a id="verify"></a>
 
