@@ -1,4 +1,4 @@
-.st-brands .split { align-items: start; }
+.st-brands .split {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .st-brands .split > *, .st-brands .card strong, .st-brands label {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -8,7 +8,33 @@
   min-width: 0;
   width: 100%;
 }
-.st-brands textarea { resize: vertical; }
+.st-brands textarea {min-height:3.8em}
 .st-brands #brand-error { color: #ad3124; }
 .st-brands #brand-error:empty { display: none; }
 .st-brands [aria-invalid="true"] { border-color: #ad3124; }
+.st-brands form {gap:13px}
+.st-brands label {gap:3px}
+.st-brands label :is(input,textarea) {margin-top:0}
+.st-brands textarea[rows="5"] {height:6em}
+.st-brands .split:not(:has(.card)) {grid-template-columns:minmax(0,800px)}
+.st-brands .split > section:not(:has(.card,[role=alert])) {display:none}
+@media(min-width:701px) {
+  .st-brands .split:not(:has(.card)) form {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:start;
+  }
+  .st-brands .split:not(:has(.card)) label:nth-of-type(2) textarea {height:6em}
+  .st-brands .split:not(:has(.card)) form > * {grid-column:1/-1}
+  .st-brands .split:not(:has(.card)) form label:is(:nth-of-type(2),:nth-of-type(3)) {grid-column:auto}
+}
+@media(max-width:700px) {
+  .st-brands .split {grid-template-columns:minmax(0,1fr)}
+  .st-brands form > .row {
+    position:sticky;
+    bottom:0;
+    padding-block:10px;
+    border-top:1px solid var(--line);
+    background:white;
+  }
+  .st-brands :is(input,textarea) {scroll-margin-bottom:72px}
+}
