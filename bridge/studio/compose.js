@@ -55,14 +55,21 @@ function compose(s) {
   // All derivation paths use the immediate source in the current workspace.
   const seed = doc || (parent ? { ...parent, ...params } : params)
   const initial = cfg.formats.find(f=>f.id===seed.format) || cfg.formats[0]
-  const key = JSON.stringify([brand.id, doc ? [doc.id, doc.updated] :
-    [seed.format, seed.title, seed.brief, seed.text, seed.signalId, seed.topicId, params.parentId]])
-  // Session memory only. Never put unfinished work in the saved library.
-  const drafts = compose.drafts || (compose.drafts = new Map())
-  const restored = drafts.get(key)
+  // Only an explicitly confirmed derivation promises a recoverable source.
+  // Consume it once. An ordinary discard must never resurrect an abandoned draft.
+  const pendingSources = compose.pendingSources || (compose.pendingSources = new Map())
+  const key = doc && JSON.stringify([brand.id, doc.id, doc.updated])
+  const restored = doc && pendingSources.get(key)
+  if (restored) pendingSources.delete(key)
+  let edited = !!restored
+  const signal = s.signal(seed.signalId)
+  const privateDraft = !!seed.signalId || seed.privateDraft === true
+  const channel = doc || parent ? s.targetChannel(seed) : ''
+  const prior = seed.brief || ''
   const data = restored || {
     format: initial.id, title: seed.title || '', text: seed.text || '',
-    topic: '', need: seed.brief || '', channel: '', details: {}
+    topic: '', channel, details: {},
+    need: parent && channel ? prior.split('\n').filter(line => line !== '目标渠道：' + channel).join('\n') : prior
   }
   let format = s.fmt(data.format)
   let revision = 0
@@ -92,20 +99,27 @@ function compose(s) {
         const label = line.slice(0, index)
         const value = line.slice(index + 1).replaceAll('\n  ', '\n')
         const i = fields.indexOf(label)
+        if (label === '目标渠道') continue
         if (i < 3) data[names[i]] = value
         else details()[label] = value
       }
     }
   }
   const reference = el('input', { type: 'checkbox' })
-  const includeBody = el('input', { type: 'checkbox', checked: true })
+  // Legacy drafts may already contain quoted text in any of these fields.
+  const includeRecord = el('input', { type: 'checkbox' })
+  const includeDraft = el('input', { type: 'checkbox', checked: !cfg.ai || !privateDraft })
+  const includeBody = el('input', { type: 'checkbox', checked: !cfg.ai || !privateDraft })
   const profile = [['名称', brand.name], ['受众', brand.audience],
     ['已知资料', brand.facts], ['语言风格', brand.voice]]
     .filter(pair => pair[1]).map(pair => pair.join('：')).join('\n')
   function source() {
-    return ['内容形式：' + format.label, data.title && '标题：' + data.title,
-      brief(), reference.checked && cfg.entity + '资料\n' + profile,
-      includeBody.checked && data.text && '现有正文\n' + data.text].filter(Boolean).join('\n\n')
+    const pieces = [includeDraft.checked && data.title && '标题：' + data.title,
+      includeDraft.checked && brief(), reference.checked && cfg.entity + '资料\n' + profile,
+      includeRecord.checked && signal && s.signalText(signal),
+      includeBody.checked && data.text && '现有正文\n' + data.text].filter(Boolean)
+    if (privateDraft && !pieces.length) return ''
+    return ['内容形式：' + format.label, ...pieces].join('\n\n')
   }
 
   const preview = el('div')
@@ -117,7 +131,7 @@ function compose(s) {
   const formats = el('div', { class: 'row' })
   function update(render = false) {
     const text = source()
-    material.textContent = text
+    material.textContent = text || '请先选择要使用的素材。'
     summary.textContent = cfg.ai ? '核对生成素材 · ' + text.length + ' / 4000' : '查看创作简报'
     if (render) {
       count.textContent = Array.from(data.text.replace(/\s/g, '')).length + ' 字'
@@ -126,11 +140,11 @@ function compose(s) {
   }
   function changed(render) {
     revision++
-    drafts.set(key, data)
+    edited = true
     s.markDirty(true)
     update(render)
   }
-  for (const option of [reference, includeBody]) option.addEventListener('change', () => {
+  for (const option of [reference, includeBody, includeRecord, includeDraft]) option.addEventListener('change', () => {
     revision++
     update()
   })
@@ -209,7 +223,7 @@ function compose(s) {
       }
       function close() {
         box.close()
-        s.markDirty(busy || !!parent || drafts.has(key))
+        s.markDirty(busy || !!parent || edited)
       }
       function cancel() {
         if (fields.some((input, i) => input.value !== old[i])) s.confirm('放弃尚未写入正文的镜头修改？', close)
@@ -301,14 +315,14 @@ function compose(s) {
     const stamp = revision
     function openCopy() {
       if (!s.live() || busy || stamp !== revision) return
-      // The source draft stays in session memory even if the new copy fails to save.
+      if (edited) pendingSources.set(key, data)
       s.markDirty(false)
       s.go('compose', {
         parentId: doc.id, format: next.id, title: data.title,
-        brief: drafts.has(key) ? brief() : doc.brief, text: data.text
+        brief: edited ? brief() : doc.brief, text: data.text, channel: data.channel
       })
     }
-    if (drafts.has(key)) {
+    if (edited) {
       s.confirm('将尚未保存的标题、要求和正文带入「' + next.label +
         '」新稿？原稿不变。本次未保存的修改仍可在原稿编辑页找回。', openCopy)
     } else openCopy()
@@ -334,7 +348,7 @@ function compose(s) {
       format, source, revision: () => revision,
       busy(yes) {
         busy = yes
-        s.markDirty(yes || !!parent || drafts.has(key))
+        s.markDirty(yes || !!parent || edited)
         for (const button of formats.children) button.disabled = yes
       },
       accept(text) {
@@ -361,13 +375,13 @@ function compose(s) {
       ...(parent ? {parentId:parent.id} : {}),
       ...(!doc && s.db.topics.some(t=>t.id===seed.topicId && t.brandId===brand.id) ? {topicId:seed.topicId} : {}),
       ...(!doc && s.signals.some(t=>t.id===seed.signalId) ? {signalId:seed.signalId} : {}),
-      format: format.id, title: data.title.trim(), brief: brief(),
+      ...(privateDraft ? { privateDraft: true } : {}),
+      format: format.id, title: data.title.trim(), brief: brief(), channel: data.channel.trim(),
       text: data.text, status, updated: Date.now() }
     const docs = doc ? s.db.docs.map(d => d.id === doc.id && d.brandId === brand.id
       ? record : d) : [record, ...s.db.docs]
     if (s.commit({ ...s.db, docs }, status === 'draft' ? '草稿已保存' : '已审定入库')) {
       revision++
-      drafts.delete(key)
       s.markDirty(false)
       s.go('library', { docId: record.id })
     }
@@ -385,10 +399,17 @@ function compose(s) {
       formats, field('稿件标题', title)),
     el('div', { class: 'compose-grid' },
       el('section', { class: 'panel stack' },
+        signal && el('details', { class: 'card' }, el('summary', {}, '参考回答 · ' + signal.source),
+          el('pre', {}, s.signalText(signal))),
         suggested('topic', labels[0], cfg.topics), field(labels[1], need),
         suggested('channel', labels[2], cfg.channels), special,
-        cfg.ai && field('本次生成引用' + cfg.entity + '资料', reference, '勾选后可在生成素材中核对，重开需重新选择。'),
-        cfg.ai && field('本次生成附带正文', includeBody, '素材超过 4000 字符时可取消勾选，保留正文。更改后请重新核对发送内容。'),
+        cfg.ai && el('div', { class: 'source-options', role: 'group', 'aria-label': '生成素材' },
+          signal && field('本次生成引用原始回答', includeRecord),
+          privateDraft && field('本次生成附带标题和要求', includeDraft),
+          field('本次生成引用' + cfg.entity + '资料', reference),
+          field('本次生成附带正文', includeBody),
+          el('small', {}, privateDraft ? '稿件可能含引用内容。请逐项选择，重开后需重新勾选。'
+            : '重开后需重新选择' + cfg.entity + '资料。超过 4000 字符时可取消附带正文。')),
         el('details', {}, summary, material), assistant),
       el('section', { class: 'panel stack' },
         el('div', { class: 'row' }, el('strong', {}, '稿件编辑'), count),

@@ -63,13 +63,15 @@ function insights(s) {
           question.focus()
         })
       })))
+  const linked = record => s.docs.filter(doc => doc.signalId === record.id)
   function remove(record) {
+    if (!s.live() || linked(record).length) return
     if (dirty()) {
       s.notify('请先保存或清空正在填写的记录，再删除。', 'error')
       return
     }
     s.confirm('删除 ' + record.date + ' 来自「' + record.source + '」的记录「' + record.question + '」？删除后无法恢复。', () => {
-      if (!s.live() || dirty()) return
+      if (!s.live() || dirty() || linked(record).length) return
       const signals = s.db.signals.filter(item => item.brandId !== brandId || item.id !== record.id)
       if (s.commit({ ...s.db, signals }, '已删除回答记录')) {
         refreshRecords()
@@ -78,19 +80,15 @@ function insights(s) {
   }
   function composeFrom(record) {
     if (!s.live()) return
-    const brief = [
-      record.question,
-      '回答来源：' + record.source + '（' + record.date + '）',
-      '手工记录：' + (record.mentioned ? '已提及' : '未提及') + s.brand.name,
-      record.note && '引用备注（待核对）：' + record.note
-    ].filter(Boolean).join('\n')
     s.go('compose', {
-      format: s.cfg.formats[0].id, brief, signalId:record.id,
+      format: s.cfg.formats[0].id, signalId: record.id,
       title: record.question.replace(/\s+/g, ' '), text: ''
     })
   }
   function card(record) {
-    return el('article', { class: 'card stack' },
+    const docs = linked(record)
+    const selected = s.params.signalId === record.id
+    return el('article', { class: selected ? 'card stack signal-focus' : 'card stack', tabindex: selected ? '-1' : null },
       el('div', { class: 'row' },
         el('time', { class: 'muted', datetime: record.date }, record.date),
         el('strong', {}, record.source),
@@ -98,9 +96,12 @@ function insights(s) {
       el('h4', { class: 'evidence' }, record.question),
       record.note ? el('div', { class: 'evidence' }, '引用备注\n' + record.note)
         : el('span', { class: 'muted' }, '无引用备注'),
+      docs.length > 0 && el('div', { class: 'row' }, docs.map(d =>
+        btn('查看稿件 · ' + s.fmt(d.format).label + ' · ' + d.title, () => s.go('library', { docId: d.id })))),
+      docs.length > 0 && el('small', {}, '有 ' + docs.length + ' 篇稿件引用此记录。删除前请在各稿件详情解除引用。'),
       el('div', { class: 'row' },
         btn('带入创作', () => composeFrom(record)),
-        btn('删除记录', () => remove(record), 'danger')))
+        !docs.length && btn('删除记录', () => remove(record), 'danger')))
   }
   const search = el('input', { type: 'search', onInput: render })
   const origin = el('select', { 'aria-label': '来源筛选', onChange: render })
@@ -192,6 +193,13 @@ function insights(s) {
         field('开始日期', start), field('结束日期', end)),
       summary),
     form, list))
+  if (s.params.signalId) requestAnimationFrame(() => {
+    if (!s.live()) return
+    const target = s.main.querySelector('.signal-focus')
+    if (!target) return
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'center' })
+  })
   const timer = setInterval(() => {
     const next = s.today()
     if (today === next) return

@@ -129,15 +129,21 @@ function calendar(s) {
       return
     }
     const preview = body('')
+    let manualChannel = false
+    const defaultChannel = doc => s.targetChannel(doc) || s.cfg.channels[0] || ''
     const pick = el('select', {
-      onChange: () => { preview.textContent = source()?.text || '' }
+      onChange: () => {
+        preview.textContent = source()?.text || ''
+        if (!manualChannel && !edit) channel.value = defaultChannel(source())
+      }
     }, approved.map(d => el('option', { value: d.id }, s.fmt(d.format).label + ' · ' + d.title)))
     if (initial) pick.value = initial.id
     const source = () => edit || approved.find(d => d.id === pick.value)
     preview.textContent = source().text
     const time = el('input', { type: 'datetime-local', required: true,
       min: '0001-01-01T00:00', max: '9999-12-31T23:59', value: edit?.at || date + 'T09:00' })
-    const channel = el('input', { required: true, value: edit?.channel || s.cfg.channels[0] || '' })
+    const channel = el('input', { required: true, value: edit?.channel ?? defaultChannel(source()),
+      onInput: () => { manualChannel = true } })
     function submit(event) {
       event.preventDefault()
       if (!s.live()) return
@@ -161,7 +167,7 @@ function calendar(s) {
       el('h2', {}, edit ? '调整排期' : '新建排期'),
       edit ? el('strong', {}, edit.title) : s.field('已审定稿件', pick),
       s.field('计划时间', time), s.field('发布渠道', channel),
-      row(s.cfg.channels.map(c => btn(c, () => { channel.value = c; dirty() }))),
+      row(s.cfg.channels.map(c => btn(c, () => { channel.value = c; manualChannel = true; dirty() }))),
       note(edit ? '改期保留原有快照、执行结果和完成状态。' : '保存时会保留以下正文和标题，后续编辑原稿不会影响排期。'),
       preview, row(el('button', { type: 'submit', class: 'primary' }, edit ? '保存调整' : '保存排期'), back())))
     return
