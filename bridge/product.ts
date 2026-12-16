@@ -19,23 +19,36 @@ type Assessment = ReturnType<typeof parseCritique>
 
 // Editing a large, multi-view app must not require regenerating the entire source in a single reply.
 async function editExisting(brief:AgentBrief, ask:Ask) {
-  const schema = schemaFor('plan')
-  const output = {
-    ...schema,
-    properties:{...schema.properties,patch:repairSchema},
-    required:[...schema.required,'patch'],
-  }
+  // Reuse the build scenario contract, but ask for a patch instead of replacement files.
+  const schema = schemaFor('build')
+  const properties:Record<string,object> = { ...schema.properties, patch:repairSchema }
+  delete properties.files
+  delete properties.suggestions
+  const output = { ...schema, properties, required:Object.keys(properties) }
   const instructions = [
-    'Include blueprint (actual design after the edits, questions:[], accurate runtime AI declaration), title, notes and patch. Never claim tests ran.',
+    'Include blueprint (actual design after the edits, questions:[], accurate runtime AI declaration), title, notes, scenario and patch. Never claim tests ran.',
     'The patch has 1–12 edits with file, find, replace. Match literal text exactly once each in the original file. Keep anchors short (max 2000 chars), unique and nonoverlapping. No more than half a file may be matched. Each replacement ≤8000 characters. Keep all edits under 24000 characters together.',
     incrementalPrompt(brief),
   ].join('\n')
   const raw = await ask(instructions, output, 'medium','compose')
   const {patch,...plan} = JSON.parse(raw)
   const files = applyRepair(brief.current!,JSON.stringify(patch))
-  const candidate = normalizeDecision(brief,JSON.stringify({...plan,files,scenario:brief.previousScenario??null,suggestions:[]}))
+  const candidate = normalizeDecision(brief,JSON.stringify({...plan,files,suggestions:[]}))
   if (!('files' in candidate)) throw Error('No incremental output')
-  return agentBuild.parse(candidate)
+  const built = agentBuild.parse(candidate)
+  const before = brief.previousScenario
+  const next = built.scenario
+  if (!before) return built
+  // New steps get their own trial; the store attaches the base scenario separately.
+  // A renamed copy is still a regression. Retain it across later edits, including reopen.
+  if (next && (next.steps.length !== before.steps.length || next.steps.some((step,i) => {
+    const old = before.steps[i]!
+    return step.action !== old.action || step.selector !== old.selector ||
+      (['fill','select','contains','value'].includes(step.action) && step.value !== old.value)
+  }))) return built
+  const reopen = next?.reopen
+  const scenario = reopen?.input && reopen.target ? { ...before, reopen } : before
+  return warning({ ...built, scenario }, '沿用上版操作，本次改动请手动核对。')
 }
 
 function validate(candidate:Built) {
