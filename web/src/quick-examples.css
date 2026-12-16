@@ -16,6 +16,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   text-align: left;
+  white-space: normal;
 }
 .quick-choice strong { display: block; color: var(--ink); font-size: 15px; }
 .quick-choice svg:first-child { color: var(--purple); }
