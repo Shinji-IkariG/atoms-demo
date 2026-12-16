@@ -1,3 +1,4 @@
+import { openStore } from '../../server/database.ts'
 import { serve } from '../../server/http.ts'
 import { isolated } from '../support/db.ts'
 import { fixture } from '../support/fixture.ts'
@@ -6,8 +7,8 @@ import { compose, expect, test } from './session.ts'
 for (const mode of ['service', 'local'] as const) {
   test(mode + ' 检查记录按工作区能力说明应用内 AI 的验证范围', async ({ page, isMobile }) => {
     const db = await isolated()
-    const stop = await serve(db.store, {
-      ...fixture, mode,
+    let stop = await serve(db.store, {
+      ...fixture, mode:'local',
       async generate(_input, _signal, started) {
         await started()
         return {
@@ -15,7 +16,10 @@ for (const mode of ['service', 'local'] as const) {
           files:{
             html:'<h1>测试页</h1><textarea></textarea><button>摘要</button><output></output>',
             css:'',
-            js:`document.querySelector('button').onclick = async () => {
+            js:`const note = document.querySelector('textarea')
+            note.value = appStore.get('note', '')
+            note.oninput = () => appStore.set('note', note.value)
+            document.querySelector('button').onclick = async () => {
               document.querySelector('output').textContent = await window.appAI.generate({
                 instruction:'整理摘要', input:document.querySelector('textarea').value
               })
@@ -39,7 +43,25 @@ for (const mode of ['service', 'local'] as const) {
       const button = (name:string) => page.getByRole('button', { name, exact:true })
       await compose(page).fill('整理笔记')
       await button('开始构建').click()
-      await expect(page.frameLocator('iframe[title="应用预览"]').locator('h1')).toHaveText('测试页')
+      const app = page.frameLocator('iframe[title="应用预览"]')
+      await expect(app.locator('h1')).toHaveText('测试页')
+      if (mode === 'service') {
+        const note = app.locator('textarea')
+        const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/data'))
+        await note.fill('切换前的笔记')
+        expect((await saved).ok()).toBe(true)
+        const project = new URL(page.url())
+        await page.goto('about:blank')
+        await stop()
+        const store = await openStore(db.schema)
+        stop = await serve(store, {
+          ...fixture, mode:'service',
+          async generateContent() { throw Error('检查不应调用模型') },
+        }, '127.0.0.1', 0, false)
+        project.port = String(stop.port)
+        await page.goto(project.href)
+        await expect(note).toHaveValue('切换前的笔记')
+      }
       if (isMobile) await button('工作区').click()
       await button('检查').click()
       const panel = page.locator('.check-panel')
