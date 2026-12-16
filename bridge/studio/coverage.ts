@@ -1,3 +1,4 @@
+import { channelMismatch } from './channel-requirement.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentBrief } from '../../shared/contracts.ts'
 import type { Selection } from './selection.ts'
@@ -148,9 +149,11 @@ export function coverageGaps(brief:AgentBrief, choice:Selection, previous?:Selec
   }
   if (!previous && !expected.has('ai') && /全(?:部|程)手写|手写(?:文章|稿件)|不使用模型|不使用\s*ai/.test(text))expected.set('ai',false)
   const conflicts:string[]=[]
+  const wrongChannels=channelMismatch(text,choice.studio.channels)
+  if(wrongChannels)conflicts.push('channels: respect the final approved channel list and exclusions')
   for(const [key,want] of expected){
     if(status(choice,key)!==want)conflicts.push((want?'missing:':'excluded:')+key)
   }
-  if(previous && isDeepStrictEqual(previous,choice))conflicts.push('no-change')
+  if(previous && !wrongChannels && isDeepStrictEqual(previous,choice))conflicts.push('no-change')
   return conflicts
 }
