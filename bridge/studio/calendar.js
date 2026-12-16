@@ -209,6 +209,7 @@ function calendar(s) {
     })
     return badge
   }
+  const originals = new Set(s.docs.filter(belongs).map(d => d.id))
   function card(t) {
     const done = t.status === 'done'
     const highlighted = t === focus
@@ -216,6 +217,9 @@ function calendar(s) {
       row(el('strong', {}, t.at.slice(11)), t.channel, status(t)),
       el('h3', {}, t.title),
       snapshot(t),
+      t.docId && originals.has(t.docId) && row(btn('查看原稿', () => s.go('library', {
+        docId: t.docId, calendarReturn: { brandId, date, week: weekly, highlight: t.id }
+      }))),
       recorded(t) ? el('div', { class: 'stack' },
         el('strong', {}, '执行结果 · ' + when(t.execution.at)), originalPlan(t), el('pre', {}, t.execution.text))
         : t.execution != null ? note('现有记录格式无法识别，已保留原数据。') : done && note('未填写执行结果。'),

@@ -80,8 +80,12 @@ function library(s) {
     const from = docs.find(d=>d.id===doc.parentId);
     const topic = cfg.topicsDesk && s.db.topics.find(t=>t.brandId===brand.id && t.id===doc.topicId);
     const children = docs.filter(d=>d.parentId===docId);
+    const origin = s.params.calendarReturn;
+    const canReturn = cfg.calendar && origin?.brandId === brand.id && tasks.some(t =>
+      t.id === origin.highlight && t.docId === docId && t.at.slice(0, 10) === origin.date);
     main.append(box('stack lib-detail',
-      box('row', btn('返回内容库', back), el('span', { class: 'eyebrow' }, brand.name)),
+      box('row', canReturn && btn('返回日历', () => s.go('calendar', origin)),
+        btn('返回内容库', back), el('span', { class: 'eyebrow' }, brand.name)),
       box('panel stack', meta(doc), el('h2', {id:'library-title'}, heading(doc)),
         (topic || from || children.length>0) && box('row',
           topic && btn('选题 · '+topic.question,()=>s.go('topics',{topicId:topic.id})),

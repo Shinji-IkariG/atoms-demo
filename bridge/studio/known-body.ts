@@ -145,6 +145,26 @@ const beforeLinks = [
   ["0edb6d8a8486570d6c2ae004745f5017fd900b2893b746a37525d1d616fcdd8b","de02684b3e1ec31a36c378336eabef3c1a8ebb6b4069e0b1f67c4c4c25e54d6d"]
 ] as const
 
+// Editions before the calendar round trip and weekly sample counts.
+const beforeDays = [
+  ['17d9a7669e92badd98868fb3248d89c460193369cac2eba899e71e4ee10f3ebd','a6fff8f335a0e195c3c60d56e12c8d79fbf1af0fcc785aa87f87b1d12efd9380'],
+  ['5ad1e9c0f145acf1dbebc706f719448345c78fcf79b5cce9fed62e2379212453','74cbb5d3d78b87a4ac9039823640c03aa0c25d5e6edd130e43749ff3e3575c77'],
+  ['8b30bcde8d9a169c0ff4eb5cf41d1bd94cb0c72a1a71ba705629c2a093824d14','dacbfd5ddcc6d330e9d246528cd7f47eab49410dd5ca13d5fb33ec093a43aee2'],
+  ['a3521c5363a8ef52ee1ef3212914468024eb19d436cc9a7499d88ea2c04b148d','1efa8002c403a29f64c542c39a5275a29a9bd0d3c293e2d0284015fc7e063c64'],
+  ['d5b8d202f077c13686b0386839f5b4e48ce1cfff1e1680fd4ee964efcbd14ed9','2003b54b13a14e3102826a239571645210959d956f3abf74a2ddf599705627d0'],
+  ['c37365de877cb27cd48039aa95b7e1cfe8d0b78765f06a3a3c17e7e6e750a2a4','621bd5ca3bfe2f175f9bf49291563edc88088cb9ed09d3020431c0f0b14a4a80'],
+  ['bb02c65d5a8fd29c481ca5eac5c4560a655305f20b2762cb98f71632874b8f7a','db1ec5e2e2361b6cda8ccb40c0941b535fcb209e32a22588d8462ec43a827701'],
+  ['99e2114a20a1a82e42f844ba29ad41bb8ad8536c911f50c5a6fe1e279cd1c63f','1649a5a78af42031b014fed3c67dd0d1bd3ceec74e5e9a9770e321d44c00c07a'],
+  ['bb6b997feee09d9eefe1ffa0315567c2a067c56f8e57a4d4dbc3b9902743de8a','837c61a84ff104d5f9760b8e048f3b4ef979bc3e6c3f455e539f37778e4bac39'],
+  ['bb06926c2eabc1385f95fd6607363d75f94db1e770424f94197fcd02e79c3b1f','5b7de27f0a969d0a045551353a9b953b2dac7bf7cc584fa6763442cf12fc88e9'],
+  ['67ce0374462cd4296d36d11695f509c59f58dbf8b8db9a99b6c520b4b59be262','40e5e859f5c23b95ac4681aa23bd17ea58bbf5566e0eb8eda0edea58b38f4fa5'],
+  ['9d2400328a25da3287ff80f05ba61544ef2d52598fbf9fb4417d270b4fa42fdb','815cd30725fbc16017e5296e5c32c604166a108e937ab8258b02018d6c5bc270'],
+  ['25348004a76d9c9aa00adde7844260e93d653b74194cddb86375b708a12ab6ed','8d7741dd1edafc9f34a1dd5f0e1ce2490f67cdb55dfab765e9158103ae58b585'],
+  ['a1e0b39a31fca110697c40fe856b07e9a6090941deb22a7c86e55bf07e113e54','2d22b5d3ae67b09c1596297152fd2380a50732b3dce19bac09028b44b2e9ff66'],
+  ['62c6ecb315f5074198cc3f4bd7155426c26c2e70f272b15ac7c81578d03449d2','f9c3cf5ebb0d500022b0b4b7967e94c12151d1e208862f2facf7ba8deee0fb74'],
+  ['13a7bb0da15259dc10c81748a25dc35337f0c2e0ac484b7bc5f8a9265767b862','12a0a36d2a9be01da1a46afce3d1dbb9642ccf3ae5ea32b717781b0b72bfcaaf'],
+] as const
+
 const digest = (value:string) => createHash('sha256').update(value).digest('hex')
 export function knownBody(choice:Selection,body:string,css:string) {
   const {ai,calendar,insights,accent}=choice.studio
@@ -153,6 +173,8 @@ export function knownBody(choice:Selection,body:string,css:string) {
   if (css.split(token).length!==2) return false
   const script=digest(body)
   const style=digest(css.replace(token,'\n:root {--accent:!}\n'))
+  const days=beforeDays[index]
+  if (days && script===days[0] && style===days[1]) return true
   const links=beforeLinks[index]
   if (links && script===links[0] && style===links[1]) return true
   const handoff=beforeHandoff[index]
