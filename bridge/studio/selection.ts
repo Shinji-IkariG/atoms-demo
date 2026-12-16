@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentBrief } from '../../shared/contracts.ts'
+import { manualOnlyNote } from '../../shared/manual-only.ts'
 import type { Ask } from '../product-design.ts'
 import { parseStudio, studioConfigSchema, type StudioConfig } from './spec.ts'
 import { studioStrategy } from './strategy.ts'
@@ -61,6 +62,7 @@ export async function chooseStudio(brief:AgentBrief, ask:Ask, previous?:Selectio
       const {studio,topicsDesk}=JSON.parse(raw)
       if (studio===null) return null
       const cfg=parseStudio(studio)
+      if (brief.plan?.endsWith('\n' + manualOnlyNote)) cfg.ai=false
       if(typeof topicsDesk==='boolean' && (previous || cfg.formats.length>=2))selected={studio:cfg,topicsDesk}
     } catch { /* Reconsider a malformed specification once, without replaying arbitrary output. */ }
     const gaps=selected?coverageGaps(brief,selected,previous):['malformed or unsuitable configuration']
