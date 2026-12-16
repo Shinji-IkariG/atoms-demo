@@ -107,6 +107,21 @@ test('manual veto survives retries and a later direct upgrade needs fresh approv
   assert.equal((await workspace()).active?.id,manual.id)
 })
 
+test('explicit vetoes on a manual base reject AI output without creating a version', async t => {
+  const { run, workspace } = await fixture(t)
+  const base = await run('manual')
+  const before = await workspace()
+  assert.equal(before.active?.id,base.id)
+  for (const instruction of ['不要 AI', '不需要应用内 AI', 'No AI', 'I do not need in-app AI']) {
+    const job = await run('ai',{ instruction })
+    assert.equal(job.status,'failed',instruction)
+    assert.match(job.notes,/关闭应用内 AI/)
+    const after = await workspace()
+    assert.equal(after.active?.id,base.id)
+    assert.deepEqual(after.versions,before.versions)
+  }
+})
+
 test('first local build may use AI', async t => {
   const { run, workspace } = await fixture(t)
   await run('ai')
