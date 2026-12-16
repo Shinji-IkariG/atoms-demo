@@ -1,9 +1,11 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText, Hammer,
+  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText,
   ListChecks, LoaderCircle, MousePointer2, Pencil, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
+import { isProposal } from '../../shared/intent-view.ts'
+import { PlanCard, OldPlan, usePlan } from './PlanCard.tsx'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
 import { reportLabel } from './CheckPanel.tsx'
@@ -31,40 +33,23 @@ function Elapsed({ start }: { start: number }) {
   }, [])
   return <span>{Math.max(0, Math.floor((now - start)/1000))} 秒</span>
 }
-function Plan({ job, start, disabled }: {
-  job: Job, start: (plan: string) => void, disabled: boolean
-}) {
-  const key = 'plan-' + job.id
-  const [plan, setPlan] = useState(() => recall(key, job.notes))
-  return <div className="plan-card">
-    <h3><ListChecks size={16}/>构建计划<span>可直接编辑</span></h3>
-    <textarea aria-label="编辑计划" maxLength={MAX_PROMPT} value={plan} readOnly={disabled}
-      onChange={e => {
-        setPlan(e.target.value); remember(key, e.target.value)
-        const panel = e.currentTarget.closest('.plan-card')
-        requestAnimationFrame(() => panel?.scrollIntoView({block:'nearest'}))
-      }}/>
-    <button disabled={!plan.trim() || disabled} className="primary" onClick={() => start(plan.trim())}>
-      <Hammer size={15}/>确认构建
-    </button>
-  </div>
-}
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection'>
 type Props = {
+  plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
   const [mode, setMode] = useState<Mode>(() => recall<Mode>(modeKey, 'build') === 'plan' ? 'plan' : 'build')
   function changeMode(next: Mode) { setMode(next); remember(modeKey, next) }
   const key = 'message-' + project.id
-  const [text, setText] = useState(() => recall(key, ''))
+  const [message, setText] = useState(() => recall(key, ''))
   const stagedKey = 'staged-' + project.id
   const [staged, setStaged] = useState<Staged | null>(() => recall(stagedKey, null))
   const [issue, setIssue] = useState('')
@@ -75,10 +60,19 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
   const last = jobs.at(-1)
   const mayStage = running?.kind === 'build' && mode === 'build' && !selection
   const submitted = !!staged && jobs.some(job => job.id === staged.id)
-  const pendingPlan = last?.kind === 'plan' && last.status === 'complete' && last.baseId === project.activeId
+  const { proposal, pendingPlan } = plan
+  const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
+  const text = pendingPlan ? plan.draft.extra : message
+  const planHint = plan.overflow ? '超过 6000 字，请精简计划或补充'
+    : message ? '原输入已暂存，退出计划后恢复' : '补充仅暂存，确认后才构建'
   const ideas = onIdea && !disabled && !running && !selection && !staged && !pendingPlan && mode === 'build'
     ? active?.suggestions : null
   function type(next: string) { setIssue(''); setText(next); remember(key, next || null) }
+  function compose(next:string) {
+    if (!pendingPlan) return type(next)
+    setIssue('')
+    plan.update({ extra:next })
+  }
   function updateStaged(value: Staged | null) {
     if (!remember(stagedKey, value)) {
       setIssue('浏览器无法暂存，原文已保留，请先备份文字。')
@@ -105,7 +99,7 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
     if (updateStaged({ id:crypto.randomUUID(), after:running.id, instruction:text.trim() })) type('')
   }
   async function sendStaged() {
-    if (!staged || running || disabled || selection || submitted) return
+    if (pendingPlan || !staged || running || disabled || selection || submitted) return
     await send({ kind:'build', instruction:staged.instruction }, false, staged.id)
   }
   function insert(input: string) {
@@ -113,16 +107,24 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
     const duplicate = (separator + text + separator).includes(separator + input + separator)
     const next = duplicate ? text : [text.trimEnd(), input].filter(Boolean).join(separator)
     if (next.length > MAX_PROMPT) return false
-    type(next)
+    compose(next)
     requestAnimationFrame(() => {
       field.current?.focus()
       field.current?.setSelectionRange(next.length, next.length)
     })
     return true
   }
+  function bringDraft() {
+    const input = message.trim()
+    if (('\n' + plan.draft.plan + '\n').includes('\n' + input + '\n')) {
+      setIssue('计划里已有这份草稿。')
+      return
+    }
+    if (!insert(input)) setIssue('带入后超过 6000 字，请先精简补充。')
+  }
   useEffect(() => {
     if (!acknowledged) return
-    if (field.current?.value.trim() === acknowledged.instruction) { type(''); changeMode('build') }
+    if (message.trim() === acknowledged.instruction) { type(''); changeMode('build') }
     clear()
   }, [acknowledged?.id])
   useImperativeHandle(composer, () => ({
@@ -134,13 +136,21 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
   }))
   useEffect(() => {
     const box = scroll.current
-    if (box && open) box.scrollTop = box.scrollHeight
-  }, [last?.id, last?.status, open])
+    if (!box || !open) return
+    const card = box.querySelector('.plan-card')
+    if (card) card.scrollIntoView({ block:'start' })
+    else box.scrollTop = box.scrollHeight
+  }, [last?.id, last?.status, open, pendingPlan])
   useEffect(() => {
     if (selection) field.current?.focus({ preventScroll:true })
   }, [selection])
   async function submit() {
     if (!text.trim() || disabled) return
+    if (pendingPlan) {
+      if (plan.overflow) return
+      plan.update({ plan:plan.appended, extra:'' })
+      return
+    }
     if (running) return stage()
     const sentText = text
     const ok = await send({ kind: mode, instruction:text.trim(), selection:selection?.selector }, true)
@@ -169,7 +179,7 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
               <span className="agent-logo">{job.kind === 'edit' ? <CodeXml size={15}/> : <img src="/mark.svg" alt="" width="20" height="20"/>}</span>
               <b>{copied ? '项目副本' : job.kind === 'edit' ? '代码编辑' : 'Codex'}</b>
               <time dateTime={new Date(job.createdAt).toISOString()}>{clock.format(job.createdAt)}</time>
-              {job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" onClick={() => {
+              {job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" disabled={pendingPlan && disabled} onClick={() => {
                 if (!insert(job.plan || job.instruction)) setIssue('添加后超过字数上限，请先精简输入内容。')
               }}><Quote size={13}/>引用需求</button>}
             </div>
@@ -178,13 +188,22 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
               <LoaderCircle size={16} className="spin"/>{stageLabel(job)}<Elapsed start={job.createdAt}/>
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
-              {possible && job.kind !== 'edit' && <button className="tool" disabled={disabled}
+              {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
                 onClick={() => send({ kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
-            </div> : isPlan && job.id === last?.id && possible ?
-              <Plan job={job} disabled={disabled} start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
-              isPlan ? <details className="old-plan"><summary>查看计划<ChevronDown size={14}/></summary><p>{job.notes}</p></details>
-                : <p className="answer">{job.notes}</p>}
+            </div> : pendingPlan && job === proposal ?
+              <PlanCard state={plan} disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
+                start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
+              isProposal(job) ? <>
+                {job === last && job.baseId !== project.activeId && <p>当前版本已变化，计划已失效，请重新发起。</p>}
+                <OldPlan job={job} disabled={disabled || pendingPlan} bring={input => {
+                  if (!insert(input)) setIssue('带回后超过 6000 字，请先精简输入内容。')
+                }}/>
+                {job === proposal && <>
+                  {conflict && <p role="alert">已选 {conflict}，请先移除再恢复原计划（{job.selection || '未选元素'}）。</p>}
+                  <button className="link" disabled={disabled || !!conflict} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>
+                </>}
+              </> : <p className="answer">{job.notes}</p>}
             {version && <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
               <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
@@ -225,7 +244,7 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
         </div>
         <div><small>{running ? '待发送 · 本轮结束后由你确认' : selection ? '请先移除已选元素' :
           staged.after !== active?.id ? '待发送 · 请核对当前版本' : '待发送 · 仅本标签页'}</small>
-          {!running && <button className="link" disabled={disabled || !!selection} onClick={sendStaged}>
+          {!pendingPlan && !running && <button className="link" disabled={disabled || !!selection} onClick={sendStaged}>
             {active ? '基于 v' + active.number + ' 发送' : '作为首版发送'}
           </button>}
         </div>
@@ -243,25 +262,28 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
         </dialog>
       </div>}
       <div className="reply-panel">
-        {selection && <div className="selection-chip"><MousePointer2 size={13}/>
+        {(!pendingPlan || conflict) && selection && <div className="selection-chip"><MousePointer2 size={13}/>
           <span title={selection.selector}>已选择 &lt;{selection.tag}&gt;</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
-        <textarea aria-label="继续描述需求" ref={field} maxLength={MAX_PROMPT} value={text}
-          placeholder={selection ? '想怎样修改这个元素？' : running ? '可以先写下一条需求，稍后发送…' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
-          onChange={e => type(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
+        <textarea aria-label="继续描述需求" ref={field} maxLength={pendingPlan ? undefined : MAX_PROMPT} value={text}
+          readOnly={!!pendingPlan && disabled} placeholder={pendingPlan ? '补充计划细节…' : selection ? '想怎样修改这个元素？' : running ? '可以先写下一条需求，稍后发送…' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
+          onChange={e => compose(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
         <div className="composer-bar">
-          <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
-          {active && !running && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
-            <MousePointer2 size={15}/><span>选取元素</span></button>}
-          {mayStage && !staged && <button className="tool stage-next" disabled={!text.trim() || disabled}
-            onClick={stage} title="本轮结束后由你确认发送">加入待发送</button>}
-          {running ? <button className="stop" onClick={stop}><Square size={12} fill="currentColor"/>停止</button>
-            : <button className="send" title={'发送 (' + saveKey + ' + Enter)'} aria-label="发送" disabled={!text.trim() || disabled}
-              onClick={submit}><ArrowUp size={19}/></button>}
+          {pendingPlan ? <button className="primary plan-add" disabled={!text.trim() || disabled || plan.overflow}
+            onClick={submit}>补充到计划</button> : <>
+            <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
+            {active && !running && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
+              <MousePointer2 size={15}/><span>选取元素</span></button>}
+            {mayStage && !staged && <button className="tool stage-next" disabled={!text.trim() || disabled}
+              onClick={stage} title="本轮结束后由你确认发送">加入待发送</button>}
+            {running ? <button className="stop" onClick={stop}><Square size={12} fill="currentColor"/>停止</button>
+              : <button className="send" title={'发送 (' + saveKey + ' + Enter)'} aria-label="发送" disabled={!text.trim() || disabled}
+                onClick={submit}><ArrowUp size={19}/></button>}
+          </>}
         </div>
       </div>
       <div className="reply-meta">
-        {running ? staged ? '任务在服务器运行，刷新后可继续查看' : mayStage ? saveKey + ' + Enter 加入待发送　·　完成后手动确认' : '任务在服务器运行，刷新后可继续查看' : text.length > MAX_PROMPT - 500 ? text.length + ' / ' + MAX_PROMPT :
+        {pendingPlan ? planHint : running ? staged ? '任务在服务器运行，刷新后可继续查看' : mayStage ? saveKey + ' + Enter 加入待发送　·　完成后手动确认' : '任务在服务器运行，刷新后可继续查看' : text.length > MAX_PROMPT - 500 ? text.length + ' / ' + MAX_PROMPT :
           <>{saveKey} + Enter 发送　·　Enter 换行</>}
       </div>
     </div>

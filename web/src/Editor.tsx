@@ -3,13 +3,16 @@ import type { CSSProperties } from 'react'
 import {
   ArrowLeft, ArrowUpRight, ChevronDown, CircleAlert, CodeXml, Database, Download,
   Expand, FilePenLine, History, ListChecks, LoaderCircle, MessageSquare, Minimize, Monitor, MousePointer2,
-  PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, X,
+  PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, Target, X,
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, projectURL, recall, remember } from './client.ts'
+import { isProposal } from '../../shared/intent-view.ts'
+import { IntentView } from './IntentView.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
+import { usePlan } from './PlanCard.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
@@ -23,16 +26,17 @@ const tabs = [
   { id:'code', name:'代码', icon:CodeXml },
   { id:'data', name:'数据', icon:Database },
   { id:'checks', name:'检查', icon:ListChecks },
+  { id:'intent', name:'目标', icon:Target },
 ] as const
 type Props = { initial: Workspace, standalone: boolean }
 
 export function Editor({ initial, standalone }: Props) {
-  const [mobilePreview, setMobilePreview] = useState(standalone || (!!initial.active && initial.jobs.at(-1)?.status === 'complete' && initial.jobs.at(-1)?.kind !== 'plan'))
+  const [mobilePreview, setMobilePreview] = useState(standalone || (!!initial.active && initial.jobs.at(-1)?.status === 'complete' && !isProposal(initial.jobs.at(-1))))
   const [expanded, setExpanded] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [phone, setPhone] = useState(false)
   const [tab, setTab] = useState<typeof tabs[number]['id']>('preview')
-  const [inspecting, setInspecting] = useState(false)
+  const [picking, setInspecting] = useState(false)
   const selectionKey = 'selection-' + initial.project.id
   const [selection, setSelection] = useState<Selection | null>(() => {
     const prior = recall<{ version:string, target:Selection } | null>(selectionKey, null)
@@ -56,8 +60,17 @@ export function Editor({ initial, standalone }: Props) {
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
   const busy = pending || saving || !!state.unsaved
+  const brief = version && workspace.jobs.find(job => job.id === version.id)?.blueprint
+  const last = workspace.jobs.at(-1)
+  const plan = usePlan(isProposal(last) && last?.baseId === project.activeId && !running ? last : undefined)
+  const { pendingPlan } = plan
   const draft = !workspace.jobs.length
   const current = !past && !running && !busy && !changed
+  const canPick = current && !pendingPlan
+  const inspecting = picking && canPick && tab === 'preview'
+  useEffect(() => {
+    if (pendingPlan) setInspecting(false)
+  }, [pendingPlan])
   const chatHidden = expanded || hidden || standalone
   const { id, title } = project
   const checks = useChecks(id, version, !standalone, state.recordCheck)
@@ -82,11 +95,13 @@ export function Editor({ initial, standalone }: Props) {
     else void state.view(item, 'checks')
   }
   function inspect() {
+    if (!canPick) return
     setTab('preview')
     setMobilePreview(true)
     setInspecting(!inspecting)
   }
   function selected(next: Selection) {
+    if (!inspecting) return
     remember(selectionKey, { version:active?.id, target:next })
     setSelection(next)
     setMobilePreview(false)
@@ -120,14 +135,14 @@ export function Editor({ initial, standalone }: Props) {
   function canvas() {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
-      data={workspace.data} dataQueue={queue} inspect={inspecting && tab === 'preview'} historical={!!past}
+      data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>
       : <div className="blank-stage">
         <img src="/workbench.svg" width="170" height="78" alt=""/>
         <h2>{running ? stageLabel(running) : draft ? '准备好构建了吗？' :
-          workspace.jobs.at(-1)?.kind === 'plan' && workspace.jobs.at(-1)?.status === 'complete' ? '确认计划后即可构建' : '等待构建应用'}</h2>
+          pendingPlan ? '确认计划后即可构建' : '等待构建应用'}</h2>
         <p>{running ? running.kind === 'plan' ? '稍后可以在对话中编辑和确认计划。' : '生成完成后，应用会在这里打开。' :
-          '构建后可以直接操作应用、查看代码并继续修改。'}</p>
+          pendingPlan ? '请在对话中核对方案并确认构建。' : '构建后可以直接操作应用、查看代码并继续修改。'}</p>
         {running && <div className="working-bar"><i/></div>}
       </div>
   }
@@ -160,8 +175,9 @@ export function Editor({ initial, standalone }: Props) {
       </>}
     </header>
     <div className="mobile-modes">
-      <button aria-pressed={!mobilePreview} onClick={() => { setMobilePreview(false); setInspecting(false); setHidden(false) }}>
-        <MessageSquare size={15}/>{draft ? '需求' : '对话'}{running && <LoaderCircle size={13} className="spin"/>}
+      <button aria-description={pendingPlan ? '待确认' : undefined} aria-pressed={!mobilePreview} onClick={() => { setMobilePreview(false); setInspecting(false); setHidden(false) }}>
+        <MessageSquare size={15}/>{draft ? '需求' : '对话'}
+        {pendingPlan && <span className="plan-badge" aria-hidden="true">待确认</span>}{running && <LoaderCircle size={13} className="spin"/>}
       </button>
       <button aria-pressed={mobilePreview} onClick={() => setMobilePreview(true)}><Monitor size={15}/>工作区</button>
     </div>
@@ -179,7 +195,7 @@ export function Editor({ initial, standalone }: Props) {
               <h2><MessageSquare size={16}/>对话</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
-            <Chat workspace={workspace} onIdea={current && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
+            <Chat plan={plan} workspace={workspace} onIdea={current && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
               send={async (item, fromComposer, stagedId) => {
@@ -199,8 +215,8 @@ export function Editor({ initial, standalone }: Props) {
           <button className="icon hide-chat" title={hidden ? '展开对话' : '收起对话'} onClick={() => setHidden(!hidden)}>
             {hidden ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}
           </button>
-          <nav className="stage-tabs" aria-label="应用工作区">
-            {tabs.map(({ id: key, name, icon:Icon }) =>
+          <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">
+            {tabs.filter(item => item.id !== 'intent' || brief).map(({ id: key, name, icon:Icon }) =>
               <button key={key} aria-pressed={tab === key} disabled={key !== 'preview' && !version}
                 onClick={() => { setTab(key); setInspecting(false) }}>
                 <Icon size={15}/>{name}{key === 'code' && changed && <i/>}
@@ -209,7 +225,7 @@ export function Editor({ initial, standalone }: Props) {
           </nav>
           <span className="spacer"/>
           {tab === 'preview' && version && <>
-            <button className="icon inspect" title="点选元素" aria-pressed={inspecting} onClick={inspect} disabled={!current}><MousePointer2 size={16}/></button>
+            <button className="icon inspect" title="点选元素" aria-pressed={inspecting} onClick={inspect} disabled={!canPick}><MousePointer2 size={16}/></button>
             <button className="icon device" title={phone ? '桌面预览' : '手机预览'} aria-pressed={phone} onClick={() => setPhone(!phone)}>
               {phone ? <Monitor size={16}/> : <Smartphone size={16}/>}
             </button>
@@ -227,7 +243,9 @@ export function Editor({ initial, standalone }: Props) {
             <Code key={version.id} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
-          {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={current} suggest={suggest}/>}
+          {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={suggest}/>}
+          {tab === 'intent' && version && brief &&
+            <IntentView key={version.id} projectId={id} version={version} brief={brief}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>

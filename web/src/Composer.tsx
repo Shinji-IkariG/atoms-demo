@@ -146,6 +146,8 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>
             <Icon size={15}/>{label}
           </button>)}
+        <button type="button" disabled={!!pending} aria-pressed={mode === 'plan'}
+          onClick={() => { switchMode('plan'); field.current?.focus() }}>帮我理清需求</button>
       </div>
     </form>
   </section>

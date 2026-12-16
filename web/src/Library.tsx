@@ -11,7 +11,7 @@ function cardStatus(p: Project) {
   if (p.latestStatus === 'running') return plan ? '整理计划中' : '正在生成'
   if (p.latestStatus === 'failed') return '上次失败'
   if (p.latestStatus === 'stopped') return '上次已停止'
-  if (plan && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) return '待确认计划'
+  if ((plan || p.latestNeedsInput) && p.latestStatus === 'complete' && p.latestBaseId === p.activeId) return '待确认计划'
   return p.activeId ? '' : '未构建草稿'
 }
 

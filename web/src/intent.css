@@ -1,0 +1,15 @@
+.guides button[aria-pressed=true] { color:var(--purple); background:#f1efff; border-color:#cbc5ed; }
+.intent-view { overflow-wrap:anywhere; font-size:14px; line-height:1.7; }
+.intent-view h3 { font-size:14px; margin-top:20px; }
+.intent-view p { color:#535362; margin:5px 0; }
+.intent-view ol,.intent-view ul { padding-left:1.5em; margin:5px 0; }
+.intent-view label { display:flex; align-items:baseline; gap:10px; margin-top:7px; padding:10px 12px; background:#f7f6fc; border-radius:10px; cursor:pointer; }
+.intent-view input { flex:none; accent-color:var(--purple); }
+.stage-nav { container-type:inline-size; }
+@container (max-width:650px) {
+  .stage-tabs.has-intent button { padding-inline:5px; gap:3px; }
+  .stage-tabs.has-intent svg { display:none; }
+}
+@container (max-width:380px) {
+  .stage-tabs.has-intent button { padding-inline:3px; }
+}
