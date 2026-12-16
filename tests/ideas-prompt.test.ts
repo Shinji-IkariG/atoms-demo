@@ -20,7 +20,7 @@ const idea = { label: '筛选任务', instruction: '在清单上方添加只看�
 test('build requires a strict suggestions array alongside files and scenario', () => {
   const schema = schemaFor('build')
   assert.equal(schema.additionalProperties, false)
-  assert.deepEqual(schema.required.sort(), ['blueprint', 'files', 'notes', 'scenario', 'suggestions', 'title'])
+  assert.deepEqual(schema.required, ['blueprint', 'title', 'notes', 'files', 'suggestions', 'scenario'])
   assert.deepEqual(schema.properties.suggestions, {
     type: 'array', maxItems: 2,
     items: {
@@ -32,7 +32,7 @@ test('build requires a strict suggestions array alongside files and scenario', (
 
 test('only build asks for actionable offline follow-ups in the user language', () => {
   const plan = schemaFor('plan')
-  assert.deepEqual(plan.required, ['title', 'notes', 'blueprint'])
+  assert.deepEqual(plan.required, ['blueprint', 'title', 'notes'])
   assert.equal('suggestions' in plan.properties, false)
   assert.doesNotMatch(promptFor({ ...brief, kind: 'plan' }), /suggestions/)
   const prompt = promptFor({ ...brief, kind: 'build' })
