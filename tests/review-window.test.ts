@@ -21,13 +21,20 @@ function fixture(t: TestContext) {
   const parent = new AbortController()
   const budget = generationBudget(parent.signal, Date.now)
   const calls: BuildPhase[] = []
-  function generate(input: AgentBrief, reply:(phase:BuildPhase)=>unknown, notify?:(phase:BuildPhase)=>void) {
-    return createProduct(input, (_, __, ___, phase) => budget.run(phase, async () => {
+  const phases: BuildPhase[] = []
+  function generate(input: AgentBrief, reply:(phase:BuildPhase)=>unknown, beforeAdmission?:(phase:BuildPhase)=>void) {
+    return createProduct(input, async (_, __, ___, phase) => {
       calls.push(phase)
       return JSON.stringify(reply(phase))
-    }), budget.signal, notify)
+    }, {
+      ...budget,
+      run(phase, execute) {
+        beforeAdmission?.(phase)
+        return budget.run(phase, execute)
+      },
+    }, phase => phases.push(phase))
   }
-  return { generate, calls, parent }
+  return { generate, calls, parent, phases }
 }
 
 for (const timing of ['short','late failure','on time'] as const) {
@@ -42,6 +49,7 @@ for (const timing of ['short','late failure','on time'] as const) {
       if (timing === 'late failure') throw Error('design failed')
       return {...proposal, title:'修订方案'}
     })
+    assert.deepEqual(f.phases,f.calls)
     assert.deepEqual(f.calls, timing === 'short' ? ['discovery'] : ['discovery','design'])
     assert.ok(!('files' in result))
     assert.deepEqual(result.blueprint?.questions, proposal.blueprint.questions)
@@ -73,7 +81,6 @@ for (const cancel of [false,true]) {
   test('修订校验后、复评调用前' + (cancel ? '取消请求' : '只剩 9999 毫秒'), async t => {
     const f = fixture(t)
     const interrupted = new Error('request interrupted')
-    const phases: BuildPhase[] = []
     const result = f.generate(brief, phase => {
       if (phase === 'compose') return {...seed, notes:'已通过全部验证'}
       if (phase === 'repair') {
@@ -82,12 +89,10 @@ for (const cancel of [false,true]) {
       }
       return { issues:[{priority:'must', risk:'handoff', checkpoint:1, gap:'记录不完整', change:'补上记录入口'}] }
     }, phase => {
-      // A phase notification precedes admission to the actual model call.
-      if (phase === 'review' && phases.at(-1) === 'repair') {
+      if (phase === 'review' && f.calls.at(-1) === 'repair') {
         t.mock.timers.tick(1)
         if (cancel) f.parent.abort(interrupted)
       }
-      phases.push(phase)
     })
     if (cancel) {
       await assert.rejects(result, error => error === interrupted)
@@ -98,7 +103,7 @@ for (const cancel of [false,true]) {
       assert.match(product.notes, /复核时间不足.*尚未自动验证.*人工验收第 1 项/)
       assert.doesNotMatch(product.notes, /已通过全部验证/)
     }
-    assert.deepEqual(phases, ['compose','review','repair','review'])
+    assert.deepEqual(f.phases, ['compose','review','repair'])
     assert.deepEqual(f.calls, ['compose','review','repair'])
   })
 }

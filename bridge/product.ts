@@ -15,7 +15,7 @@ import { unsupportedRepair } from './repair-delta.ts'
 import { verifiedRepair } from './verified-repair.ts'
 import { incrementalPrompt } from './incremental.ts'
 import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
-import { ReviewBudgetExceeded } from './review-budget.ts'
+import { type generationBudget, ReviewBudgetExceeded } from './review-budget.ts'
 import { noticeFirst } from '../shared/review-notice.ts'
 import { flagReview } from './review-hint.ts'
 import { followupRules, reviewEvidence } from './quality-review.ts'
@@ -154,7 +154,10 @@ async function composeBuild(brief:AgentBrief, ask:Ask, deep:boolean) {
   }
 }
 
-export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSignal, notify:Checkpoint=()=>{}):Promise<AgentResult> {
+type ModelTurn = (...args:[...Parameters<Ask>, signal:AbortSignal]) => Promise<string>
+
+export async function createProduct(brief:AgentBrief, turn:ModelTurn, limit:AbortSignal | ReturnType<typeof generationBudget>, notify:Checkpoint=()=>{}):Promise<AgentResult> {
+  const signal = 'signal' in limit ? limit.signal : limit
   let calls=0
   const remaining=()=>5-calls
   let last:BuildPhase|undefined
@@ -164,9 +167,13 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   }
   const ask:Ask = async(prompt,schema,effort,stage) => {
     if (remaining()<=0) throw Error('Generation budget exhausted')
-    calls++
-    phase(stage)
-    const raw=await turn(prompt,schema,effort,stage)
+    const execute = (turnSignal:AbortSignal) => {
+      calls++
+      phase(stage)
+      turnSignal.throwIfAborted()
+      return turn(prompt,schema,effort,stage,turnSignal)
+    }
+    const raw = await ('run' in limit ? limit.run(stage,execute) : execute(signal))
     signal.throwIfAborted()
     return raw
   }

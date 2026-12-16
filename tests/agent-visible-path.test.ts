@@ -23,22 +23,21 @@ const patch = { edits:[{ file:'js', find, replace }] }
 const clear = { issues:[] }
 const deadline = JOB_TIMEOUT - 3_000 - 20_000
 
-// Capture notifications separately because budget admission happens after phase publication.
+// Capture notifications separately to verify ordering against admitted calls.
 async function generate(input:AgentBrief, replies:unknown[], durations:number[] = []) {
   let now = 0
   const budget = generationBudget(new AbortController().signal, () => now)
   const trace:string[] = []
   const calls:{ phase:BuildPhase, prompt:string, schema:object, effort:string }[] = []
-  const result = await createProduct(input, (prompt,schema,effort,phase) =>
-    budget.run(phase, async () => {
-      trace.push('call ' + phase)
-      const index = calls.length
-      calls.push({ phase,prompt,schema,effort })
-      now += durations[index] ?? 0
-      const reply = replies[index]
-      if (reply instanceof Error) throw reply
-      return JSON.stringify(reply)
-    }), budget.signal, phase => trace.push(phase))
+  const result = await createProduct(input, async (prompt,schema,effort,phase) => {
+    trace.push('call ' + phase)
+    const index = calls.length
+    calls.push({ phase,prompt,schema,effort })
+    now += durations[index] ?? 0
+    const reply = replies[index]
+    if (reply instanceof Error) throw reply
+    return JSON.stringify(reply)
+  }, budget, phase => trace.push(phase))
   budget.check()
   // Assertions inside a turn could be caught as a recoverable SDK failure.
   assert.ok(calls.length <= replies.length)
@@ -106,9 +105,18 @@ test('复评在截止前一毫秒成功才采用修订，截止时返回或抛�
   }
 })
 
-test('修订预算差一毫秒时即使已通知修订阶段也不调用模型', async () => {
+test('首轮复核预算差一毫秒时只显示选型和实现，保留初稿并提示复核未完成', async () => {
+  const { result,trace } = await generate(build,[decline,{ ...draft, changesLinkedRecords:true }],[0,deadline-9_999])
+  assert.deepEqual(trace,sequence(['design','compose']))
+  assert.ok('files' in result)
+  assert.deepEqual(result.files,draft.files)
+  assert.ok(!('changesLinkedRecords' in result))
+  assert.match(result.notes,/时间不足.*独立复核未完成/)
+})
+
+test('修订预算差一毫秒时不通知修订阶段也不调用模型', async () => {
   const { result,trace } = await generate(build,[decline,draft,assessment],[0,0,deadline-19_999])
-  assert.deepEqual(trace,[...sequence(full.slice(0,3)),'repair'])
+  assert.deepEqual(trace,sequence(full.slice(0,3)))
   assert.ok('files' in result)
   assert.deepEqual(result.files,draft.files)
   assert.match(result.notes,/时间不足/)
@@ -122,7 +130,8 @@ test('选型不得用旧渠道替换批准方案中的唯一渠道', async () =>
     ai:false,calendar:false,insights:false,accent:'#125548',
   } }
   const corrected = { ...selection,studio:{ ...selection.studio,channels:['周刊'] } }
-  const { result } = await generate(build,[selection,corrected])
+  const { result,trace } = await generate(build,[selection,corrected])
+  assert.deepEqual(trace,[...sequence(['design','repair']),'compose','review'])
   assert.ok('files' in result)
   assert.deepEqual(readComposition(result.files)?.studio.channels,['周刊'])
 })

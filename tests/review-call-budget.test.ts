@@ -34,15 +34,15 @@ function fixture(outputs:unknown[], elapsed:number[] = []) {
   let now = 0
   const budget = generationBudget(controller.signal, () => now)
   async function run(input = brief()) {
-    const result = await createProduct(input, (prompt, _schema, _effort, stage) =>
-      budget.run(stage, async () => {
-        const index = calls.length
-        calls.push(stage)
-        if (stage === 'review') reviews.push(prompt)
-        now += elapsed[index] ?? 0
-        return JSON.stringify(outputs[index])
-      }), budget.signal, stage => phases.push(stage))
+    const result = await createProduct(input, async (prompt, _schema, _effort, stage) => {
+      const index = calls.length
+      calls.push(stage)
+      if (stage === 'review') reviews.push(prompt)
+      now += elapsed[index] ?? 0
+      return JSON.stringify(outputs[index])
+    }, budget, stage => phases.push(stage))
     budget.check()
+    assert.deepEqual(phases,calls)
     assert.ok('files' in result)
     assert.equal(readComposition(result.files),null)
     return result
