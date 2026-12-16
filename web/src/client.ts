@@ -1,3 +1,4 @@
+import type { Report, ReportInput } from '../../shared/checks.ts'
 import type {
   AppState, CreateProject, EditFiles, Job, Problem, Project, Provider, SaveState, StartJob,
   UpdateProject, Version, Workspace,
@@ -42,6 +43,8 @@ export const api = {
   stop: (id: string, jobId: string) => request<Job>('/' + id + '/jobs/' + jobId + '/stop', 'POST', {}),
   watch: (id: string, jobId: string) => new EventSource('/api/projects/' + id + '/jobs/' + jobId + '/events'),
   version: (id: string, versionId: string) => request<Version>('/' + id + '/versions/' + versionId),
+  verify: (id: string, versionId: string, input: ReportInput) =>
+    request<Report>('/' + id + '/versions/' + versionId + '/verification', 'PUT', input),
   restore: (id: string, versionId: string, baseId: string) =>
     request<Workspace>('/' + id + '/versions/' + versionId + '/restore', 'POST', { baseId }),
   edit: (id: string, input: EditFiles) => request<Workspace>('/' + id + '/edits', 'POST', input),

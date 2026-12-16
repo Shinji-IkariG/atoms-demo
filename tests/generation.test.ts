@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { on } from 'node:events'
 import { test, type TestContext } from 'node:test'
+import type { ReportInput, Report as VerificationReport } from '../shared/checks.ts'
 import type { AgentBrief, AgentResult, Job, StartJob, Workspace } from '../shared/contracts.ts'
 import { isolated, setup } from './support/db.ts'
 
@@ -239,4 +240,115 @@ test('invalid jsonb and integer ranges are distinct from an optimistic write con
   const values = { literal:'\\u0000', emoji:'😄' }
   await api('PUT', 'data', { versionId, revision:0, values })
   assert.deepEqual((await workspace()).data.values, values)
+})
+
+function verificationInput(previousRunId: string | null = null): ReportInput {
+  const observed = { result:'ok', overflow:false, step:0, wrote:false } as const
+  return {
+    runId:randomUUID(), previousRunId, checker:1,
+    desktop:{ ...observed }, mobile:{ ...observed }, previous:null,
+  }
+}
+
+test('writing a version report is idempotent and leaves project, jobs and records intact', async t => {
+  const { generate, api, workspace, calls } = await fixture(t)
+  const { id } = await generate()
+  await api('PUT', 'data', { versionId:id, revision:0, values:{ count:7 } })
+  const before = await workspace()
+  assert.ok(before.active)
+  assert.equal(before.active.verification, null)
+  const path = 'versions/' + id + '/verification'
+  const input = verificationInput()
+  const reports: VerificationReport[] = await Promise.all(Array.from({ length:5 }, () => api('PUT', path, input)))
+  const saved = reports[0]!
+  assert.ok(Number.isSafeInteger(saved.at) && saved.at > 0)
+  assert.deepEqual(saved, { ...input, at:saved.at })
+  for (const report of reports) assert.deepEqual(report, saved)
+  await api('PUT', path, { ...input, mobile:{ ...input.mobile, overflow:true } }, 409)
+  const after = await workspace()
+  assert.deepEqual(after, {
+    ...before,
+    active:{ ...before.active, verification:saved },
+    versions:before.versions.map(v => ({ ...v, verification:saved })),
+  })
+  assert.deepEqual(await api('GET', 'versions/' + id), after.active)
+  assert.equal(calls.length, 1)
+})
+
+test('concurrent checks have one winner and stale reports cannot replace it', async t => {
+  const { generate, api, workspace, request, id } = await fixture(t)
+  const v = await generate()
+  const path = 'versions/' + v.id + '/verification'
+  const first: VerificationReport = await api('PUT', path, verificationInput())
+  const inputs = [verificationInput(first.runId), verificationInput(first.runId)]
+  const responses = await Promise.all(inputs.map(input => request('PUT', id + '/' + path, input)))
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 409])
+  const i = responses.findIndex(r => r.ok)
+  const winner: VerificationReport = await responses[i]!.json()
+  assert.deepEqual(winner, { ...inputs[i]!, at:winner.at })
+  assert.deepEqual(await api('PUT', path, inputs[i]!), winner)
+  await api('PUT', path, inputs[1-i]!, 409)
+  await api('PUT', path, verificationInput(), 409)
+  await api('PUT', path, verificationInput(first.runId), 409)
+  assert.deepEqual((await workspace()).active?.verification, winner)
+})
+
+test('reports reject raw content, malformed observations and foreign workspaces', async t => {
+  const { generate, api, workspace, request, id } = await fixture(t)
+  const v = await generate()
+  const path = 'versions/' + v.id + '/verification'
+  const input = verificationInput()
+  const before = await workspace()
+  for (const bad of [
+    { ...input, at:123 }, { ...input, rawError:'private detail' }, { ...input, runId:'invalid' },
+    { ...input, previousRunId:'invalid' }, { ...input, checker:2 }, { ...input, previous:undefined },
+    { ...input, previous:input.desktop },
+    { ...input, desktop:{ ...input.desktop, html:'<main>private</main>' } },
+    { ...input, desktop:{ ...input.desktop, result:'unknown' } },
+    { ...input, mobile:{ ...input.mobile, step:1 } }, { ...input, mobile:{ ...input.mobile, step:-1 } },
+    { ...input, mobile:{ ...input.mobile, wrote:1 } }, { ...input, mobile:{ ...input.mobile, overflow:'false' } },
+  ]) assert.equal((await api('PUT', path, bad, 400)).code, 'INVALID_REQUEST')
+  const other = { cookie:'atoms_workspace=' + 'b'.repeat(64) }
+  assert.equal((await request('PUT', id + '/' + path, input, other)).status, 404)
+  await api('PUT', 'versions/' + randomUUID() + '/verification', input, 404)
+  assert.deepEqual(await workspace(), before)
+})
+
+test('reports stay with each version when restoring older code', async t => {
+  const { generate, api, workspace } = await fixture(t)
+  const first = await generate()
+  const report1 = await api('PUT', 'versions/' + first.id + '/verification', verificationInput())
+  const second = await generate(build(first.id))
+  const before = await workspace()
+  assert.deepEqual(before.versions.map(v => v.verification), [null, report1])
+  const retry = verificationInput()
+  retry.mobile.overflow = true
+  const report2 = await api('PUT', 'versions/' + second.id + '/verification', retry)
+  const after = await workspace()
+  assert.deepEqual(after.versions.map(v => v.verification), [report2, report1])
+  assert.deepEqual(after.project, before.project)
+  assert.deepEqual(after.jobs, before.jobs)
+  const restored: Workspace = await api('POST', 'versions/' + first.id + '/restore', { baseId:second.id })
+  assert.equal(restored.active?.id, first.id)
+  assert.deepEqual(restored.active?.verification, report1)
+  assert.deepEqual(restored.versions, after.versions)
+  assert.deepEqual(restored.data, after.data)
+})
+
+test('verification must match the interaction steps attached to this and the base version', async t => {
+  const { generate, api, workspace } = await fixture(t)
+  const scenario = {
+    name:'查看结果',
+    steps:[{ action:'click' as const, selector:'button', value:'' }, { action:'contains' as const, selector:'output', value:'1' }],
+  }
+  const first = await generate(build(), { ...result, scenario })
+  const a = verificationInput()
+  await api('PUT', 'versions/' + first.id + '/verification', a, 400)
+  const second = await generate(build(first.id))
+  assert.deepEqual((await workspace()).active?.previousScenario, scenario)
+  const path = 'versions/' + second.id + '/verification'
+  await api('PUT', path, a, 400)
+  a.previous = { ...a.desktop, step:2 }
+  const saved = await api('PUT', path, a)
+  assert.deepEqual(saved.previous, a.previous)
 })

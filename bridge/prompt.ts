@@ -6,19 +6,25 @@ function shape(properties: Record<string, object>) {
 }
 export function schemaFor(kind: Mode) {
   const base = { title: field, notes: field }
-  return kind === 'plan' ? shape(base) : shape({ ...base, files: shape({ html: field, css: field, js: field }) })
+  if (kind === 'plan') return shape(base)
+  const action = { type:'string', enum:['fill','select','click','contains','visible','checked','value'] }
+  return shape({
+    ...base, files:shape({ html:field, css:field, js:field }),
+    scenario:shape({ name:field, steps:{ type:'array', items:shape({ action, selector:field, value:field }) } }),
+  })
 }
 
 // The model gets code and explicit design instructions. It never gets the project's saved user records.
 export function promptFor(brief: AgentBrief) {
   const context = {
-    projectGoal: brief.original, previousFiles: brief.current,
+    projectGoal: brief.original, previousFiles: brief.current, previousCheck: brief.previousScenario,
     selectedElement: brief.selection, request: brief.instruction, approvedPlan: brief.plan,
   }
   const task = brief.kind === 'plan' ? `Propose an editable short plan for this change. Return title and notes only.
 Give 3–5 concise numbered lines covering the main user flow, interactive states, saved data, visual composition and a way to verify it. Use plain text with real line breaks. Do not claim to have built anything. Keep it under 600 characters.`
-    : `Build the application now. Return title, notes and complete replacement files. No markdown fences or explanations in files.
+    : `Build the application now. Return title, notes, complete replacement files and a repeatable scenario. No markdown fences or explanations in files.
 notes: one or two specific sentences (max 180 characters) about the change and an interaction to try. Be clear on genuine limitations. Do not claim to have tested or deployed.
+scenario: one real user journey to try in a fresh copy starting with empty data and the page at 360px and 1024px. Give a short descriptive name in user's language plus 2-8 steps. Every step has action, an unambiguous CSS selector (prefer a stable #id), and value (empty string when unused). Use 'fill' for text/number inputs, 'select' for select by option value, and 'click' on an enabled button or checkbox. Finish with a meaningful assertion of the resulting UI: 'contains' for visible text in an element (must provide a nonempty substring), 'visible' for revealed content, 'checked' for a checked box or 'value' for a specific input value. Never rely on time, random output or external content. Do not just test that the input value you typed is present. Keep values short and fictional. Previous checks can run separately on your new code. Preserve stable selectors for unchanged functionality. For a static page without any valid actions return an empty name and empty steps, do not add test UI.
 files.html: accessible semantic body fragment only, no html/head/body/style/script tags, no inline event handlers.
 files.css: complete polished responsive CSS without style tags. Use a deliberate palette, professional hierarchy, custom inline SVG or CSS illustration if helpful, good typography and spacing tailored to the brief. Make the main task usable immediately at 320–1440px. Avoid generic hero copy, arbitrary dashboards, repeated card grids or decorative gradients unless requested.
 files.js: plain modern JS, executed once after HTML, no script tags, modules or imports. All visible actions must work. Include validation, helpful empty states, appropriate keyboard and pointer behavior. Use addEventListener, preventDefault for forms. Never insert user data as HTML. Use textContent and DOM APIs.

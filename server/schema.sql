@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS versions (
   FOREIGN KEY (project_id,id) REFERENCES jobs(project_id,id)
 );
 
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS scenario jsonb;
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS verification jsonb;
+
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'projects'::regclass AND conname='project_active') THEN
     ALTER TABLE projects ADD CONSTRAINT project_active

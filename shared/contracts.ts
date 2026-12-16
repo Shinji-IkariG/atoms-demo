@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { scenario } from './checks.ts'
+import type { Report, Scenario } from './checks.ts'
 import { MAX_DATA, MAX_PROMPT, MAX_SOURCE, MAX_TITLE } from './limits.ts'
 
 const text = z.string().refine(value => !value.includes('\0') && value.isWellFormed())
@@ -39,10 +41,10 @@ export const saveState = z.strictObject({
   }),
 })
 export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true }).extend({
-  original: prompt, current: sourceFiles.nullable(),
+  original: prompt, current: sourceFiles.nullable(), previousScenario: scenario.nullish(),
 })
 export const agentPlan = z.strictObject({ title, notes: prompt })
-export const agentBuild = agentPlan.extend({ files: sourceFiles })
+export const agentBuild = agentPlan.extend({ files: sourceFiles, scenario: scenario.nullish().catch(null) })
 export type CreateProject = z.infer<typeof createProject>
 export type UpdateProject = z.infer<typeof updateProject>
 export type StartJob = z.infer<typeof startJob>
@@ -74,12 +76,17 @@ export type Job = Omit<StartJob, 'kind' | 'plan' | 'selection' | 'revision'> & {
   createdAt: number
 }
 export interface VersionInfo {
+  verification: Report | null
   id: string
   number: number
   notes: string
   createdAt: number
 }
-export interface Version extends VersionInfo { files: SourceFiles }
+export interface Version extends VersionInfo {
+  files: SourceFiles
+  scenario: Scenario | null
+  previousScenario: Scenario | null
+}
 export type AppState = Pick<SaveState, 'values' | 'revision'>
 export interface Workspace {
   project: Project

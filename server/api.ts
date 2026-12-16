@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import express from 'express'
 import type { ErrorRequestHandler, Response } from 'express'
 import { z } from 'zod'
+import { reportInput } from '../shared/checks.ts'
 import {
   createProject, editFiles, initialTitle, restoreVersion, saveState, startJob, updateProject,
 } from '../shared/contracts.ts'
@@ -149,6 +150,8 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   })
   router.get('/projects/:id/versions/:versionId', async (req, res) =>
     res.json(await store.version(res.locals.owner, req.params.id, req.params.versionId)))
+  router.put('/projects/:id/versions/:versionId/verification', async (req, res) =>
+    res.json(await store.verify(res.locals.owner, req.params.id, req.params.versionId, body(reportInput, req.body))))
   router.post('/projects/:id/versions/:versionId/restore', async (req, res) => {
     const { baseId } = body(restoreVersion, req.body)
     await store.restore(res.locals.owner, req.params.id, req.params.versionId, baseId)

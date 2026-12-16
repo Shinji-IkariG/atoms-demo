@@ -1,16 +1,22 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
+import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
 import { initialTitle } from '../shared/contracts.ts'
 import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, Job, Project, SaveState, Stage,
   StartJob, UpdateProject, Version, VersionInfo, Workspace,
 } from '../shared/contracts.ts'
-import { conflict, missing } from './problem.ts'
+import { ApiError, conflict, missing } from './problem.ts'
 
 const projects = 'id, title, prompt, favorite, revision, created_at::float8 AS "createdAt", updated_at::float8 AS "updatedAt", active_id AS "activeId"'
 const jobs = 'id, kind, instruction, plan, selection, base_id AS "baseId", status, notes, events, created_at::float8 AS "createdAt"'
-const versions = 'id, number, notes, created_at::float8 AS "createdAt"'
+const versions = 'id, number, notes, created_at::float8 AS "createdAt", verification'
+const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions base ON base.id=j.base_id
+  WHERE j.id=versions.id AND base.project_id=versions.project_id
+    AND base.scenario IS DISTINCT FROM versions.scenario) AS "previousScenario"`
+const versionFields = versions + ', files, ' + scenarios
 const event = (stage: Stage) => JSON.stringify([{ stage, at: Date.now() }])
 const schemaFile = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 
@@ -60,9 +66,9 @@ export async function openStore(schema = 'public') {
   async function saveVersion(db: PoolClient, p: Project, jobId: string, result: Extract<AgentResult, { files: unknown }>) {
     const now = Date.now()
     const title = !p.activeId && p.title === initialTitle(p.prompt) ? result.title : p.title
-    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at)
-      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5 FROM versions WHERE project_id=$1`,
-    [p.id, jobId, result.files, result.notes, now])
+    await db.query(`INSERT INTO versions(project_id,id,number,files,notes,created_at,scenario)
+      SELECT $1,$2,COALESCE(MAX(number),0)+1,$3,$4,$5,$6 FROM versions WHERE project_id=$1`,
+    [p.id, jobId, result.files, result.notes, now, result.scenario ?? null])
     await db.query(`UPDATE projects SET active_id=$2, title=$3, updated_at=GREATEST(updated_at+1,$4),
       revision=revision+1 WHERE id=$1`, [p.id, jobId, title, now])
   }
@@ -71,7 +77,7 @@ export async function openStore(schema = 'public') {
       const p = await project(db, owner, id, false)
       const history = await db.query<Job>('SELECT ' + jobs + ' FROM jobs WHERE project_id=$1 ORDER BY seq', [id])
       const list = await db.query<VersionInfo>('SELECT ' + versions + ' FROM versions WHERE project_id=$1 ORDER BY number DESC', [id])
-      const active = p.activeId && (await db.query<Version>('SELECT ' + versions + ', files FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0]
+      const active = p.activeId && (await db.query<Version>('SELECT ' + versionFields + ' FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0]
       const data = await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])
       return { project: p, jobs: history.rows, versions: list.rows, active: active || null, data: data.rows[0] ?? { revision: 0, values: {} } }
     }, true)
@@ -92,10 +98,12 @@ export async function openStore(schema = 'public') {
       [input.id, id, input.kind, input.baseId, input.instruction, input.selection ?? null, input.plan ?? null, event('accepted'), Date.now()])
       const job = inserted.rows[0]
       if (!job) throw conflict()
-      const current = p.activeId ? (await db.query('SELECT files FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0].files : null
+      const base = p.activeId ? (await db.query<Pick<Version,'files' | 'scenario'>>(
+        'SELECT files, scenario FROM versions WHERE project_id=$1 AND id=$2', [id, p.activeId])).rows[0] : null
       await db.query('UPDATE projects SET updated_at=GREATEST(updated_at+1,$2) WHERE id=$1', [id, Date.now()])
       const brief = {
-        original: p.prompt, current, kind: input.kind, instruction: input.instruction,
+        original: p.prompt, current:base?.files ?? null, previousScenario:base?.scenario ?? null,
+        kind: input.kind, instruction: input.instruction,
         selection: input.selection, plan: input.plan,
       }
       return { job, brief }
@@ -165,10 +173,39 @@ export async function openStore(schema = 'public') {
     async version(owner: string, id: string, versionId: string) {
       return txn(async db => {
         await project(db, owner, id, false)
-        const version = (await db.query<Version>('SELECT ' + versions + ', files FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
+        const version = (await db.query<Version>('SELECT ' + versionFields + ' FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
         if (!version) throw missing()
         return version
       }, true)
+    },
+    async verify(owner: string, id: string, versionId: string, input: ReportInput): Promise<Report> {
+      return txn(async db => {
+        await project(db, owner, id, false)
+        // Lock just the immutable version's report. Rechecking never changes the project revision.
+        const stored = (await db.query<Pick<Version,'scenario' | 'previousScenario' | 'verification'>>(
+          'SELECT verification, ' + scenarios + ' FROM versions WHERE project_id=$1 AND id=$2 FOR UPDATE',
+          [id, versionId])).rows[0]
+        if (!stored) throw missing()
+        const last = stored.verification
+        if (last?.runId === input.runId) {
+          if (!isDeepStrictEqual(last, { ...input, at:last.at })) throw conflict()
+          return last
+        }
+        if ((last?.runId ?? null) !== input.previousRunId) throw conflict('另一窗口已经保存检查结果。')
+        function matches(item: Observation, rule: Scenario | null) {
+          const steps = rule?.steps.length ?? 0
+          if (item.step > steps || (item.result === 'ok' && (item.step !== steps || item.overflow == null))) return false
+          if (['missing','disabled','mismatch'].includes(item.result) && item.step === 0) return false
+          return true
+        }
+        if (!matches(input.desktop, stored.scenario) || !matches(input.mobile, stored.scenario) ||
+            !!input.previous !== !!stored.previousScenario || (input.previous && !matches(input.previous, stored.previousScenario))) {
+          throw new ApiError(400, 'INVALID_REQUEST', '检查步骤与当前代码版本不匹配。')
+        }
+        const report = { ...input, at:Date.now() }
+        await db.query('UPDATE versions SET verification=$3 WHERE project_id=$1 AND id=$2', [id,versionId,report])
+        return report
+      })
     },
     async restore(owner: string, id: string, versionId: string, baseId: string) {
       await txn(async db => {
@@ -194,7 +231,8 @@ export async function openStore(schema = 'public') {
           VALUES ($1,$2,'edit',$3,'手动编辑代码','complete',$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
         [input.id, id, input.baseId, event('complete'), notes, Date.now()])
         if (!inserted.rowCount) throw conflict()
-        await saveVersion(db, p, input.id, { title: p.title, notes, files: input.files })
+        const base = await db.query('SELECT scenario FROM versions WHERE project_id=$1 AND id=$2', [id, input.baseId])
+        await saveVersion(db, p, input.id, { title:p.title, notes, files:input.files, scenario:base.rows[0]?.scenario })
       })
     },
     async save(owner: string, id: string, input: SaveState): Promise<AppState> {
