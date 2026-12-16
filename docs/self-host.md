@@ -25,9 +25,9 @@ cd atoms-demo &&
 - 首次启动可指定空闲端口，例如 `PORT=25173 ./scripts/try-image.sh`。端口占用时按提示另选，脚本不会自动换端口。执行 `./scripts/try-image.sh stop` 暂停，重开时沿用原启动命令和参数。
 - 若无法连接 Docker，先核对 `docker context ls`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。确认目标是本机 Unix 套接字后，用当前普通用户运行 `docker info`。
 - 镜像实例的项目名固定为 `atoms-demo-image`。始终在原目录用脚本管理。若资源属于另一份克隆或旧的手工 Compose 部署，脚本会停止。保留数据库卷、原始 `.local/pg-password` 和用于找回项目的浏览器 Cookie。
-- 已有实例要改端口或镜像标签，先备份数据库及原密码，再执行 `./scripts/try-image.sh down` 移除容器和网络、保留卷，最后用新参数启动。[镜像说明](./dockerhub.md) · [升级与排错](./try-image.md)
+- 改端口前先备份数据库及原密码。执行 `./scripts/try-image.sh down` 移除容器和网络、保留卷，再用新端口和原标签启动。[镜像说明](./dockerhub.md) · [启动排错](./try-image.md)
 
-升级或迁移镜像版前，请[备份数据库，并在独立新卷中演练恢复](image-recovery.md)。
+更换镜像或迁移前，先[备份数据库并在独立新卷中验证恢复](image-recovery.md)。只更换 Web 镜像时，按[升级与回退操作卡](image-upgrade.md)核对版本和原卷。
 
 以下章节用于从源码部署独立的 Linux 实例，请使用另一份仓库目录和数据库。
 
@@ -64,11 +64,15 @@ export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
 BRIDGE_AUTH=service pnpm agent
 ```
 
+连接服务从启动它的终端读取配置，不自动加载仓库的 `.env`。若 `OPENAI_API_KEY_FILE` 指定了路径，启动时读取文件并去除首尾空白，覆盖继承的 `OPENAI_API_KEY`。文件不可读或内容为空会启动失败。仅未指定路径时才使用环境中的密钥。
+
 API 用量[单独计费](https://developers.openai.com/api/docs/quickstart)，需要具备对应模型的访问权限。可以在连接服务进程设置 `CODEX_MODEL`。需求、方案和相关代码可能发送给模型服务。切换身份时，等在途任务结束，停止原连接服务，启动另一种服务，再用匹配的命令启动 Web。系统不会自动切换计费方式。
 
 ## 本机 PostgreSQL
 
-仅用于源码部署。已有独立 PostgreSQL 17 数据库时，应用角色需要能在 public 模式下建表。请在**终端二**按实际情况填写连接信息。下面以已有实例为例。环境变量 `PGPASSWORD` 优先于密码文件，请先取消设置。
+仅用于源码部署。已有独立 PostgreSQL 17 数据库时，应用角色需要能在 public 模式下建表。请在**终端二**按实际情况填写连接信息。
+
+宿主 Web 启动时会加载仓库的 `.env`。连接池优先使用非空的 `PGPASSWORD`，否则读取 `PG_PASSWORD_FILE` 指定的文件，默认路径为 `.local/pg-password`。使用文件前，确认 `.env` 没有设置 `PGPASSWORD`，再取消终端里继承的值。以下示例用于已有数据库。
 
 ```sh
 unset PGPASSWORD
@@ -89,7 +93,7 @@ CREATE DATABASE atoms OWNER atoms;
 SQL
 ```
 
-此时应用可以直接使用默认连接参数。妥善保管 `.local/pgdata` 和配套的 `.local/pg-password`。不要替换现有数据库的密码文件。
+此时应用可以直接使用默认连接参数。妥善保管 `.local/pgdata` 和配套的 `.local/pg-password`。单独更改文件不会更新数据库角色口令。轮换时应在维护窗口内暂停读写，同步更新角色口令和凭据文件，重启 Web 并检查连接。若原文件遗失，先从安全备份恢复。
 
 ## 终端二从源码构建
 
@@ -140,7 +144,7 @@ export PORT=5173 PG_LOCAL_PORT=55432
 
 服务离线或模式不兼容时，核对身份、套接字和端口。检查通过只说明连接正常，无法确认模型权限和额度。可先保存草稿，准备使用额度时再点「先看方案」。
 
-- 密钥模式下，若 `availability` 为 `login`，请检查 `OPENAI_API_KEY_FILE` 路径、读取权限和密钥授权，无需运行 `codex login`。密钥文件只在启动时读取。更换密钥后，等任务结束，在终端一按 Ctrl+C 停止连接服务。如路径有变，先更新环境变量。然后执行 `BRIDGE_AUTH=service pnpm agent`。
+- 密钥模式下，若 `availability` 为 `login`，请检查 `OPENAI_API_KEY_FILE` 路径、读取权限和密钥授权，无需运行 `codex login`。轮换前先暂停新请求、等在途任务结束，在终端一按 Ctrl+C 停止连接服务。更新私有文件，路径有变时重新导出该变量，再执行 `BRIDGE_AUTH=service pnpm agent`。仅重启 Web 不会让连接服务重新读取密钥。
 - 若状态为 `limit`，请核对当前模式的用量和频率限制。鉴权或限流提示最多保留 60 秒。回到 `ready` 并不保证额度恢复，也不会自动重发任务。排除原因后再手动重试。
 
 **源码部署**等任务结束后按 Ctrl+C 停止 Web，重新启动时使用原来的配置。只有按上面步骤新建了本机数据库的用户，才需要在同一目录用 [pg_ctl](https://www.postgresql.org/docs/17/app-pg-ctl.html) 暂停和重启该数据库。
