@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { on, once } from 'node:events'
+import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer, type RequestListener, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 import { provider } from '../server/provider.ts'
-import type { AgentBrief, Job } from '../shared/contracts.ts'
+import type { AgentBrief, Job, StartJob, Workspace } from '../shared/contracts.ts'
 import { setup } from './support/db.ts'
 
 const protocol = { 'x-atoms-protocol': BRIDGE_PROTOCOL }
@@ -19,8 +19,8 @@ const started = '{"type":"started"}\n'
 const result = JSON.stringify({ type: 'result', result: plan }) + '\n'
 
 async function bridge(t: TestContext, handler?: RequestListener) {
-  const dir = await mkdtemp(join(tmpdir(), 'atoms-'))
-  const path = join(dir, 'agent.sock')
+  const dir = await mkdtemp(join(tmpdir(), 'b-'))
+  const path = join(dir, 's')
   const server = createServer(handler)
   t.after(async () => {
     try {
@@ -148,34 +148,95 @@ for (const cancel of [true, false]) {
   })
 }
 
-test('a build job persists stages from the local bridge', async t => {
+test('bridge builds persist stages and isolate suggestions by version', { timeout: 15000 }, async t => {
+  const suggestions = [
+    { label: '重置', instruction: '增加重置按钮' },
+    { label: '减一', instruction: '增加减一按钮' },
+  ]
+  const first = { html: '<output>0</output>', css: '', js: '' }
+  const second = { ...first, html: '<output>0</output><button>重置</button>' }
+  const builds = [
+    { ...plan, files: first, suggestions },
+    { ...plan, files: second, suggestions: [suggestions[1], { label: '过长', instruction: '长'.repeat(241) }] },
+  ]
+  let calls = 0
   const client = await bridge(t, (req, res) => {
+    req.resume()
     if (req.url === '/ready') {
       res.writeHead(200, { ...protocol, 'x-atoms-availability': 'ready' }).end('local')
       return
     }
-    req.resume()
-    const files = { html: '<output>0</output>', css: '', js: '' }
-    res.writeHead(200, protocol).end(started + JSON.stringify({ type: 'result', result: { ...plan, files } }) + '\n')
+    if (req.url !== '/generate' || req.method !== 'POST') return res.writeHead(404).end()
+    const result = builds[calls++]
+    if (!result) return res.writeHead(500).end()
+    res.writeHead(200, protocol).end(started + JSON.stringify({ type: 'result', result }) + '\n')
   })
-  const { request, runner } = await setup(t, client)
+  const { request } = await setup(t, client)
   const id = randomUUID()
-  const jobId = randomUUID()
-  assert.equal((await request('POST', '', { id, prompt })).status, 201)
-  const events = on(runner.events, jobId, { signal: AbortSignal.timeout(5000) })
-  try {
-    const submit = await request('POST', id + '/jobs', { id: jobId, kind: 'build', instruction: prompt, baseId: null })
+  const jobs = id + '/jobs'
+  const create = await request('POST', '', { id, prompt })
+  assert.equal(create.status, 201)
+
+  async function build(input: StartJob) {
+    const submit = await request('POST', jobs, input)
     assert.equal(submit.status, 202)
-    for await (const _event of events) {
-      const job: Job = await (await request('GET', id + '/jobs/' + jobId)).json()
-      if (job.status === 'running') continue
-      assert.equal(job.status, 'complete')
-      assert.deepEqual(job.events.map(e => e.stage), ['accepted', 'generating', 'checking', 'complete'])
-      assert.equal(job.notes, plan.notes)
-      return
-    }
-    assert.fail('Missing terminal job event')
-  } finally {
-    await events.return!()
+    assert.equal('suggestions' in await submit.json(), false)
+    const path = jobs + '/' + input.id
+    const stream = await request('GET', path + '/events')
+    assert.equal(stream.status, 200)
+    assert.match(stream.headers.get('content-type') ?? '', /^text\/event-stream/)
+    const snapshots: Job[] = (await stream.text()).split('\n')
+      .filter(line => line.startsWith('data:')).map(line => JSON.parse(line.slice(5)))
+    for (const snapshot of snapshots) assert.equal('suggestions' in snapshot, false)
+    const job: Job = await (await request('GET', path)).json()
+    assert.equal(job.status, 'complete')
+    assert.equal(job.id, input.id)
+    assert.deepEqual(job.events.map(e => e.stage), ['accepted', 'generating', 'checking', 'complete'])
+    assert.equal(job.notes, plan.notes)
+    assert.deepEqual(snapshots.at(-1), job)
+
+    const workspace: Workspace = await (await request('GET', id + '/workspace')).json()
+    assert.equal(workspace.active?.id, input.id)
+    for (const item of [...workspace.jobs, ...workspace.versions]) assert.equal('suggestions' in item, false)
+    return { workspace, job }
   }
+
+  const baseId = randomUUID()
+  const { workspace } = await build({
+    id: baseId, kind: 'build', instruction: prompt, baseId: null, revision: (await create.json()).project.revision,
+  })
+  assert.deepEqual(workspace.active?.suggestions, suggestions)
+  assert.deepEqual(workspace.active?.files, first)
+  const values = { suggestions: ['用户记录'] }
+  assert.equal((await request('PUT', id + '/data', { versionId: baseId, revision: 0, values })).status, 200)
+
+  const next: StartJob = {
+    id: randomUUID(), kind: 'build', instruction: '增加重置按钮', baseId, revision: workspace.project.revision,
+  }
+  const { workspace: updated, job } = await build(next)
+  assert.equal(updated.active?.suggestions, null)
+  assert.deepEqual(updated.active?.files, second)
+  assert.deepEqual(updated.data.values, values)
+  assert.equal(updated.versions.length, 2)
+  assert.equal(updated.jobs.length, 2)
+  const version = async (key: string) => (await request('GET', id + '/versions/' + key)).json()
+  assert.deepEqual((await version(baseId)).suggestions, suggestions)
+  assert.deepEqual(await version(next.id), updated.active)
+
+  const replay = { ...next, revision: workspace.project.revision + 100 }
+  const repeated = await request('POST', jobs, replay)
+  assert.equal(repeated.status, 200)
+  assert.deepEqual(await repeated.json(), job)
+  const conflict = await request('POST', jobs, { ...next, instruction: '改变颜色' })
+  assert.equal(conflict.status, 409)
+  assert.equal((await conflict.json()).code, 'CONFLICT')
+  const last = String(job.events.length)
+  const reconnect = await request('GET', jobs + '/' + next.id + '/events', undefined, { 'Last-Event-ID': last })
+  assert.equal(reconnect.status, 200)
+  const frame = (await reconnect.text()).trim().split('\n')
+  assert.equal(frame.length, 2)
+  assert.equal(frame[0], 'id: ' + last)
+  assert.match(frame[1]!, /^data: /)
+  assert.deepEqual(JSON.parse(frame[1]!.slice(6)), job)
+  assert.equal(calls, 2)
 })
