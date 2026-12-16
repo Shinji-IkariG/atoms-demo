@@ -28,8 +28,9 @@ test('每次选择只预填对应需求，按钮不会提交表单', () => {
     button.props.onClick()
   }
   assert.equal(picked.length, 3)
-  assert.match(picked[0]!, /客户.*图文稿.*脚本.*日历.*待办.*改期/)
-  assert.match(picked[1]!, /设备.*派给.*验收.*退回.*再次提交/)
+  assert.deepEqual(children.map((el:{ props:{ children:string } }) => el.props.children), ['读书会报名', '器材借还', '接星星小游戏'])
+  assert.match(picked[0]!, /读书会.*名额.*候补.*取消.*最早.*转正.*签到.*到场人数/)
+  assert.match(picked[1]!, /器材.*数量.*超量.*分批归还.*送修.*修复.*可借库存.*刷新/)
   assert.match(picked[2]!, /小游戏.*加一分.*结束.*再玩/)
 })
 
