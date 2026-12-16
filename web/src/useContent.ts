@@ -27,28 +27,25 @@ function failure(status:number) {
 export function useContent(channel:RefObject<MessagePort | null>, scope:Scope) {
   const { enabled, projectId, versionId, revision } = scope
   const [dialog, show] = useState<Dialog | null>(null)
+  const pageHidden = useRef(false)
   const last = useRef(-1)
   const receive = useRef<(request:Request)=>void>(() => {})
+  const available = () => enabled && !pageHidden.current && !document.hidden && document.hasFocus()
   // Each effect owns its own request. A stale callback cannot settle a newer one.
   useLayoutEffect(() => {
-    let active = enabled && !document.hidden
     let dismiss: (()=>void) | undefined
-    function access() {
+    function access(active:boolean) {
+      if (!active) dismiss?.()
       channel.current?.postMessage({ type:'content-access', enabled:active })
     }
-    function revoke() {
-      active = false
-      dismiss?.()
-      access()
-    }
-    function visibility() {
-      if (document.hidden) return revoke()
-      active = enabled
-      access()
-    }
-    access()
-    window.addEventListener('pagehide', revoke)
-    window.addEventListener('pageshow', visibility)
+    function visibility() { access(available()) }
+    function hide() { pageHidden.current = true; visibility() }
+    function restore() { pageHidden.current = false; visibility() }
+    visibility()
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', restore)
+    window.addEventListener('focus', visibility)
+    window.addEventListener('blur', visibility)
     document.addEventListener('visibilitychange', visibility)
     receive.current = ({ token, instruction, input }) => {
       const port = channel.current
@@ -57,7 +54,7 @@ export function useContent(channel:RefObject<MessagePort | null>, scope:Scope) {
       function reply(result:{error:string} | {text:string}) {
         if (port === channel.current) port?.postMessage({ type:'content-result', token, ...result })
       }
-      const allowed = () => active && !document.hidden && channel.current === port
+      const allowed = () => available() && channel.current === port
       // The port identifies the frame. Focus may still be moving when a click posts a request.
       // Sending also requires a separate trusted click in the host dialog.
       if (!allowed() || dismiss || document.querySelector('dialog[open]') || !navigator.userActivation?.isActive) {
@@ -110,11 +107,13 @@ export function useContent(channel:RefObject<MessagePort | null>, scope:Scope) {
       show({ instruction, input, confirm, cancel, waiting:false })
     }
     return () => {
-      revoke()
-      window.removeEventListener('pagehide', revoke)
-      window.removeEventListener('pageshow', visibility)
+      access(false)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', restore)
+      window.removeEventListener('focus', visibility)
+      window.removeEventListener('blur', visibility)
       document.removeEventListener('visibilitychange', visibility)
     }
   }, [channel, enabled, projectId, versionId, revision])
-  return { receive, dialog, available:enabled && !document.hidden }
+  return { receive, dialog, available }
 }

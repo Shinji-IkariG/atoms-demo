@@ -12,3 +12,5 @@
 }
 .content-fields pre + h3 { margin-top:14px; }
 .content-consent footer { display:flex; justify-content:flex-end; gap:12px; }
+.content-origin { overflow-wrap:anywhere; }
+.content-consent footer .tool { min-width:6em; justify-content:center; }

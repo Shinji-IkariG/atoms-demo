@@ -91,7 +91,7 @@ test('应用内生成仅接受当前端口的单次响应，支持点击和回�
 })
 
 test('缺少授权和自动检查副本无法开启生成', async ({page}) => {
-  for (const flags of [{}, {contentAI:true,verify:true}, {contentAI:true,historical:true}]) {
+  for (const flags of [{}, {contentAI:false}, {contentAI:true,contentGrant:false}, {contentAI:true,contentGrant:true,verify:true}, {contentAI:true,contentGrant:true,historical:true}]) {
     const app = await mount(page, flags)
     await expect(app.locator('div')).toHaveText('false')
     await send(page, {type:'content-access', enabled:true})
@@ -101,7 +101,7 @@ test('缺少授权和自动检查副本无法开启生成', async ({page}) => {
   }
 })
 
-test('直接点按可以申请，延迟调用被拒绝，超时释放并忽略迟到响应', async ({page}) => {
+test('直接点按可以申请，延迟调用被拒绝，等宿主超时后释放并忽略迟到响应', async ({page}) => {
   await page.clock.install()
   const app = await mount(page, {contentAI:true})
   const button = app.locator('#direct')
@@ -112,6 +112,10 @@ test('直接点按可以申请，延迟调用被拒绝，超时释放并忽略�
   await button.click()
   await expect.poll(() => requests(page)).toHaveLength(1)
   await page.clock.fastForward(75001)
+  await button.click()
+  await expect(output).toContainText('等待')
+  expect(await requests(page)).toHaveLength(1)
+  await send(page, {type:'content-result', token:'1', error:'生成超时'})
   await expect(output).toContainText('超时')
   await button.click()
   await expect.poll(() => requests(page)).toHaveLength(2)

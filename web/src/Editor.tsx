@@ -120,7 +120,7 @@ export function Editor({ initial, standalone }: Props) {
   function view(item: VersionInfo) { setHistory(false); void state.view(item) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') escape()
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) escape()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -142,9 +142,9 @@ export function Editor({ initial, standalone }: Props) {
   function canvas() {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
-      projectId={id} revision={project.revision}
-      contentEnabled={workspace.contentEnabled === true && project.activeId === version.id &&
-        !past && !running && !pending && !changed && !history && tab === 'preview' &&
+      projectId={id} projectTitle={title} revision={project.revision}
+      contentGrant={workspace.contentEnabled === true && project.activeId === version.id && !past}
+      contentEnabled={!past && !running && !pending && !changed && !history && tab === 'preview' &&
         (standalone || !mobile || mobilePreview)}
       data={workspace.data} dataQueue={queue} inspect={inspecting} historical={!!past}
       onSelect={selected} onEscape={escape} onReload={state.refresh}/>

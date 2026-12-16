@@ -249,7 +249,6 @@ async function initialize(e) {
   const trim = Function.call.bind(String.prototype.trim)
   const wellFormed = Function.call.bind(String.prototype.isWellFormed)
   const forbidden = RegExp.prototype.exec.bind(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u)
-  const cancelTimer = window.clearTimeout.bind(window)
   const Failure = Error
   const RequestPromise = Promise
   // Mirrors shared/content.ts and shared/limits.ts in this standalone document.
@@ -257,8 +256,9 @@ async function initialize(e) {
     return typeof value === 'string' && value.length <= limit && wellFormed(value) &&
       !!trim(value) && !forbidden(value)
   }
-  const capable = !checking && !e.data.historical && e.data.contentAI === true
-  let enabled = capable
+  const grant = own(e.data, 'contentGrant') ? e.data.contentGrant : e.data.contentAI
+  const capable = !checking && !e.data.historical && grant === true
+  let enabled = capable && e.data.contentAI === true
   let sequence = 0
   let pending = null
   let gesture = null
@@ -268,7 +268,6 @@ async function initialize(e) {
     if (!pending) return
     const request = pending
     pending = null
-    cancelTimer(request.timer)
     if (error) request.reject(new Failure(error))
     else request.resolve(text)
   }
@@ -281,7 +280,8 @@ async function initialize(e) {
     access(false)
     port.onmessage = null
   }
-  addEventListener('pagehide', closeContent)
+  // A cached page keeps its port. Only the host may re-enable it on pageshow.
+  addEventListener('pagehide', event => event.persisted ? access(false) : closeContent())
   port.addEventListener('close', closeContent)
   port.onmessageerror = closeContent
 
@@ -319,8 +319,8 @@ async function initialize(e) {
       if (!available() || pending || sequence >= 999999999999) throw new Failure(unavailable)
       const token = '' + (++sequence)
       return new RequestPromise((resolve, reject) => {
-        const timer = delay(() => finish('生成超时，请手动编辑。'), 75000)
-        pending = {token, resolve, reject, timer}
+        // Only the host knows when consent starts the request deadline.
+        pending = {token, resolve, reject}
         try { send({type:'content-request', token, instruction, input}) }
         catch { finish(unavailable) }
       })

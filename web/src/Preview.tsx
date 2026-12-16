@@ -8,7 +8,7 @@ import type { useAppData } from './useAppData.ts'
 
 export type Selection = { selector: string, tag: string }
 type Props = {
-  projectId:string, revision:number, contentEnabled:boolean,
+  projectId:string, projectTitle:string, revision:number, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
   onSelect: (selection: Selection) => void, onEscape: () => void, onReload: () => void,
   dataQueue: ReturnType<typeof useAppData>,
@@ -22,9 +22,10 @@ export function Preview(props: Props) {
   latest.current = props
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const grant = props.contentGrant && version.contentAI === true && !historical
   const content = useContent(channel, {
     projectId:props.projectId, revision:props.revision, versionId:version.id,
-    enabled:props.contentEnabled && version.contentAI === true && !historical && !inspect && !error,
+    enabled:grant && props.contentEnabled && !inspect && !error,
   })
   const [storageError, setStorageError] = useState('')
   const alive = useRef(true)
@@ -60,7 +61,7 @@ export function Preview(props: Props) {
     channel.current = port1
     port1.onmessage = receive
     element.contentWindow.postMessage({
-      type: 'mount', contentAI:content.available, files: version.files, values: initial.current.values, inspect,
+      type: 'mount', historical, contentGrant:grant, contentAI:content.available(), files: version.files, values: initial.current.values, inspect,
     }, '*', [port2])
   }
   useLayoutEffect(() => {
@@ -75,7 +76,7 @@ export function Preview(props: Props) {
   }, [])
   useEffect(() => { channel.current?.postMessage({ type:'inspect', active: inspect }) }, [inspect, ready])
   return <div className="frame-root">
-    {content.dialog && <ContentConsent {...content.dialog}/>}
+    {content.dialog && <ContentConsent projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
     <iframe title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
       onLoad={e => mount(e.currentTarget)} src="/sandbox"/>
     {!ready && !error && <div className="frame-loading">
