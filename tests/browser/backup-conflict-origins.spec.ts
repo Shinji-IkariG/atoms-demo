@@ -26,6 +26,7 @@ async function checkFile(page:Page, label:string, included:string, excluded:stri
   const target = button(page,label)
   const file = await test.step(`下载：${label}（${included}）`, async () => {
     await expect(target).toBeVisible()
+    await previewPainted(page)
     const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -75,7 +76,6 @@ test('发稿冲突后暂存只保留本页新增，数据面板和恢复窗口�
   else await previous.click()
   await button(other,'恢复此版').click()
   await expect(other.getByRole('dialog',{ name:'恢复版本' })).toBeVisible()
-  await previewPainted(other)
   await checkFile(other,'导出当前数据',a,b)
   await other.close()
 })

@@ -1,7 +1,8 @@
 import { pathToFileURL } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { previewPainted } from './session.ts'
 
-test('离线放弃编辑后保留输入提示和成功写入次数', async ({ page, context }, info) => {
+test('离线放弃编辑后保留输入提示和成功写入次数', async ({ page, context, isMobile }, info) => {
   const id = '11111111-1111-4111-8111-111111111111'
   const files = {
     html:'<button id="edit">编辑</button><form hidden><input aria-label="剧名"><button type="button">保存</button><button type="button">放弃</button></form>',
@@ -47,8 +48,10 @@ test('离线放弃编辑后保留输入提示和成功写入次数', async ({ pa
   const edit = app.getByRole('button', { name:'编辑' })
   const title = app.getByLabel('剧名')
   async function openEditor() {
-    // Avoid coordinate hit testing while the offline iframe is mounting.
-    await edit.press('Enter')
+    await expect(edit).toBeVisible()
+    await previewPainted(page)
+    if (isMobile) await edit.tap()
+    else await edit.press('Enter')
     await expect(title).toBeVisible()
   }
   const save = app.getByText('保存')
