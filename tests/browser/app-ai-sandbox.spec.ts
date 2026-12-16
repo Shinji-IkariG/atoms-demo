@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { previewPainted } from './session.ts'
 
 declare global {
   interface Window {
@@ -41,6 +42,7 @@ async function mount(page: Page, flags: Record<string, boolean | undefined>) {
   }, flags)
   const app = page.frameLocator('iframe[src="/sandbox"]')
   await expect(app.locator('output')).not.toBeEmpty()
+  await previewPainted(page)
   return app
 }
 const send = (page: Page, data: unknown) => page.evaluate(data => window.mockPort.postMessage(data), data)
