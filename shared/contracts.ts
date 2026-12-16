@@ -47,7 +47,16 @@ export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true
   original: prompt, current: sourceFiles.nullable(), previousScenario: scenario.nullish(),
 })
 export const agentPlan = z.strictObject({ title, notes: prompt })
-export const agentBuild = agentPlan.extend({ files: sourceFiles, scenario: scenario.nullish().catch(null) })
+export const nextStep = z.strictObject({
+  label: text.trim().min(1).max(24),
+  instruction: text.trim().min(1).max(240),
+})
+// Optional, per-version suggestions never invalidate a usable generated application.
+export type NextStep = z.infer<typeof nextStep>
+export const agentBuild = agentPlan.extend({
+  files: sourceFiles, scenario: scenario.nullish().catch(null),
+  suggestions:z.array(nextStep).max(2).nullish().catch(null),
+})
 export type CreateProject = z.infer<typeof createProject>
 export type ForkProject = z.infer<typeof forkProject>
 export type UpdateProject = z.infer<typeof updateProject>
@@ -95,6 +104,7 @@ export interface Version extends VersionInfo {
   files: SourceFiles
   scenario: Scenario | null
   previousScenario: Scenario | null
+  suggestions?: NextStep[] | null
 }
 export type AppState = Pick<SaveState, 'values' | 'revision'>
 export interface Workspace {
