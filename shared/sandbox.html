@@ -42,8 +42,7 @@ async function initialize(e) {
     const style = getComputedStyle(el)
     return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
   }
-  function clickable(el) {
-    if (getComputedStyle(el).pointerEvents === 'none') return false
+  function unobstructed(el) {
     // The verification frame is offscreen. Hit-test only its own viewport.
     el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})
     const rect = el.getBoundingClientRect()
@@ -56,17 +55,20 @@ async function initialize(e) {
   async function check() {
     let step = 0
     let overflow = null
+    let stableWrites = 0
+    const requiredWrites = 4
     function finish(result) {
       if (reported) result = 'runtime'
       else if (exceeded) result = 'storage'
-      const stored = writing && result === 'ok' && wrote && includesMarker(data)
+      const stored = writing && result === 'ok' && stableWrites >= requiredWrites && includesMarker(data)
       if (stored) pair.postMessage(data)
       if (writing) pair.close()
       send({ type:'observation', result, overflow, step, wrote, retained:reading && retained && markerKeys.size > 0 && [...markerKeys].every(key => includesMarker(data[key])), matched:reading ? markerKeys.size > 0 : !!stored })
     }
     const tooWide = () => document.documentElement.scrollWidth > innerWidth + 3
     if (reading) {
-      // Wait for async initialization and require a stable display, not a flash.
+      // 14 ticks take 1050ms and leave 10 ticks for async initialization.
+      const requiredMatches = 14
       step = 1
       let matches = 0
       for (let poll = 0; poll < 24; poll++) {
@@ -74,9 +76,9 @@ async function initialize(e) {
         if (reported || exceeded) return finish('runtime')
         let el
         try { el = document.querySelector(steps[0].selector) } catch { return finish('missing') }
-        const displayed = visible(el) && (el.innerText ?? el.textContent ?? '').includes(marker)
+        const displayed = visible(el) && unobstructed(el) && (el.innerText ?? el.textContent ?? '').includes(marker)
         matches = displayed && markerKeys.size > 0 ? matches + 1 : 0
-        if (matches >= 8) {
+        if (matches >= requiredMatches) {
           overflow = tooWide()
           return finish('ok')
         }
@@ -141,7 +143,7 @@ async function initialize(e) {
         failure = 'mismatch'
         if (action.action === 'click') {
           if (typeof el.click !== 'function') break
-          if (!clickable(el)) { failure='disabled'; continue }
+          if (getComputedStyle(el).pointerEvents === 'none' || !unobstructed(el)) { failure='disabled'; continue }
           // An earlier result already present before a no-op click is insufficient.
           if (step === firstGoal) observedUnmet = !goals.every(satisfied)
           el.click()
@@ -171,12 +173,11 @@ async function initialize(e) {
     if (steps.length && !observedUnmet) return finish('mismatch')
     if (writing) {
       // Allow debounced saves and require the marker to survive the next few ticks.
-      let stable = 0
       for (let poll = 0; poll < 18; poll++) {
         await wait(75)
         if (reported || exceeded) return finish('runtime')
-        stable = wrote && includesMarker(data) ? stable + 1 : 0
-        if (stable >= 4) break
+        stableWrites = wrote && includesMarker(data) ? stableWrites + 1 : 0
+        if (stableWrites >= requiredWrites) break
       }
     } else await wait(180)
     overflow = overflow || tooWide()
