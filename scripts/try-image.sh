@@ -108,21 +108,21 @@ if [[ $has_network == true ]]; then
     [[ $id == "$web" || $id == "$db" ]] || foreign
   done
 fi
-password=.local/pg-password
-[[ ! -L $password ]] || fail '密码文件不能为链接。'
+password_path=.local/pg-password
+[[ ! -L $password_path ]] || fail '密码文件不能为链接。'
 if [[ $action == start && $running == false ]]; then
   if { command -v lsof >/dev/null && lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN >/dev/null; } ||
      { command -v ss >/dev/null && [[ -n $(ss -H -ltn "sport = :$PORT") ]]; }; then
     fail "端口 $PORT 已占用。请换用 PORT=25173 scripts/try-image.sh。"
   fi
 fi
-if [[ ! -e $password ]]; then
+if [[ ! -e $password_path ]]; then
   [[ $has_resources == false && -z $ids ]] || fail '已有项目缺少原 .local/pg-password，请从备份恢复原文件。'
   [[ $action == start ]] || fail '当前没有可停止的项目。'
-  (set -C; od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n' > "$password")
+  (set -C; od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n' > "$password_path")
 fi
-[[ -f $password && -s $password && -r $password && -O $password ]] || fail '密码文件为空、不可读或所有者不匹配，请核对原文件。'
-mode=$(stat -c '%a:%h' "$password" 2>/dev/null || stat -f '%Lp:%l' "$password")
+[[ -f $password_path && -s $password_path && -r $password_path && -O $password_path ]] || fail '密码文件为空、不可读或所有者不匹配，请核对原文件。'
+mode=$(stat -c '%a:%h' "$password_path" 2>/dev/null || stat -f '%Lp:%l' "$password_path")
 [[ $mode == 600:1 ]] || fail '原密码文件应为单一普通文件，权限 0600。'
 if [[ $action == down ]]; then compose down; exit; fi
 if [[ -n $web ]]; then
