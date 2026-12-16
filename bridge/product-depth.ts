@@ -88,13 +88,28 @@ function reviewScope(brief: AgentBrief) {
   return { text, journey, connected, count, operational }
 }
 
+// A single workflow can affect many records or apply the same effect twice.
+function needsConsistencyReview(text: string) {
+  const batch = /批量|成批|整批|\b(?:bulk|batch)\b/.test(text)
+  const correction = /补签|补录|更正|冲正|撤销|回滚|\b(?:correct(?:ions?|ed|ing)?|backfill|reverse|undo|roll back)\b/.test(text)
+  const effect = /出入库|出库|入库|扣减|扣款|扣除|退款|转账|核销|发放|\b(?:stock movements?|deduct\w*|debits?|charges?|refunds?|transfers?|redeem\w*)\b/.test(text)
+  const aggregate = /(?:重算|重新计算|更新|重计|核对).*(?:结存|库存|余额|人数|合计|总额|总数)|\b(?:recalculate|recompute|update|reconcile|recount)\b.*\b(?:balances?|stock|inventory|headcounts?|attendance|totals?|counts?)\b/.test(text)
+  const once = /防重|去重|幂等|重复(?:提交|扣|计|发|入账|处理)|\b(?:idempoten\w*|duplicates?|twice|double[ -]?(?:count|charg|deduct)\w*|exactly once)\b/.test(text)
+  const write = /导入|入账|提交|写入|\b(?:imports?|postings?|submit|writes?)\b/.test(text)
+  return (effect && (once || correction)) ||
+    (aggregate && (batch || correction)) ||
+    (once && (correction || (batch && write)))
+}
+
 // If an unfamiliar line of business surfaced only during design, still budget
 // an independent review of the linked responsibilities. No additional features.
 export function needsProductReview(brief: AgentBrief, design?: Blueprint | null) {
-  if (brief.current || !design?.architecture) return false
+  if (brief.current) return false
   const scope = reviewScope(brief)
   if (!scope) return false
   const { text, journey, connected, count, operational } = scope
+  if (needsConsistencyReview(text)) return true
+  if (!design?.architecture) return false
   const singleEntry = /(?:登记|录入|记录|\b(?:register|log|record) )[^、]{1,24}$/.test(text) && !/、|\band\b/.test(text)
   const controls = /筛选|搜索|导出|排序|增删改查|\b(?:filter|search|export|sort|crud)\b/.test(text)
   if ((controls || singleEntry) && !journey && !connected && count < 2) return false
