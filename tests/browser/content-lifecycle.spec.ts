@@ -13,6 +13,11 @@ const files = {
     }
   `,
 }
+// Allow browser hit testing and keyboard routing to catch up with modal focus changes.
+async function afterPaint(page:Page) {
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
 async function open(page:Page, hidden = false) {
   await page.route('**/api/projects/*/workspace', async route => {
     const response = await route.fetch()
@@ -51,6 +56,47 @@ async function open(page:Page, hidden = false) {
   const dialog = page.getByRole('dialog')
   return { button, access, output:frame.locator('output'), dialog, confirm:dialog.getByText('确认并发送'), calls, gate }
 }
+
+test('预览与确认按钮同坐标连点不会发送，重新申请后可用回车确认', async ({page,isMobile}) => {
+  await page.clock.install()
+  const {button, output, dialog, confirm, calls, gate} = await open(page)
+  await button.evaluate(element => {
+    element.style.cssText = 'position:fixed;inset:0;width:100%;height:100%'
+  })
+  // Measure the host target, then return to the same preview with consent already unlocked.
+  await button.click()
+  await expect(confirm).toBeEnabled()
+  const box = (await confirm.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.keyboard.press('Escape')
+  await expect(output).toHaveText('已取消生成。')
+
+  await expect(dialog).toHaveCount(0)
+  await afterPaint(page)
+  await button.click({trial:true})
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
+  const tap = () => isMobile ? page.touchscreen.tap(x,y) : page.mouse.click(x,y)
+  await tap()
+  await expect(confirm).toBeVisible()
+  expect(await confirm.evaluate((el, [x,y]) => document.elementFromPoint(x,y) === el, [x,y] as const)).toBe(true)
+  await tap()
+  await page.clock.fastForward(449)
+  const cancel = dialog.getByText('取消',{exact:true})
+  await expect(cancel).toBeEnabled()
+  await expect(confirm).toBeDisabled()
+  expect(calls).toHaveLength(0)
+  await page.clock.fastForward(1)
+  await expect(confirm).toBeEnabled()
+  await cancel.focus()
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => calls.length).toBe(1)
+  gate.resolve()
+  await expect(output).toHaveText('已取消生成。完成')
+  expect(calls).toHaveLength(1)
+})
 
 test('确认前等待超过75秒，确认后仍可收到唯一结果', async ({page}) => {
   await page.clock.install()
@@ -112,6 +158,8 @@ test('后台首次挂载、移动切换与缓存恢复，撤权和全屏取消�
   if (!isMobile) await page.getByTitle('全屏工作区').click()
   await button.click()
   await expect(confirm).toBeVisible()
+  await expect(dialog.getByText('取消')).toBeFocused()
+  await afterPaint(page)
   await page.keyboard.press('Escape')
   await expect(output).toContainText('已取消生成')
   if (!isMobile) await expect(page.getByTitle('退出全屏')).toBeVisible()
