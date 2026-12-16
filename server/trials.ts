@@ -75,12 +75,12 @@ export function previewExample(key: PreviewKey, day?: string): TrialPreview {
         answer:'每场体验 90 分钟，安排在周六下午。', updated},
     ],
     docs:[
-      {...ref, id:'d1', title, format:'script', text:script, status:'approved'},
+      {...ref, id:'d1', title, channel:'微信视频号', format:'script', text:script, status:'approved'},
       {...ref, id:'d2', title:'蓝晒新手的第一场体验', format:'article', text:'两片喜欢的叶子，就是你要带来的全部材料。\n\n'+facts+'\n\n想把哪片叶子的脉络留在纸上？出发前，挑一片让你想起这个季节的吧。', status:'approved'},
       {...ref, id:'d3', title:'出发前的三张提示卡', format:'graphic', text:'带上两片叶子\n纸张和工具由工作室提供\n周六下午，给自己留出 90 分钟', status:'draft'},
       {...ref, id:'d4', title:'河畔工作室 · 预告片', parentId:'d1', format:'video', text:script, status:'draft'},
     ],
-    tasks:[{id:'p1', docId:'d1', brandId, title, format:'script', text:script, status:'planned',
+    tasks:[{id:'p1', docId:'d1', brandId, title, channel:'微信视频号', format:'script', text:script, status:'planned',
       at:date(0)+'T18:30', channel:'微信视频号', updated}],
     signals:[
       {id:'a1', brandId, question, source:'示例问答 A', date:date(0), mentioned:true, note:'河畔蓝晒社会提供纸张和工具，只需带两片叶子。'},
