@@ -1,0 +1,7 @@
+export function productImplementationGuide(): string {
+  return `Before building, privately map each approved requirement to a clickable entry, a user action, a visible business outcome and a way back to reopen or revise the result. Keep a single task focused. Choose structure from the approved workflow, never a keyword.
+For related workflows, give each a distinct, directly reachable view with its own controls and shared state. Link records by stable IDs. Preserve the selected context across views and keep unrelated records separate. Reflect edits in every affected list, detail, count and chart from the same data.
+Give each deliverable type its own editable fields, validation and usable result. Renaming one generic form is insufficient. Let users open an existing record and start the next approved action directly from it. Carry relevant values forward, let them edit and complete that step independently, and link the outcome back to its source.
+Wire every control. No dead navigation, fake charts, invented user data or simulated success. Preserve sharing and permissions. Use only approved capabilities with required consent. On failure or cancellation keep prior work editable and explain how to retry.
+Design acceptance checks around observable outcomes. For collections, create two records, change one, complete a linked step where applicable, return and reopen. Check the actual values in affected views and verify the other record stayed unchanged. Adapt checks to the approved scope.`;
+}
