@@ -22,3 +22,12 @@
 .decision-trace summary { padding:10px 0; color:var(--purple); font-weight:600; cursor:pointer; }
 .decision-trace dd { white-space:pre-wrap; }
 .decision-trace button { margin-bottom:12px; white-space:normal; text-align:left; }
+
+.intent-view .approved-criteria { margin:12px 0 18px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; }
+.approved-criteria h3 { margin:0; }
+.approved-criteria ol { padding:0; list-style-position:inside; }
+.approved-criteria li { padding:10px 0; border-top:1px solid var(--line); }
+.approved-criteria li span { white-space:pre-wrap; }
+.approved-criteria select { display:block; margin-top:6px; max-width:100%; min-height:36px; padding:4px 8px; font:inherit; color:inherit; background:white; border:1px solid var(--line); border-radius:7px; }
+.approved-criteria button { margin-top:5px; white-space:normal; max-width:100%; }
+.approved-criteria p { font-size:13px; }

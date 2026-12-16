@@ -61,6 +61,8 @@ function deletesRecord(value: string) {
 // These operations cannot be expressed by any StudioConfig field. Skip the
 // selection/repair turns rather than treating a record action as a module veto.
 export function needsCodeEdit(brief: AgentBrief) {
+  // A marked acceptance failure concerns behavior, not a new configuration.
+  if (brief.current && !brief.plan && /^请按第 \d+ 版中我标记未达到的验收项修正应用。/m.test(brief.instruction)) return true
   return approvedWork(brief).split(/[,。;!\n]/).some(value => {
     if (brief.current && /排序|倒序|升序|降序/.test(value) &&
         !/排序(?:方式)?(?:保持)?不变|(?:保持|保留)原(?:有)?(?:的)?排序/.test(value)) return true

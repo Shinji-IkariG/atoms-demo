@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { isProposal } from '../../shared/intent-view.ts'
+import { approvedCriteria } from './approved-criteria.ts'
 import { PlanCard, OldPlan, usePlan } from './PlanCard.tsx'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
@@ -58,11 +59,11 @@ type Props = {
   plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
-  rethink: () => void, inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
+  reviewApproved?: () => void, rethink: () => void, inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send, stop, view, rethink, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -200,6 +201,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         const context = live && job.kind === 'build' && buildContext(job)
         const failed = job.status === 'failed'
         const current = active?.id === job.id
+        const criteriaCount = current && reviewApproved && job.kind === 'build' && job.status === 'complete' && job.blueprint
+          ? approvedCriteria(job.plan).length : 0
         const copied = job.kind === 'edit' && job.baseId === null
         const isPlan = job.kind === 'plan'
         const revision = revisionSummary(job.instruction)
@@ -268,6 +271,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
             </button>}
             {version && current && !running && <button type="button" className="link rethink-open" aria-haspopup="dialog"
               onClick={rethink}>按需求新建</button>}
+            {version && !!criteriaCount && <button type="button" className="link rethink-open"
+              onClick={reviewApproved}>核对原方案 · {criteriaCount} 项</button>}
             {version && current && base && !running && <button className="link compare-base"
               onClick={() => view(base)}>回看 v{base.number}，与当前 v{version.number} 对比</button>}
             {version && current && <button className="check-link" onClick={() => onCheck(version)}>

@@ -63,7 +63,7 @@ export function Editor({ initial, standalone }: Props) {
   const [history, setHistory] = useState(false)
   const details = useRef<HTMLDialogElement>(null)
   const restore = useRef<HTMLDialogElement>(null)
-  function switchToPreview(target: 'preview' | 'checks' = 'preview', completed = false) {
+  function switchToPreview(target: 'preview' | 'checks' | 'intent' = 'preview', completed = false) {
     setDesign(false)
     setTab(target)
     // A background completion should never close the keyboard on a pending message.
@@ -121,6 +121,7 @@ export function Editor({ initial, standalone }: Props) {
     return true
   }
   const inspecting = picking && canPick && tab === 'preview'
+  const canReview = canPick && !selection && !textDraft && !editingText && !inspecting && !stylePreview
   useEffect(() => {
     if (pendingPlan) setInspecting(false)
   }, [pendingPlan])
@@ -142,13 +143,14 @@ export function Editor({ initial, standalone }: Props) {
   function suggest(text: string) {
     if (!composer.current?.suggest(text)) {
       state.setError('输入框内容较长，请先整理现有文字再添加建议。')
-      return
+      return false
     }
     setInspecting(false)
     clearSelection()
     setMobilePreview(false)
     setExpanded(false)
     setHidden(false)
+    return true
   }
   function showReport(item: VersionInfo) {
     setFollowing(false)
@@ -314,6 +316,7 @@ export function Editor({ initial, standalone }: Props) {
             <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view} rethink={openRethink}
+              reviewApproved={canReview ? () => { setFollowing(false); setHistory(false); switchToPreview('intent') } : undefined}
               send={async (item, fromComposer, stagedId) => {
                 if (textDraft || editingText || stylePreview) return false
                 const reviewing = pendingPlan && (item.plan || item.kind === 'plan') ? plan.proposal : undefined
@@ -371,7 +374,7 @@ export function Editor({ initial, standalone }: Props) {
           </Suspense>}
           {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={suggest}/>}
           {tab === 'intent' && version && brief &&
-            <IntentView key={version.id} projectId={id} version={version} brief={brief} {...{ job:versionJob, jobs:workspace.jobs }}/>}
+            <IntentView key={version.id} projectId={id} version={version} brief={brief} suggest={canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>

@@ -3,20 +3,23 @@ import type { Job, VersionInfo } from '../../shared/contracts.ts'
 import type { Blueprint } from '../../shared/intent.ts'
 import { architectureRows } from '../../shared/intent-view.ts'
 import { recall, remember } from './client.ts'
+import { approvedCriteria } from './approved-criteria.ts'
+import { ApprovedCriteria } from './ApprovedCriteria.tsx'
 import './intent.css'
 
-type Props = { projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[] }
+type Props = { projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
 
 function origin(job:Job) {
   if (job.kind === 'edit') return job.baseId === null ? '项目副本' : '手动保存'
   return job.plan ? '确认计划后构建' : '直接生成'
 }
 
-export function IntentView({ projectId, version, brief, job, jobs }: Props) {
+export function IntentView({ projectId, version, brief, job, jobs, suggest }: Props) {
   const matching = job?.id === version.id ? job : jobs?.find(item => item.id === version.id)
   const source = matching?.status === 'complete' && matching.kind !== 'plan' &&
     !matching.blueprint?.questions.length ? matching : undefined
   const base = source?.baseId && jobs?.find(item => item.id === source.baseId && item.status === 'complete' && item.kind !== 'plan')
+  const criteria = approvedCriteria(source?.kind === 'build' ? source.plan : null)
   const acceptance = useRef<HTMLHeadingElement>(null)
   const key = 'acceptance-' + projectId + '-' + version.id
   const [done, setDone] = useState(() => {
@@ -32,6 +35,7 @@ export function IntentView({ projectId, version, brief, job, jobs }: Props) {
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
     <p>{brief.goal}</p>
+    {criteria.length > 0 && <ApprovedCriteria scope={projectId+'-'+version.id} number={version.number} items={criteria} suggest={suggest}/>}
     <details className="decision-trace">
       <summary>这版的依据</summary>
       <dl>
