@@ -85,3 +85,14 @@
 @media(max-width:540px) and (max-height:660px) {
   .hero:has(+ .quick-examples) .art { display:none; }
 }
+@media(max-width:540px) {
+  /* Manual trials have a single draft action in the composer. */
+  .hero:has(.create > .submit:only-child):has(+ .quick-examples) {
+    padding-block:clamp(8px,calc(5dvh - 21px),24px) 12px;
+  }
+  .hero:has(.create > .submit:only-child):has(+ .quick-examples) h1 { margin-bottom:12px; }
+}
+@media(max-width:540px) and (max-height:660px) {
+  .hero:has(.create > .submit:only-child):has(+ .quick-examples) .guides { margin-top:6px; }
+  .hero:has(.create > .submit:only-child) + .quick-examples > .section-bar { margin-bottom:4px; }
+}
