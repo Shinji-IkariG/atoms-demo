@@ -27,12 +27,13 @@ export function exportPage(title: string, version: Version) {
       iframe{display:block;width:100%;flex:1;min-height:0;border:0}
       aside,footer{flex:none;padding:3px 10px;overflow-wrap:anywhere}
       aside,footer:has(output:not(:empty)){background:#fff5db;color:#653900}
+      small:not(:empty){display:block;font-size:inherit}
       footer{background:#f1f5f4;color:#284c43;text-align:center;font-variant-numeric:tabular-nums}
     </style>`,
     '<title>应用</title></head><body>',
     version.contentAI ? '<aside>离线版无法实时生成，请手动编辑。</aside>' : '',
     '<iframe title="应用" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>',
-    '<footer><span role="status" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><output></output></footer>',
+    '<footer><span role="status" aria-describedby="edit-note" aria-live="polite" aria-atomic="true">离线副本 · 数据仅存于此浏览器</span><small id="edit-note"></small><output></output></footer>',
     '<script>',
     'const bundle=' + bundle + ';document.title=bundle.title;',
     'const frame=document.querySelector("iframe"), out=document.querySelector("output");',
@@ -40,10 +41,11 @@ export function exportPage(title: string, version: Version) {
     'frame.addEventListener("load",()=>{ const {port1,port2}=new MessageChannel();',
     'const protectedStorage="已阻止应用在加载时改写原有数据。请核对内容，再手动保存。";',
     `const receipt=document.querySelector("footer span");
+    const note=document.getElementById("edit-note");
     let writes=0, paint=0;
     function showError(message){
       cancelAnimationFrame(paint);
-      receipt.textContent="";
+      note.textContent=receipt.textContent="";
       out.textContent=message;
     }
     port1.onmessage=({data})=>{
@@ -63,6 +65,7 @@ export function exportPage(title: string, version: Version) {
         // Group rapid writes for the live region. Only completed writes count.
         cancelAnimationFrame(paint);
         paint=requestAnimationFrame(()=>{
+          note.textContent="";
           receipt.textContent="本次打开已保存到本地 "+writes+" 次";
         });
       }else if(!fault){
@@ -70,6 +73,7 @@ export function exportPage(title: string, version: Version) {
         if(data.type==="storage-full")showError("数据超过 100 KB");
         if(data.type==="offline-edit" && !out.textContent){
           cancelAnimationFrame(paint);
+          note.textContent="本次打开已成功写入本地 "+writes+" 次。最近的输入尚未确认保存，若已主动放弃，可忽略此提示。";
           receipt.textContent="本地保存待确认";
         }
       }
