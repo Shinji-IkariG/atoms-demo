@@ -31,7 +31,8 @@ export async function serve(store: Store, generator: Generator, host: string, po
     res.set('Content-Security-Policy', "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; connect-src 'none'")
     res.type('html').send(frame)
   })
-  app.use('/api', projectApi(store, runner))
+  const api = projectApi(store, runner)
+  app.use('/api', api)
   let vite: import('vite').ViteDevServer | undefined
   if (dev) {
     const { createServer } = await import('vite')
@@ -56,6 +57,7 @@ export async function serve(store: Store, generator: Generator, host: string, po
     clearInterval(timer)
     http.close()
     http.closeAllConnections()
+    await api.closeContent()
     await vite?.close()
     await runner.close()
     await store.close()
