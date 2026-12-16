@@ -20,6 +20,9 @@ export function resolvedScope(brief: AgentBrief) {
         text = ''
         focused = !/改成|改为/.test(change[0])
       }
+      // A later explicit expansion can lift a single-tool limit without losing the
+      // earlier deliverable (for example, adding another output to a single article).
+      if (/^(?:请|现在|这次|本次|我想|希望|再)*(?:升级|扩展|扩充)(?:成|为|到).{0,30}(?:工作台|工作区|平台|系统|多模块)/.test(clause)) focused = false
       if (/不要(?:做)?(?:平台|后台)|\b(?:no platform|(?:calendar|waitlist|one tool) only)\b/.test(clause)) focused = true
       const remove = exclusion.exec(clause)
       if (!remove || /支持删除|可删除|批量删除/.test(clause)) {
