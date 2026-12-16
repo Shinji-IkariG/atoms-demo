@@ -14,10 +14,18 @@ function calendar(s) {
   const pad = n => String(n).padStart(2, '0')
   const valid = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && d >= '0001-01-01' &&
     Number.isFinite(Date.parse(d)) && new Date(d).toISOString().startsWith(d)
+  const minute = d => [String(d.getFullYear()).padStart(4, '0'), pad(d.getMonth() + 1), pad(d.getDate())].join('-') +
+    'T' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+  // Round-trip local dates, including DST gaps and skipped calendar days.
+  const localTime = at => typeof at === 'string' && valid(at.slice(0, 10)) && minute(new Date(at)) === at
+  const when = at => at.replace('T', ' ')
+  const plan = t => when(t.at) + ' · ' + t.channel
+  const dirty = () => s.markDirty(true)
+  const resultTask = tasks.find(t => t.id === params.resultId)
   const edit = tasks.find(t => t.id === params.taskId)
   const focus = tasks.find(t => t.id === params.highlight)
   const today = s.today()
-  const date = (edit || focus)?.at.slice(0, 10) || (valid(params.date) ? params.date : today)
+  const date = (edit || resultTask || focus)?.at.slice(0, 10) || (valid(params.date) ? params.date : today)
   const go = data => s.go('calendar', data)
   const open = (date, highlight) => go({ date, highlight })
   const row = (...nodes) => el('div', { class: 'row' }, nodes)
@@ -30,8 +38,9 @@ function calendar(s) {
     if (!s.live()) return
     if (!active()) return s.notify('当前客户已变更，请重新打开日历。', 'error')
     if (original) {
-      const current = s.db.tasks.find(t => belongs(t) && t.id === original.id)
-      if (!current || ['updated', 'at', 'channel', 'status', 'title', 'text', 'docId']
+      const matches = s.db.tasks.filter(t => belongs(t) && t.id === original.id)
+      const current = matches[0]
+      if (matches.length !== 1 || ['updated', 'at', 'channel', 'status', 'title', 'text', 'docId', 'format', 'execution', 'markedDoneAt']
         .some(key => original[key] !== current[key]))
         return s.notify('任务已变更，请重新打开日历核对。', 'error')
     }
@@ -46,6 +55,58 @@ function calendar(s) {
   }
 
   s.main.append(note(s.brand.name + ' · 按设备本地时间排期。请手动发布并标记完成，系统不会自动发布。'))
+  function snapshot(t) {
+    const preview = el('div')
+    const toggle = event => {
+      // Disconnect the player on collapse. Its playback timer also stops on page leave.
+      preview.replaceChildren()
+      if (event.currentTarget.open && s.live() && typeof t.format === 'string' && t.format &&
+          typeof s.media === 'function') preview.append(s.media(t.format, t.title, t.text))
+    }
+    return el('details', { onToggle: toggle }, el('summary', {}, '查看稿件快照'),
+      body(t.text), btn('手动复制正文', () => s.share(t.text)), preview)
+  }
+  const completed = () => ({ status: 'done', markedDoneAt: Date.now() })
+  const recorded = t => typeof t.execution?.text === 'string' && t.execution.text.trim() &&
+    typeof t.execution.at === 'string' && typeof t.execution.planAt === 'string' && typeof t.execution.channel === 'string'
+  const originalPlan = t => recorded(t) && (t.execution.planAt !== t.at || t.execution.channel !== t.channel)
+    ? note('记录时的安排 · ' + when(t.execution.planAt) + ' · ' + t.execution.channel) : null
+
+  if (params.resultId) {
+    const task = resultTask
+    if (!task || (task.execution != null && !recorded(task))) {
+      s.main.append(s.empty('无法编辑执行结果', task ? '现有记录格式无法识别，已保留原数据。' : '找不到该任务。', back()))
+      return
+    }
+    const prior = task.execution
+    const done = task.status === 'done'
+    const at = el('input', { type: 'datetime-local', required: true, min: '0001-01-01T00:00', onInput: dirty, onChange: dirty,
+      max: '9999-12-31T23:59', value: prior?.at || minute(new Date()) })
+    const text = el('textarea', { rows: 5, value: prior?.text || '', onInput: dirty,
+      placeholder: '填写实际操作、反馈或未完成的原因' })
+    function store(event) {
+      event.preventDefault()
+      if (!s.live()) return
+      if (!text.value.trim()) return s.notify('请填写执行结果。无需记录时可返回日历直接标记完成。', 'error')
+      if (!localTime(at.value) || Date.parse(at.value) > Date.now())
+        return s.notify('请填写有效的本地执行时间，不能晚于现在。', 'error')
+      const finish = !done && event.submitter?.value === 'done'
+      const execution = { ...prior, text: text.value.trim(), at: at.value, updated: Date.now(),
+        planAt: prior?.planAt ?? task.at, channel: prior?.channel ?? task.channel }
+      const changes = finish ? { execution, ...completed() } : { execution }
+      save(replace(task, changes), finish ? '已记录结果并标记完成' : '已保存执行结果', task, task)
+    }
+    s.main.append(el('form', { class: 'panel stack', onSubmit: store },
+      el('h2', {}, prior ? '编辑执行结果' : '记录执行结果'),
+      el('strong', {}, task.title), note('计划 · ' + plan(task)), originalPlan(task), snapshot(task),
+      s.field('实际执行时间', at), s.field('执行结果', text),
+      note('结果仅供记录，不会向渠道发送内容。关闭预览前请先保存。'),
+      row(el('button', { type: 'submit', class: 'primary' }, '保存结果'),
+        !done && el('button', { type: 'submit', value: 'done' }, '保存并标记完成'),
+        btn('取消编辑', () => open(date, task.id)))))
+    return
+  }
+
   if (params.taskId || params.docId) {
     const initial = approved.find(d => d.id === params.docId)
     if (params.taskId && !edit || !params.taskId && params.docId && !initial) {
@@ -63,27 +124,22 @@ function calendar(s) {
     const time = el('input', { type: 'datetime-local', required: true,
       min: '0001-01-01T00:00', max: '9999-12-31T23:59', value: edit?.at || date + 'T09:00' })
     const channel = el('input', { required: true, value: edit?.channel || s.cfg.channels[0] || '' })
-    const dirty = () => s.markDirty(true)
     function submit(event) {
       event.preventDefault()
       if (!s.live()) return
       const at = time.value
-      const local = new Date(at)
       const doc = source()
       if (!doc || !channel.value.trim()) return s.notify('请选择稿件并填写渠道。', 'error')
-      // Local dates can normalize across a DST gap or even a skipped calendar day.
-      const localDay = [String(local.getFullYear()).padStart(4, '0'),
-        pad(local.getMonth() + 1), pad(local.getDate())].join('-')
-      if (!valid(localDay) || at !== localDay + 'T' + pad(local.getHours()) + ':' + pad(local.getMinutes()))
+      if (!localTime(at))
         return s.notify('请选择有效的本地日期和时间。', 'error')
       const changes = { at, channel: channel.value.trim() }
       if (edit) return save(replace(edit, changes), '已更新排期', edit, { ...edit, ...changes })
       const current = s.db.docs.find(d => belongs(d) && d.id === doc.id)
-      if (!current || !eligible(current) || current.title !== doc.title || current.text !== doc.text)
+      if (!current || !eligible(current) || current.title !== doc.title || current.text !== doc.text || current.format !== doc.format)
         return s.notify('稿件或审核状态已变更，请重新核对定稿。', 'error')
       const task = {
         ...changes, id: s.uid(), brandId, docId: doc.id, title: doc.title,
-        text: doc.text, status: 'planned', updated: Date.now()
+        text: doc.text, format: doc.format, status: 'planned', updated: Date.now()
       }
       save([...s.db.tasks, task], '已加入待办', null, task)
     }
@@ -92,7 +148,7 @@ function calendar(s) {
       edit ? el('strong', {}, edit.title) : s.field('已审定稿件', pick),
       s.field('计划时间', time), s.field('发布渠道', channel),
       row(s.cfg.channels.map(c => btn(c, () => { channel.value = c; dirty() }))),
-      note(edit ? '改期保留原有快照和完成状态。' : '保存时会保留以下正文和标题，后续编辑原稿不会影响排期。'),
+      note(edit ? '改期保留原有快照、执行结果和完成状态。' : '保存时会保留以下正文和标题，后续编辑原稿不会影响排期。'),
       preview, row(el('button', { type: 'submit', class: 'primary' }, edit ? '保存调整' : '保存排期'), back())))
     return
   }
@@ -139,16 +195,21 @@ function calendar(s) {
     return el('article', { class: highlighted ? 'card stack highlighted' : 'card stack', tabindex: '-1' },
       row(el('strong', {}, t.at.slice(11)), t.channel, status(t)),
       el('h3', {}, t.title),
-      el('details', {}, el('summary', {}, '查看稿件快照'), body(t.text),
-        btn('手动复制正文', () => s.share(t.text))),
-      row(btn(done ? '恢复待办' : '标记完成', () =>
-        save(replace(t, { status: done ? 'planned' : 'done' }), done ? '已恢复待办' : '已标记完成', t, t),
-      done ? 'secondary' : 'primary'),
-      btn('改期', () => go({ taskId: t.id })),
-      btn('取消计划', () => s.confirm('取消「' + t.title + '」在 ' + t.at.replace('T', ' ') +
-        ' 的计划？将删除这条记录和快照，保留原稿。', () => {
-          if (s.live()) save(s.db.tasks.filter(x => x.id !== t.id || !belongs(x)), '已取消计划', t)
-        }), 'danger')))
+      snapshot(t),
+      recorded(t) ? el('div', { class: 'stack' },
+        el('strong', {}, '执行结果 · ' + when(t.execution.at)), originalPlan(t), el('pre', {}, t.execution.text))
+        : t.execution != null ? note('现有记录格式无法识别，已保留原数据。') : done && note('未填写执行结果。'),
+      done && Number.isFinite(t.markedDoneAt) && note('标记完成时间 · ' + when(minute(new Date(t.markedDoneAt)))),
+      row(btn(recorded(t) ? '编辑结果' : '记录结果', () => go({ resultId: t.id })),
+        btn(done ? '恢复待办' : '标记完成', () =>
+          save(replace(t, done ? { status: 'planned' } : completed()),
+            done ? (recorded(t) ? '已恢复待办，保留执行结果' : '已恢复待办') : '已标记完成', t, t),
+          done ? 'secondary' : 'primary'),
+        btn('改期', () => go({ taskId: t.id })),
+        btn('取消计划', () => s.confirm('取消「' + t.title + '」在 ' + t.at.replace('T', ' ') +
+          ' 的计划？将删除这条安排、稿件快照' + (t.execution != null ? '和执行结果' : '') + '，保留原稿。', () => {
+            if (s.live()) save(s.db.tasks.filter(x => x.id !== t.id || !belongs(x)), '已取消计划', t)
+          }), 'danger')))
   }
   const selected = ordered.filter(t => t.at.startsWith(date))
   const add = () => go({ date, docId: approved[0].id })
@@ -163,8 +224,13 @@ function calendar(s) {
       selected.length ? selected.map(card) : note('当天没有安排。'))),
     stack(el('h2', {}, '全部待办 · ' + pending.length),
       pending.length ? pending.map(t => row(status(t),
-        btn(t.at.replace('T', ' ') + ' · ' + t.channel + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
+        btn(plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
         btn('改期', () => go({ taskId: t.id })))) : note('暂无待办。')))
+  const records = ordered.filter(t => recorded(t) || t.status === 'done').reverse()
+  if (records.length) s.main.append(stack(el('h2', {}, '执行记录 · ' + records.length),
+    records.map(t => row(status(t),
+      btn('查看记录 · ' + plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
+      note(recorded(t) ? '执行时间 · ' + when(t.execution.at) : '未填写执行结果')))))
   if (focus) {
     const target = s.main.querySelector('.highlighted')
     target.focus({ preventScroll: true })
