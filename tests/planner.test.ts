@@ -5,6 +5,10 @@ import { promptFor, schemaFor } from '../bridge/prompt.ts'
 
 const input = { kind: 'build', original: '预算', instruction: '计算总计', current: null } as const
 const blueprint = {
+  architecture: {
+    audience: '家庭成员', modules: ['金额录入', '预算汇总'], flow: '录入两笔金额后显示合计',
+    ai: null, recovery: '保留输入并提示修正金额',
+  },
   goal: '汇总预算', steps: ['填写两笔预算'], storage: '临时', checks: ['总计等于两笔之和'],
   limits: [], questions: [],
 }
@@ -37,6 +41,14 @@ test('strict object roots and bounded editable questions', () => {
     assert.deepEqual(intent.required, Object.keys(intent.properties))
     assert.equal(schema.required[0], 'blueprint')
     assert.equal(intent.required[0], 'questions')
+    const architecture = intent.properties.architecture
+    assert.ok(intent.required.includes('architecture'))
+    assert.deepEqual(architecture.required, ['audience', 'modules', 'flow', 'ai', 'recovery'])
+    assert.equal(architecture.additionalProperties, false)
+    const [ai, empty] = architecture.properties.ai.anyOf
+    assert.equal(empty.type, 'null')
+    assert.equal(ai.additionalProperties, false)
+    assert.deepEqual(ai.required, ['purpose', 'input', 'output'])
     assert.equal(intent.properties.questions.maxItems, 2)
     assert.equal(intent.properties.questions.items.additionalProperties, false)
   }
@@ -119,4 +131,23 @@ test('edits use current intent, approved changes and independent results', () =>
   assert.deepEqual(context.previousBlueprint, blueprint)
   assert.equal(context.approvedPlan, '改算平均值')
   assert.doesNotMatch(promptFor({ ...input, current: files, previousBlueprint: proposal.blueprint }), /如何分享/)
+})
+
+test('only previous context may omit architecture', () => {
+  const { architecture, ...legacy } = blueprint
+  const prompt = promptFor({ ...input, current: files, previousBlueprint: legacy })
+  assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)!).previousBlueprint, legacy)
+  const ai = { purpose: '撰写预算说明', input: '预算备注', output: '说明草稿' }
+  for (const value of [plan, pause, build]) {
+    const brief = value === plan ? { ...input, kind: 'plan' as const } : input
+    const parse = (design: unknown) => normalizeDecision(brief, JSON.stringify({
+      ...value, blueprint: { ...value.blueprint, architecture: design },
+    }))
+    const design = { ...architecture, ai }
+    assert.deepEqual(parse(design).blueprint?.architecture, design)
+    for (const invalid of [undefined, null, { ...architecture, modules: [] },
+      { ...architecture, ai: undefined }, { ...architecture, ai: { ...ai, output: ' ' } },
+      { ...architecture, ai: { ...ai, extra: true } }])
+      assert.throws(() => parse(invalid), { message: 'Invalid model response' })
+  }
 })
