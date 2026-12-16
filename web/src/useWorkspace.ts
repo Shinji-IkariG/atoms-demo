@@ -229,6 +229,10 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       const fresh = active?.id === item.id ? await api.workspace(id) : null
       const old = fresh?.active?.id === item.id ? null : await api.version(id, item.id)
       if (before !== dataQueue.epoch.current) { setError('刚刚收到新的应用数据，请保存后再切换。'); return }
+      // Read the live frame after loading the version so edits during the request are protected too.
+      const frame = document.querySelector('.studio .canvas iframe')
+      if (frame?.getAttribute('data-edited') === 'true' &&
+        !confirm('预览中有未保存的输入。确定放弃输入并切换版本吗？取消将保留当前输入。')) return
       if (fresh) { receive(fresh); reload(n => n+1) }
       setPast(old)
       setEdits(null)
