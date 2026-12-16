@@ -79,9 +79,9 @@ test('首轮方案经批准后选型回退，修订与独立复评分别收到�
   assert.deepEqual(after.evidence.followup,{ before:draft.files,blockers:[blocker] })
   const files = { ...draft.files, js:draft.files.js.replace(find,replace) }
   assert.deepEqual(after.candidate.files,files)
-  assert.deepEqual(before.evidence.structure,structureEvidence(draft.files))
+  assert.deepEqual(before.evidence.structure,structureEvidence(draft.files, { blueprint:draft.blueprint, scenario:draft.scenario }))
   assert.notDeepEqual(after.evidence.structure,before.evidence.structure)
-  assert.deepEqual(after.evidence.structure,structureEvidence(files))
+  assert.deepEqual(after.evidence.structure,structureEvidence(files, { blueprint:draft.blueprint, scenario:draft.scenario }))
   assert.ok('files' in result)
   assert.deepEqual(result.files,files)
   assert.equal(result.notes,draft.notes)
