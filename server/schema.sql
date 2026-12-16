@@ -61,3 +61,21 @@ CREATE TABLE IF NOT EXISTS app_data (
   revision int NOT NULL DEFAULT 0,
   "values" jsonb NOT NULL DEFAULT '{}'
 );
+
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS architecture jsonb;
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS content_ai boolean NOT NULL DEFAULT false;
+
+-- Keep replay protection and rate accounting independent of application data.
+CREATE TABLE IF NOT EXISTS content_requests (
+  id uuid PRIMARY KEY,
+  owner text NOT NULL,
+  project_id uuid NOT NULL,
+  version_id uuid NOT NULL,
+  revision int NOT NULL,
+  job_seq bigint NOT NULL,
+  created_at bigint NOT NULL,
+  status text NOT NULL CHECK (status IN ('running','complete','failed','cancelled','timeout'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS single_content_slot ON content_requests(status) WHERE status='running';
+CREATE INDEX IF NOT EXISTS content_owner_time ON content_requests(owner,created_at);
+CREATE INDEX IF NOT EXISTS content_time ON content_requests(created_at);
