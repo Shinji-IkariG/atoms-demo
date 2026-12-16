@@ -91,8 +91,12 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   const focused = !platform && shape === 'focused'
   if (shape !== 'linked' && (focused || actionable) && !fidelity?.review && !(focused && focusedConflict(brief, draft))) return draft
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
+  const linked = shape === 'linked'
+  const guidance = linked
+    ? 'In first-release checks show one action changing both sides. For transfers show equal loss and gain, total unchanged. For bookings show occupancy and reject double booking. On failure verify neither side changed.\n'
+    : ''
   let reviewed:string
-  try { reviewed = await ask(reflectOnPlan(brief,draft,shape === 'linked'),schemaFor('plan'),'medium','design') }
+  try { reviewed = await ask(guidance + reflectOnPlan(brief,draft,linked),schemaFor('plan'),'medium','design') }
   catch (error) {
     if (!(error instanceof ReviewBudgetExceeded)) throw error
     return {...draft, notes:noticeFirst(incompleteDesign,draft.notes)}
