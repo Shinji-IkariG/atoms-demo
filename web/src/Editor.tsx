@@ -431,7 +431,7 @@ export function Editor({ initial, standalone }: Props) {
           </Suspense>}
           {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={manual ? undefined : suggest}/>}
           {tab === 'intent' && version && brief &&
-            <IntentView key={version.id} projectId={id} version={version} brief={brief} manual={manual} suggest={!manual && canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
+            <IntentView key={version.id} checking={!past && checks.pending} projectId={id} version={version} brief={brief} manual={manual} suggest={!manual && canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><ExportCurrentData key={id} id={id} label="导出 JSON"/></div>
             <p>同一项目的各个版本共用数据。这里显示当前页面的数据快照，可能落后于其他窗口。导出 JSON 和恢复前备份都会读取服务端最新已保存的数据，不会覆盖正在编辑的内容。</p>

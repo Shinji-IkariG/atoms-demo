@@ -9,14 +9,14 @@ import { ApprovedCriteria } from './ApprovedCriteria.tsx'
 import { CheckScope } from './CheckPanel.tsx'
 import './intent.css'
 
-type Props = { manual:boolean, projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
+type Props = { checking:boolean, manual:boolean, projectId:string, version:VersionInfo, brief:Blueprint, job?:Job, jobs?:Job[], suggest?:(text:string)=>boolean }
 
 function origin(job:Job) {
   if (job.kind === 'edit') return job.baseId === null ? '项目副本' : '手动保存'
   return job.plan ? '确认计划后构建' : '直接生成'
 }
 
-export function IntentView({ manual, projectId, version, brief, job, jobs, suggest }: Props) {
+export function IntentView({ checking, manual, projectId, version, brief, job, jobs, suggest }: Props) {
   const unavailable = useContext(GenerationContext) === 'unavailable'
   const matching = job?.id === version.id ? job : jobs?.find(item => item.id === version.id)
   const source = matching?.status === 'complete' && matching.kind !== 'plan' &&
@@ -39,8 +39,17 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
   return <section className="data-panel intent-view" aria-label="版本目标">
     <h2>版本 {version.number} · 目标</h2>
     {manual && <p className="manual-hint">手动模式 · 以下为原版设计。AI 功能未启用，请仅勾选实际完成的验收项。</p>}
-    <CheckScope report={version.verification}/>
-    {done.length > 0 && <p><b>{remaining ? `人工验收清单还有 ${remaining} 项待核对` : '人工验收清单已全部勾选'}</b></p>}
+    <div aria-live="polite">
+      {checking ? <p><b>自动检查中…</b> 可先在预览中逐项人工验收。</p>
+        : <CheckScope report={version.verification}/>}
+    </div>
+    {done.length > 0 && <>
+      <p><b>{remaining ? `人工验收清单还有 ${remaining} 项待核对` : '人工验收清单已全部勾选'}</b></p>
+      <button type="button" className="link" onClick={() => {
+        acceptance.current?.focus()
+        acceptance.current?.scrollIntoView({ block:'start' })
+      }}>对照版本 {version.number} 的 {brief.checks.length} 项人工验收</button>
+    </>}
     <p>{brief.goal}</p>
     {criteria.length > 0 && <ApprovedCriteria manual={manual} scope={projectId+'-'+version.id} number={version.number} items={criteria} suggest={suggest}/>}
     <details className="decision-trace">
@@ -63,10 +72,6 @@ export function IntentView({ manual, projectId, version, brief, job, jobs, sugge
           </> : <dd>此版本未开启应用内 AI 请求。</dd>}
         </div>
       </dl>
-      <button type="button" className="link" onClick={() => {
-        acceptance.current?.focus()
-        acceptance.current?.scrollIntoView({ block:'start' })
-      }}>对照版本 {version.number} 的 {brief.checks.length} 项人工验收</button>
     </details>
     {brief.architecture && <>
       <h3>应用设计</h3>
