@@ -30,9 +30,17 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
   const [recovering, setRecovering] = useState(!!restored)
   const [source, setSource] = useState<string | null>(restored?.first.versionId ?? null)
 
+  const [memoryOnly, setMemoryOnly] = useState(false)
   function persist(batch: Batch | null) {
     queue.current = batch
-    remember(key, batch)
+    const stored = remember(key, batch)
+    // A rejected setItem leaves the previous snapshot readable on reload.
+    if (batch && !stored) remember(key, null)
+    setMemoryOnly(!!batch && !stored)
+  }
+  function retry() {
+    if (queue.current && memoryOnly) persist(queue.current)
+    return flush()
   }
   function discard() {
     persist(null)
@@ -111,5 +119,5 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
     return () => clearTimeout(timer)
   }, [status])
   const waiting = recovering || (!!source && source !== workspace.active?.id)
-  return { epoch, expectBuild, enqueue, status, unsaved, failure, retry:flush, discard, waiting }
+  return { epoch, expectBuild, enqueue, status, unsaved, failure, memoryOnly, retry, discard, waiting }
 }

@@ -110,9 +110,10 @@ export function Editor({ initial, standalone }: Props) {
       <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
     </div>}
     {state.unsaved && <div className="work-error save-error" role="alert">
-      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure} 仅在本标签页暂存，关闭前请下载。</span>
+      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure}
+        {queue.memoryOnly ? '最新数据仅在内存中，刷新或离开会丢失，请先下载。' : '仅在本标签页暂存，关闭前请下载。'}</span>
       <button className="link" onClick={queue.retry} disabled={pending}>重试</button>
-      <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>下载暂存</button>
+      <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>{queue.memoryOnly ? '下载最新数据' : '下载暂存'}</button>
       <button className="link" onClick={state.refresh} disabled={pending}>放弃并重载</button>
     </div>}
   </>
