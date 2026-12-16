@@ -54,9 +54,10 @@ type Props = {
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
+  onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ workspace, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -74,6 +75,9 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
   const last = jobs.at(-1)
   const mayStage = running?.kind === 'build' && mode === 'build' && !selection
   const submitted = !!staged && jobs.some(job => job.id === staged.id)
+  const pendingPlan = last?.kind === 'plan' && last.status === 'complete' && last.baseId === project.activeId
+  const ideas = onIdea && !disabled && !running && !selection && !staged && !pendingPlan && mode === 'build'
+    ? active?.suggestions : null
   function type(next: string) { setIssue(''); setText(next); remember(key, next || null) }
   function updateStaged(value: Staged | null) {
     if (!remember(stagedKey, value)) {
@@ -187,6 +191,13 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
               <ListChecks size={14}/>{checking ? '正在试用新版本' : reportLabel(version.verification)}
               <span>查看 v{version.number} 检查记录</span>
             </button>}
+            {version && current && project.activeId === job.id && job.status === 'complete' && !!ideas?.length &&
+              <div className="version-ideas" role="group" aria-label="下一步建议">
+                {ideas.map(({ label, instruction }, index) =>
+                  <button key={index} type="button" title={instruction} onClick={() => onIdea?.(instruction)}>
+                    {label}
+                  </button>)}
+              </div>}
             {job.kind !== 'edit' && <details className="steps">
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>
               {!live && <p className="job-context">本次参考　{references}</p>}
