@@ -53,3 +53,23 @@ test('combined guidance is bounded and never echoes inputs', () => {
   assert.ok(result.length <= 1200)
   assert.doesNotMatch(result, /星云商号|<script/)
 })
+
+test('shop guidance follows removals and survives presentation changes', () => {
+  const shop = '店铺管理商品库存订单'
+  const plan = shop + '\n请优先采纳我的反馈：'
+  assert.doesNotMatch(lens(shop, { plan: plan + '删除库存和订单保留商品列表' }), /库存|扣减/)
+  assert.equal(lens(shop, { plan: plan + '只要把导航改为暖色其他保留' }), lens(shop))
+})
+
+test('approved anonymous signup avoids contact requirements and repeated questions', () => {
+  const result = lens('预约候补', { plan: '匿名登记候补' })
+  assert.match(result, /防重复/)
+  assert.match(result, /不再追问/)
+  assert.doesNotMatch(result, /联系方式|手机号|邮箱|先确认|时段/)
+})
+
+test('domain checks cover independent editorial and repair steps', () => {
+  assert.match(lens('服务不同客户的长文/图文/短视频口播/内容排期和待办'), /独立编辑.*\n.*改期/)
+  assert.match(lens('品牌 GEO 系统多类文案和日历定时任务'), /不代表已执行/)
+  assert.match(lens('维修工作台报修派单领料维修和验收联动'), /改派.*领料.*返修/s)
+})
