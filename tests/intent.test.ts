@@ -47,3 +47,11 @@ test('new jobs cannot submit model metadata or previous application data', () =>
   assert.equal(startJob.safeParse({kind:'plan',id:crypto.randomUUID(),baseId:null,
     instruction:'细化',blueprint:brief}).success,false)
 })
+
+test('a malformed decision cannot masquerade as an old plan or authorize a build', () => {
+  const invalid = { ...decision, questions:[{question:'选哪种？',choices:['A',' A']}] }
+  assert.equal(agentPlan.safeParse({...base,blueprint:invalid}).success,false)
+  assert.equal(buildResponse.safeParse({...build,blueprint:invalid}).success,false)
+  assert.equal(buildResponse.safeParse({...build,blueprint:null}).success,true)
+  assert.equal(agentPlan.safeParse({...base,blueprint:null}).success,true)
+})

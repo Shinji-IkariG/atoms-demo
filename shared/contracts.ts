@@ -49,7 +49,7 @@ export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true
   original: prompt, current: sourceFiles.nullable(), previousScenario: scenario.nullish(),
   previousBlueprint: blueprint.nullish(),
 })
-export const agentPlan = z.strictObject({ title, notes: prompt, blueprint:blueprint.nullish().catch(null) })
+export const agentPlan = z.strictObject({ title, notes: prompt, blueprint:blueprint.nullish() })
 export const agentClarification = z.strictObject({
   title, notes:prompt, clarify:z.literal(true),
   blueprint:blueprint.refine(value => value.questions.length > 0),
