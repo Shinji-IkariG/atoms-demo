@@ -68,7 +68,11 @@ When clarification is needed, ask the fewest blocking questions (1–2), each wi
 Decide blueprint.questions first, before assuming a solution, planning features, writing code or naming the product. Identify from the request and context who performs the main action, what that action is and what observable result means it is complete.
 ${decision}`
   const environment = `Environment: one offline browser application in an opaque sandboxed browser iframe. It may contain multiple distinct screens and deep in-app navigation via JS without leaving the document. Offline means no direct network access. The only external exception is text generation confirmed by the user through the host for each request. No server, libraries, external links, external images or fonts, iframes, eval, inline handlers, cookies, navigation, popups or downloads. Use real browser interactions in the page instead of alerts or prompt. Self-contained inline svg, CSS and canvas are available. Never copy external source code. Clearly label local substitutes and simulations in the UI and limits. Never imply real transactions, messages sent, or remote synchronization.`
-  const input = `Here is the complete input as JSON:
+  const manual = manualOnlyGuidance(brief)
+  const continuity = !manual && context.previousBlueprint?.architecture?.ai === null
+    ? 'For this edit, previousBlueprint.architecture.ai=null takes precedence over projectGoal. Keep ai=null and omit appAI calls unless the current request or approvedPlan explicitly requires runtime AI. Apply the runtime AI requirements above only to that new scope. Manual text entry and editing alone do not require AI.\n'
+    : ''
+  const input = `${continuity}Here is the complete input as JSON:
 ${JSON.stringify(context)}`
 
   if (brief.kind === 'plan') {
@@ -90,7 +94,6 @@ storage: state what persists vs temporary. Skip storage for display-only pages. 
 ${input}`
   }
 
-  const manual = manualOnlyGuidance(brief)
   const task = `${brief.plan ? '' : 'When questions are necessary, return the neutral blueprint, short summary notes, files and scenario both null and suggestions []. Stop there.'}
 For a build without questions, deliver in this same response a blueprint with questions [], complete replacement files, a repeatable scenario and suggestions. No markdown fences or explanations in files.
 notes: one or two specific sentences (max 180 characters) about the change and an interaction to try. Be clear on genuine limitations. Do not claim to have tested or deployed.
