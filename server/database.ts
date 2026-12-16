@@ -55,15 +55,28 @@ export async function openStore(schema = 'public') {
   const pool = connect(schema)
   async function txn<T>(fn: (db: PoolClient) => Promise<T>, read = false): Promise<T> {
     const db = await pool.connect()
+    // pg removes the pool's idle error listener while the client is checked out.
+    let connectionError: Error | undefined
+    const onError = (error: Error) => { connectionError ??= error }
+    db.on('error', onError)
     try {
       await db.query(read ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN')
       const value = await fn(db)
+      if (connectionError) throw connectionError
       await db.query('COMMIT')
       return value
     } catch (error) {
-      await db.query('ROLLBACK')
-      throw error
-    } finally { db.release() }
+      if (!connectionError) {
+        try { await db.query('ROLLBACK') }
+        catch (rollbackError) {
+          connectionError = rollbackError instanceof Error ? rollbackError : new Error('Rollback failed')
+        }
+      }
+      throw connectionError ?? error
+    } finally {
+      db.off('error', onError)
+      db.release(connectionError)
+    }
   }
   try {
     await txn(async db => {
