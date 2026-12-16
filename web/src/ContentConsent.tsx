@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { useContent } from './useContent.ts'
 import './content.css'
 
@@ -6,12 +6,19 @@ export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['
   const { instruction, input, confirm, cancel, waiting, error } = props
   const dialog = useRef<HTMLDialogElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
+  // Each request has its own confirm callback, even when the text is identical.
+  const [readyFor, setReadyFor] = useState<typeof confirm>()
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
     cancelButton.current?.focus()
-    return () => element.close()
-  }, [])
+    // Ignore a second tap landing on the same spot as the preview control.
+    const timer = window.setTimeout(() => setReadyFor(() => confirm), 450)
+    return () => {
+      clearTimeout(timer)
+      element.close()
+    }
+  }, [confirm])
   return <dialog ref={dialog} className="help content-consent" aria-labelledby="content-heading"
     onCancel={event => { event.preventDefault(); cancel() }}>
     <h2 id="content-heading">{error ? '生成失败' : waiting ? '正在生成内容…' : '确认本次 AI 生成？'}</h2>
@@ -25,7 +32,7 @@ export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['
     </>}
     <footer>
       <button ref={cancelButton} className="tool" onClick={cancel}>{error ? '返回应用' : waiting ? '停止生成' : '取消'}</button>
-      {!error && <button disabled={waiting} className="primary" onClick={event => {
+      {!error && <button disabled={waiting || readyFor !== confirm} className="primary" onClick={event => {
         if (event.isTrusted) confirm()
       }}>确认并发送</button>}
     </footer>
