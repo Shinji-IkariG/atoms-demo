@@ -1,0 +1,34 @@
+.proposal-review { margin:auto; padding:0; color:var(--ink); background:white; width:min(620px,96vw); max-width:96vw; max-height:92dvh; border:0; border-radius:20px; box-shadow:0 20px 80px #16162930; text-align:left; font-size:14px; line-height:1.6; overflow:hidden; }
+.proposal-review[open] { display:flex; flex-direction:column; }
+.proposal-review::backdrop { background:#18162c59; backdrop-filter:blur(3px); }
+.proposal-review header,.proposal-review footer { display:flex; flex:none; align-items:center; gap:10px; padding:14px 22px; }
+.proposal-review header { border-bottom:1px solid var(--line); color:var(--purple); }
+.proposal-review h2 { flex:1; font-size:18px; color:var(--ink); }
+.proposal-review h3,.proposal-review legend,.proposal-review label { font-size:14px; font-weight:650; }
+.review-scroll { padding:18px 22px; overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; }
+.review-scroll p { white-space:pre-wrap; margin:4px 0 10px; }
+.review-scroll ol { margin:10px 0; padding-left:22px; list-style:decimal; }
+.review-scroll li { margin:6px 0; }
+.review-scroll li::marker { color:var(--purple); font-weight:bold; }
+.review-scroll details { margin:12px 0; color:var(--purple); }
+.review-scroll summary { cursor:pointer; }
+.review-scroll fieldset { min-width:0; padding:0; border:0; margin:14px 0; }
+.review-scroll .review-note { color:#626075; font-size:13px; }
+.review-scroll textarea,.review-scroll input { border:1px solid #dcdce6; border-radius:9px; padding:9px 11px; font:inherit; font-weight:400; resize:vertical; width:100%; display:block; color:var(--ink); margin-top:6px; background:white; }
+.proposal-review button,.review-open { padding:8px 13px; border-radius:9px; background:#f5f4fa; color:#39354d; font-size:14px; line-height:1.45; }
+.proposal-review button:hover { background:#e8e5fa; }
+.proposal-review fieldset button { margin:6px 6px 0 0; border:1px solid transparent; text-align:left; }
+.proposal-review button[aria-pressed=true] { background:#f0edff; border-color:var(--purple); color:#5943bb; }
+.proposal-review footer { justify-content:flex-end; flex-wrap:wrap; border-top:1px solid var(--line); }
+.proposal-review footer button:first-child { margin-right:auto; }
+.proposal-review button.review-go,.review-open { color:white; background:var(--purple); font-weight:600; }
+.proposal-review button.review-go:hover,.review-open:hover { background:#5343b3; }
+.review-open { position:fixed; z-index:8; right:16px; top:66px; }
+.proposal-review button:disabled { opacity:.48; }
+.proposal-review [role=alert] { color:#a51c44; }
+@media(max-width:520px) {
+  .proposal-review header,.proposal-review footer,.review-scroll { padding:12px; gap:5px; }
+  .proposal-review button { font-size:13px; padding:9px; }
+  .review-scroll textarea,.review-scroll input { font-size:16px; }
+  .review-open { top:100px; right:8px; font-size:12px; }
+}

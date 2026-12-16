@@ -13,6 +13,7 @@ import { UseGuide } from './UseGuide.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
+import { ProposalReview } from './ProposalReview.tsx'
 import { usePlan } from './PlanCard.tsx'
 import type { TextDraft } from './QuickDesign.tsx'
 import './quick-design.css'
@@ -216,6 +217,17 @@ export function Editor({ initial, standalone }: Props) {
   if (standalone) return <main className="standalone">{warnings}{guide}{canvas()}</main>
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
+    {!active && !past && last && (pendingPlan || (last.kind === 'plan' && last.status === 'running')) &&
+      <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop}
+        auto={recall('review-' + project.id, false) || (last.kind === 'build' && !!last.blueprint?.questions.length)}
+        disabled={busy || changed || !!textDraft || editingText || !!stylePreview}
+        send={(kind,body) => {
+          if (kind === 'plan') remember('review-' + project.id, true)
+          return state.send(kind === 'build'
+            ? { kind, instruction:last.instruction, plan:body, selection:last.selection ?? undefined }
+            : { kind, instruction:body, selection:last.selection ?? undefined })
+        }}/>
+    }
     <header className="studio-nav">
       <a href={recall<{ id?: string }>('library', {}).id === initial.project.id ? '/projects#return-' + initial.project.id : '/projects'} className="text-link" aria-label="项目"><ArrowLeft size={17}/><span>项目</span></a>
       <span className="rule"/>

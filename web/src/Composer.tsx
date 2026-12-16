@@ -113,6 +113,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
       remember('new', null)
       remember('theme', null)
       remember('mode', null)
+      remember('review-' + p.id, kind === 'plan' && mode === 'build')
       location.assign(projectURL(p.id))
     } catch (error) {
       setPending(undefined)
