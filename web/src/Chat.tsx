@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, ClipboardCheck, CodeXml, CopyPlus, FileText,
+  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, Circle, ClipboardCheck, CodeXml, CopyPlus, FileText,
   ListChecks, LoaderCircle, MousePointer2, Plus, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, Provider, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
@@ -322,10 +322,12 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
               {!live && <p className="job-context">本次参考　{references}</p>}
               {job.events.map(({ stage, at, phase }, i) => <div key={i} className={stage}>
                 {live && i === job.events.length - 1 ? <LoaderCircle className="spin" size={13}/> :
-                  stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
-                <span>{phase ? phaseLabels[phase] : stage === 'generating' ? isPlan ? '开始整理计划' : '开始处理构建需求' :
+                  stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> :
+                  stage === 'complete' ? <Check size={13}/> : <Circle size={13}/>}
+                <span>{phase ? '开始' + phaseLabels[phase] : stage === 'generating' ? isPlan ? '开始整理计划' : '开始处理构建需求' :
                   stage === 'checking' ? isPlan ? '开始检查计划' : '开始检查输出' :
-                  stage === 'complete' && isProposal(job) ? '方案已生成' : stageLabels[stage]}</span>
+                  stage === 'complete' && isProposal(job) ? '方案已生成' :
+                  stage === 'complete' && version ? '版本已生成' : stageLabels[stage]}</span>
                 <time>+{Math.max(0, (at-job.createdAt)/1000).toFixed(1)}s</time>
               </div>)}
             </details>}
