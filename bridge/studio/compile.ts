@@ -63,11 +63,11 @@ export function readComposition(files: SourceFiles | null | undefined): Selectio
     if (typeof topicsDesk!=='boolean') return null
     const cfg = parseStudio(studio)
     const canonical = compileStudio(cfg,topicsDesk)
-    if(canonical.html!==files.html || canonical.css!==files.css) return null
+    if(canonical.html!==files.html) return null
     const choice={studio:cfg,topicsDesk}
-    if(canonical.js===files.js)return choice
+    if(canonical.js===files.js)return canonical.css===files.css ? choice : null
     const header=signature+JSON.stringify(choice)+';\n'
-    return files.js.startsWith(header) && knownBody(choice,files.js.slice(header.length)) ? choice : null
+    return files.js.startsWith(header) && knownBody(choice,files.js.slice(header.length),files.css) ? choice : null
   } catch { return null }
 }
 

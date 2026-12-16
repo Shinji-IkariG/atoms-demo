@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Selection } from './selection.ts'
 
-// Canonical component bodies shipped at de75b75. The full HTML, CSS,
+// Canonical component bodies shipped at de75b75. HTML,
 // configuration bytes and feature flags are checked by the caller as well.
 // The index is a bitmask of optional modules in the old build.
 const prior = [
@@ -44,9 +44,52 @@ const beforeTiming = [
   "dd8bfabac42bcba643713583e95307a577a8f1d1f565a92115bda795a31fddc7"
 ] as const
 
-export function knownBody(choice:Selection,body:string) {
-  const {ai,calendar,insights}=choice.studio
+// The first three releases share an exact stylesheet for each module set.
+// Verify the complete pair so edits cannot be erased by a later recompile.
+const beforeOverview = [
+  "11205223407f20cbb14e5c06f2fb134b1868bb6fbfa37dddb10ebfe507b70081",
+  "e01a514780e596e61fcfeab231445a70c0937036bce7a44e71c4ea09ea26b564",
+  "e7e99d3e785cd0a7c26e3dee6d33f85df8724fcefbe76b0e8f4acdb3693e1f43",
+  "81ec37140af7e6398f968737bab79f8ca94f1b78dfbe55eeadc7d4d691f547c3",
+  "8025ad162eae2236fa01922004b1325d948af069b17e5a491e9e1441dbf25cc8",
+  "4fc3afb60c5985de2e36f2f3ed26d379efea599a0152cdf810fcd9155ec1d075",
+  "46ad36b3a3535ef551345d05ec4847b9317c06cb14789307ad0f6c968b5e2bf5",
+  "c12847379e07646e5c2756692b0c83660668124c78135b10f8a6353146874fe5",
+  "4b42a20b0e1888c5a4c1b9e1f923d744dbfb7dcc2b8ecead324ca02b58eb1b3f",
+  "9f0e6c31dffb9a92834220e7a16fe588e03e7fa3c0ddb66e95bdf18b5900cd2d",
+  "52043ad96ca0221084e0a3aa19b109fdb73888f3b4078d9c13ff8b44d5fea3a1",
+  "b3e5ef2d9be0f0ada4f1d26a3268bd066693490305df1f3408e6510beaead5eb",
+  "d10815cb0da63c990bb86baa69bef5e087f056729667532c1360a153ec3908f5",
+  "574cdcf0005fa1fdfe8b301e0ad44d3e874c018ec687013efccc56a5b609fef8",
+  "b877d7853cc641c17f8e0d8ae2d04cb2aac7bca7eaed6fb03afa5f8479c0a529",
+  "9704a0ec3469a6a776b4082b59b4262aa0ab8f880402300a17e048ae5bb38ab2"
+] as const
+const previousStyles = [
+  "e1974ef5c7cca73e7fff63c4fe2e95e487a5cb255375c93f01ebbbfba21a9216",
+  "8ac60d6b57306f035f9f6190eb920ff462aab28bda126f6538915ad0d2d0c9b7",
+  "c1e30d5fbb90faaa83e280928999ca0cf0278ce3ba503095efff33b8a00f64e9",
+  "37be17ee6e2d43152152bff28f4e30f1c23716b998f3611c3e6eef8705643adf",
+  "23d5c18195fdd7725a13f4c07690fbff6d2071f2ba92af18ac5d1c23dd856bfe",
+  "d8747db438d8e6ce8e86e51e20d42e8a425df98b89659b129278747910486c4d",
+  "90b309798c4ec5ab83061fd7559ecedfab1bffa8d9930167a96bd685cc12c3b9",
+  "1f734382e67df1f8f02d14565c58d23bf782ab75f36d453ff0429400ab262be3",
+  "3b8cd8d02d3efa44b85016c441c83c37d0f56922110c9e2b3c980d38304f9e7e",
+  "dae45f922ef3e8cafecbfbcc7658eee827a370d908f6d9af6ecd5e991ac13a88",
+  "e6b2adba5c05b1ca7503410d01067e016b499508e055bace1db35d2f9f516264",
+  "9495e106ef9208b5dad95d4dd90d713b6e9b17858df739aa93af6d0975e08922",
+  "496a933edf479ca1b1810af87fc5f52f2401fd626c6c39dcf91210cfc1c0755c",
+  "d0b211f971e58a2ae1e2369a5cfa74fb36fde7c8fca9a082feb4000b079da066",
+  "f068c08b73a85077913368a2f28a5399c81600fad5d506c11d23e87028f1107a",
+  "384576d95994206b7b3ab553d278baf3e8cbc5c0876f856997a2e9016f68fb91"
+] as const
+
+const digest = (value:string) => createHash('sha256').update(value).digest('hex')
+export function knownBody(choice:Selection,body:string,css:string) {
+  const {ai,calendar,insights,accent}=choice.studio
   const index=Number(ai)+2*Number(calendar)+4*Number(insights)+8*Number(choice.topicsDesk)
-  const hash = createHash('sha256').update(body).digest('hex')
-  return hash===prior[index] || hash===beforeTiming[index]
+  const hash=digest(body)
+  if (hash!==prior[index] && hash!==beforeTiming[index] && hash!==beforeOverview[index]) return false
+  const token='\n:root {--accent:'+accent+'}\n'
+  if (css.split(token).length!==2) return false
+  return digest(css.replace(token,'\n:root {--accent:!}\n'))===previousStyles[index]
 }
