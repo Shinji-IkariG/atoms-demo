@@ -56,12 +56,35 @@ test('invalid or mixed decisions fail without exposing model text', () => {
   for (const value of [
     { ...pause, blueprint }, { ...pause, scenario: build.scenario }, { ...pause, suggestions: [{}] },
     { ...build, blueprint: proposal.blueprint }, { ...build, blueprint: null },
-    { ...build, scenario: { ...build.scenario, steps: [
-      build.scenario.steps[0], { action: 'value', selector: '#first', value: '12' },
-    ] } },
-    { ...build, scenario: {} }, { ...build, clarify: true },
+    { ...pause, scenario: {} }, { ...pause, files }, { ...build, clarify: true },
     { ...pause, blueprint: { ...blueprint, questions: [{ ...question, choices: ['a', ' a'] }] } },
   ]) assert.throws(() => normalizeDecision(input, JSON.stringify(value)), error)
+})
+
+test('invalid checks degrade only the scenario on a valid build', () => {
+  const check = build.scenario
+  for (const scenario of [
+    null, {}, { ...check, steps: [] }, { ...check, steps: check.steps.slice(0, 2) },
+    { ...check, steps: [...check.steps, { action: 'contains', selector: '#total', value: ' ' }] },
+  ]) {
+    const output = JSON.stringify({ ...build, scenario })
+    assert.deepEqual(normalizeDecision(input, output), { ...build, scenario: null })
+  }
+  assert.throws(() => normalizeDecision({ ...input, kind: 'plan' },
+    JSON.stringify({ ...plan, scenario: {} })), { message: 'Invalid model response' })
+})
+
+test('runtime distinguishes an input echo from restoring the same value', () => {
+  const fill = build.scenario.steps[0]
+  const restored = { ...fill, action: 'value' }
+  for (const steps of [
+    [fill, restored],
+    [fill, { action: 'click', selector: '#clear', value: '' },
+      { ...restored, value: '' }, { action: 'click', selector: '#undo', value: '' }, restored],
+  ]) {
+    const value = { ...build, scenario: { ...build.scenario, steps } }
+    assert.deepEqual(normalizeDecision(input, JSON.stringify(value)), value)
+  }
 })
 
 test('edits use current intent, approved changes and independent results', () => {

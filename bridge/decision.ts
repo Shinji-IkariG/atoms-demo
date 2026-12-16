@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { scenario } from '../shared/checks.ts'
 import { agentBuild, agentClarification, agentPlan, type AgentBrief } from '../shared/contracts.ts'
 import { blueprint } from '../shared/intent.ts'
 
@@ -9,16 +8,8 @@ const plan = agentPlan.extend({ blueprint, notes })
 const pause = plan.extend({
   files: z.null(), scenario: z.null(), suggestions: z.tuple([]),
 })
-const build = agentBuild.safeExtend({
-  blueprint, notes, scenario: scenario.nullable(),
-}).refine(({ scenario }) => {
-  // A saved record may repeat the input in a separate list, including on reopen.
-  const last = scenario?.steps.at(-1)
-  if (!last || (last.action !== 'value' && last.action !== 'contains')) return true
-  return !scenario?.steps.some(step =>
-    (step.action === 'fill' || step.action === 'select') &&
-    step.selector === last.selector && step.value === last.value)
-})
+// Keep agentBuild's optional scenario fallback. Only runtime can observe state changes.
+const build = agentBuild.safeExtend({ blueprint, notes })
 
 export function normalizeDecision(input: AgentBrief, output: string) {
   try {
