@@ -43,3 +43,5 @@
 .element-style-actions button:last-child { background: var(--purple); color: white; }
 .element-style-actions button:last-child:enabled:hover { background: #513ac2; }
 .element-style button:disabled { opacity: .5; }
+.picked-tools { flex:0 1 auto; min-height:38px; max-height:44dvh; overflow:auto; }
+.picked-tools small { display:block; padding:4px 12px 6px; font-size:12px; color:var(--sub); }

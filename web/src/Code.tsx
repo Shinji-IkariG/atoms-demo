@@ -18,13 +18,13 @@ const files = [
   { key: 'js', label: 'main.js', name: 'JS', language: javascript },
 ] as const
 type Props = {
-  design:boolean, setDesign:(open:boolean) => void,
+  initialFile?: 'html'|'css', design:boolean, setDesign:(open:boolean) => void,
   textDraft:TextDraft | null, updateText:(draft:TextDraft | null) => void,
   title:string, version:Version, source: SourceFiles, dirty: boolean, readonly: boolean, disabled: boolean,
   onChange: (files: SourceFiles) => void, onReset: () => void, onSave: () => void,
 }
 export default function Code(props: Props) {
-  const [file, setFile] = useState<keyof SourceFiles>('html')
+  const [file, setFile] = useState<keyof SourceFiles>(props.initialFile ?? 'html')
   const [copied, setCopied] = useState('')
   const { design, setDesign, textDraft } = props
   const designing = design && !props.readonly

@@ -16,6 +16,8 @@ import { Chat, stageLabel } from './Chat.tsx'
 import { usePlan } from './PlanCard.tsx'
 import type { TextDraft } from './QuickDesign.tsx'
 import './quick-design.css'
+import { MAX_SOURCE } from '../../shared/limits.ts'
+import { ElementStyle } from './ElementStyle.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
@@ -66,6 +68,8 @@ export function Editor({ initial, standalone }: Props) {
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
   const [design, setDesign] = useState(false)
+  const [stylePreview, setStylePreview] = useState('')
+  const [editTarget, setEditTarget] = useState<'html' | 'css'>('html')
   const textKey = 'design-' + project.id + '-' + version?.id
   const [stored, setStored] = useState(() => ({ key:textKey, draft:recall<TextDraft | null>(textKey, null) }))
   if (stored.key !== textKey) setStored({ key:textKey, draft:recall<TextDraft | null>(textKey, null) })
@@ -91,6 +95,24 @@ export function Editor({ initial, standalone }: Props) {
   const draft = !workspace.jobs.length
   const current = !past && !running && !busy && !changed
   const canPick = current && !pendingPlan
+  const editableTarget = active && selection && !past && !running && !changed && !textDraft && !pendingPlan &&
+    (selection.selector === 'body' || selection.selector.startsWith('body > ')) ? selection : null
+  function stageSelected(field:'css'|'html', value:string) {
+    if (!active || !editableTarget || !canPick) return
+    const files = { ...active.files, [field]:field === 'css' ? active.files.css + '\n' + value + '\n' : value }
+    if (files.html.length + files.css.length + files.js.length > MAX_SOURCE) {
+      state.setError('暂存后的代码超出容量，请先精简内容。')
+      return
+    }
+    state.setEdits(files)
+    setEditTarget(field)
+    setStylePreview('')
+    clearSelection()
+    setInspecting(false)
+    setMobilePreview(true)
+    setDesign(false)
+    setTab('code')
+  }
   const inspecting = picking && canPick && tab === 'preview'
   useEffect(() => {
     if (pendingPlan) setInspecting(false)
@@ -167,6 +189,7 @@ export function Editor({ initial, standalone }: Props) {
   function canvas() {
     if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
+      stylePreview={editableTarget ? stylePreview : ''}
       projectId={id} projectTitle={title} revision={project.revision}
       contentGrant={workspace.contentEnabled === true && project.activeId === version.id && !past}
       contentEnabled={!past && !running && !pending && !changed && !history && tab === 'preview' &&
@@ -246,6 +269,11 @@ export function Editor({ initial, standalone }: Props) {
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
             {textDraft && !past && <button className="tool design-entry" onClick={openDesign}>文字尚未暂存，返回修改</button>}
+            {active && editableTarget && <section className="picked-tools" aria-label="修改选中元素">
+              <ElementStyle selection={editableTarget} disabled={!canPick} onPreview={setStylePreview}
+                onApply={css => stageSelected('css', css)}/>
+              {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}
+            </section>}
             <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
@@ -297,7 +325,7 @@ export function Editor({ initial, standalone }: Props) {
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
           <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
           {tab === 'code' && version && <Suspense fallback={<span className="status">正在加载代码编辑器…</span>}>
-            <Code key={version.id} design={design} setDesign={setDesign} textDraft={textDraft} updateText={updateText}
+            <Code key={version.id} initialFile={changed ? editTarget : 'html'} design={design} setDesign={setDesign} textDraft={textDraft} updateText={updateText}
               title={title} version={version} readonly={!!past || !!running || pending} disabled={busy} dirty={changed}
               source={state.edits ?? version.files} onReset={() => state.setEdits(null)} onChange={state.setEdits} onSave={state.saveCode}/>
           </Suspense>}
