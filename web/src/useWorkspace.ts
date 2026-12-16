@@ -84,23 +84,29 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     const jobId = running.id
     const source = api.watch(id, jobId)
     let alive = true
-    let retry: number | undefined
+    let checking = false
     let finalizing = false
-    function fallback() {
-      if (!alive || retry || finalizing) return
-      setReconnecting(true)
-      retry = window.setTimeout(async () => {
-        retry = undefined
-        if (!alive) return
-        try { await apply(await api.job(id, jobId)) } catch { fallback() }
-        if (alive && source.readyState !== EventSource.OPEN) fallback()
-      }, 1800)
+    // An open SSE connection can silently miss the last snapshot. Both GETs
+    // use the client's 12-second timeout. Never replay the generation request.
+    async function reconcile() {
+      if (!alive || checking || finalizing) return
+      checking = true
+      try { await apply(await api.job(id, jobId)) }
+      catch { if (alive && !finalizing) setReconnecting(true) }
+      finally { checking = false }
+    }
+    function resume() {
+      if (!document.hidden) void reconcile()
     }
     async function apply(job: Job) {
       if (!alive || finalizing || job.id !== jobId) return
       setReconnecting(false)
       if (job.status === 'running') {
-        setWorkspace(prev => ({ ...prev, jobs: prev.jobs.map(j => j.id === jobId && j.events.length <= job.events.length ? job : j) }))
+        setWorkspace(prev => {
+          const current = prev.jobs.find(j => j.id === jobId)
+          if (current?.status !== 'running' || current.events.length >= job.events.length) return prev
+          return { ...prev, jobs:prev.jobs.map(j => j === current ? job : j) }
+        })
         return
       }
       finalizing = true
@@ -109,11 +115,25 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         const next = await api.workspace(id)
         if (!alive) return
         finish(job, next)
-      } catch { finalizing = false; fallback() }
+      } catch {
+        finalizing = false
+        if (alive) setReconnecting(true)
+      }
     }
     source.onmessage = e => { void apply(JSON.parse(e.data)) }
-    source.onerror = fallback
-    return () => { alive = false; source.close(); window.clearTimeout(retry) }
+    source.onerror = () => { if (alive && !finalizing) setReconnecting(true) }
+    const timer = window.setInterval(reconcile, 2500)
+    window.addEventListener('focus', reconcile)
+    window.addEventListener('online', reconcile)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      alive = false
+      source.close()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', reconcile)
+      window.removeEventListener('online', reconcile)
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [id, running?.id])
 
   function applyProject(p: Project) { setWorkspace(prev => ({ ...prev, project:p })) }
