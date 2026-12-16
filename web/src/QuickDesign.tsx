@@ -1,28 +1,26 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { SourceFiles } from '../../shared/contracts.ts'
 import { MAX_SOURCE } from '../../shared/limits.ts'
 import { replaceText, staticTexts, themes, withTheme } from './quick-design.ts'
-import './quick-design.css'
+export type TextDraft = { start:number, original:string, text:string }
 
 type Props = {
   source: SourceFiles
   onChange: (files: SourceFiles) => void
   readonly: boolean
   disabled: boolean
-  onPendingText?: (pending: boolean) => void
+  textDraft: TextDraft | null
+  updateText: (draft: TextDraft | null) => void
 }
 
-export function QuickDesign({ source, onChange, readonly, disabled, onPendingText }: Props) {
+export function QuickDesign({ source, onChange, readonly, disabled, textDraft, updateText }: Props) {
   const items = useMemo(() => staticTexts(source.html), [source.html])
+  const restored = textDraft && items.findIndex(entry =>
+    entry.start === textDraft.start && entry.value === textDraft.original)
   const [index, setIndex] = useState(0)
-  const item = items[index] ?? items[0]
-  const [draft, setDraft] = useState<{ item: typeof item, text: string }>()
-  const text = draft && draft.item === item ? draft.text : item?.value ?? ''
-  const pending = !!item && text !== item.value
-  useEffect(() => {
-    onPendingText?.(pending)
-    return () => onPendingText?.(false)
-  }, [pending, onPendingText])
+  const item = items[restored ?? index] ?? items[0]
+  const text = textDraft?.text ?? item?.value ?? ''
+  const pending = !!textDraft
   const active = themes.find(t => source.css.endsWith(t.css))
   const [error, setError] = useState('')
   function stage(change: Partial<SourceFiles>) {
@@ -33,28 +31,43 @@ export function QuickDesign({ source, onChange, readonly, disabled, onPendingTex
       return
     }
     setError('')
+    if (change.html !== undefined) {
+      setIndex(restored ?? index)
+      updateText(null)
+    }
     onChange(files)
   }
 
   return <div className="quick-design">
     <fieldset disabled={readonly || disabled}>
       <legend>修改文字</legend>
-      {item ? <>
+      {restored === -1 ? <>
+        <p>原文已变化，请复制草稿后取消文字修改。</p>
+        <textarea aria-label="新文字" readOnly value={text}/>
+      </> : item ? <>
         <select disabled={pending} aria-label="选择原文" value={item.start} onChange={e => {
           setIndex(e.currentTarget.selectedIndex)
-          setDraft(undefined)
         }}>
           {items.map((entry,i) => <option key={entry.start} value={entry.start}>
             {i+1}. {entry.label} · {entry.value.slice(0,80)}
           </option>)}
         </select>
         <textarea aria-label="新文字" rows={3} value={text} maxLength={MAX_SOURCE}
-          onChange={e => setDraft({ item, text:e.target.value })}/>
+          onChange={e => {
+            if (restored !== null) setIndex(restored)
+            updateText(e.target.value === item.value ? null : {
+              start:item.start, original:item.value, text:e.target.value,
+            })
+          }}/>
         <button className="primary" disabled={!text.trim() || text === item.value}
           onClick={() => stage({ html:replaceText(source.html, item, text) })}>暂存文字</button>
-        {pending && <button className="tool" onClick={() => setDraft(undefined)}>取消文字修改</button>}
       </> : <p>没有找到可修改的静态文字。</p>}
-      <p>{pending ? '文字尚未暂存，离开面板会丢失本次输入。' : '仅列出 HTML 静态文字。动态内容可在预览中点选追改。'}</p>
+      {pending && <button className="tool" onClick={() => {
+        setIndex(restored === -1 ? 0 : restored ?? index)
+        updateText(null)
+        setError('')
+      }}>取消文字修改</button>}
+      <p>{pending ? '文字尚未暂存。请取消修改，或暂存并保存版本后再发送需求。' : '仅列出 HTML 静态文字。动态内容可在预览中点选追改。'}</p>
     </fieldset>
     <fieldset disabled={readonly || disabled}>
       <legend>页面主题</legend>

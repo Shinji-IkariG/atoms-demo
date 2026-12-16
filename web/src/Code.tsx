@@ -10,7 +10,7 @@ import { javascript } from '@codemirror/lang-javascript'
 import { Check, Copy, RotateCcw, Save } from 'lucide-react'
 import { SourceBundle } from './SourceBundle.tsx'
 import type { SourceFiles, Version } from '../../shared/contracts.ts'
-import QuickDesign from './QuickDesign.tsx'
+import QuickDesign, { type TextDraft } from './QuickDesign.tsx'
 
 const files = [
   { key: 'html', label: 'index.html', name: 'HTML', language: html },
@@ -18,14 +18,15 @@ const files = [
   { key: 'js', label: 'main.js', name: 'JS', language: javascript },
 ] as const
 type Props = {
+  design:boolean, setDesign:(open:boolean) => void,
+  textDraft:TextDraft | null, updateText:(draft:TextDraft | null) => void,
   title:string, version:Version, source: SourceFiles, dirty: boolean, readonly: boolean, disabled: boolean,
   onChange: (files: SourceFiles) => void, onReset: () => void, onSave: () => void,
 }
 export default function Code(props: Props) {
   const [file, setFile] = useState<keyof SourceFiles>('html')
   const [copied, setCopied] = useState('')
-  const [design, setDesign] = useState(false)
-  const [pendingText, setPendingText] = useState(false)
+  const { design, setDesign, textDraft } = props
   const designing = design && !props.readonly
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -43,7 +44,7 @@ export default function Code(props: Props) {
           lineNumbers(), history(), drawSelection(), bracketMatching(), highlightActiveLine(),
           highlightSelectionMatches(), EditorView.lineWrapping, syntaxHighlighting(defaultHighlightStyle),
           keymap.of([{ key: 'Mod-s', run: () => {
-            if (!latest.current.disabled && latest.current.dirty) latest.current.onSave()
+            if (!latest.current.disabled && !latest.current.textDraft && latest.current.dirty) latest.current.onSave()
             return true
           } }, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           files.find(f => f.key === file)!.language(),
@@ -81,12 +82,12 @@ export default function Code(props: Props) {
         onClick={() => setDesign(!designing)}>可视修改</button>}
       {!designing && <button className="icon" onClick={copy} title="复制当前文件">{copied ? <Check size={16}/> : <Copy size={16}/>}</button>}
     </div>
-    {designing ? <QuickDesign {...props} onPendingText={setPendingText}/> : <div ref={host} className="code-body"/>}
+    {designing ? <QuickDesign {...props}/> : <div ref={host} className="code-body"/>}
     <div className="code-foot">
       <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
       <SourceBundle title={props.title} version={props.version} draft={props.dirty ? props.source : undefined}/>
       {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.readonly} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
-      {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || pendingText || !props.dirty}>
+      {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || !!textDraft || !props.dirty}>
         <Save size={15}/>保存版本</button>}
     </div>
   </div>

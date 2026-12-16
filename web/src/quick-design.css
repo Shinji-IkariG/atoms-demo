@@ -18,3 +18,11 @@
   .code-area .code-tabs button { padding:6px; }
   .quick-design textarea,.quick-design select { font-size:16px; }
 }
+.tool.design-entry {
+  flex:none;
+  align-self:flex-start;
+  margin:0 12px 6px;
+  min-height:34px;
+  color:var(--purple);
+  background:#edeafb;
+}
