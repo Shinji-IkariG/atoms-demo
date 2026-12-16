@@ -1,3 +1,4 @@
+import { patchAIContinuity } from './source-repair.ts'
 import { manualOnlyGuidance } from './prompt.ts'
 import { parse, type AnyNode } from 'acorn'
 import type { AgentBrief } from '../shared/contracts.ts'
@@ -80,5 +81,5 @@ export function incrementalPrompt(brief: AgentBrief): string {
     request: brief.instruction,
     approvedPlan: brief.plan,
   }
-  return instructions(manualOnlyGuidance(brief) || approvedAI) + '\n' + JSON.stringify(context).replaceAll('<', '\\u003c')
+  return instructions(manualOnlyGuidance(brief) || patchAIContinuity(brief, 'compose') + approvedAI) + '\n' + JSON.stringify(context).replaceAll('<', '\\u003c')
 }
