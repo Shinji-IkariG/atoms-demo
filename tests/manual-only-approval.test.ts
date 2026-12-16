@@ -42,6 +42,23 @@ async function fixture(t: TestContext) {
   return { store, pool, id, input }
 }
 
+test('a direct build that asks a question also binds the explicit manual choice', async t => {
+  const { store, drop } = await isolated()
+  t.after(() => drop())
+  const id = randomUUID(), proposalId = randomUUID()
+  await store.create(owner, { id, prompt:context.instruction })
+  await store.submit(owner, id, { ...context, id:proposalId, kind:'build' })
+  const prompt = await store.finish(owner, id, proposalId, {
+    status:'complete', result:{ title:'笔记', notes:'选择排序', blueprint, clarify:true },
+  })
+  assert.ok(!('approval' in prompt))
+  const approval = startJob.parse({ ...context, id:randomUUID(), kind:'build', proposalId, plan, manualOnly:true })
+  const next = await store.submit(owner, id, approval)
+  assert.equal(next.expectedAI, false)
+  assert.equal(next.brief?.plan, plan)
+  assert.ok(!('approval' in next.job))
+})
+
 test('rewritten approval vetoes AI through retries without duplicate generation or content charges', async t => {
   const { store, pool, id, input } = await fixture(t)
   let calls = 0

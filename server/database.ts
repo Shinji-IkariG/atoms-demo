@@ -221,7 +221,13 @@ export async function openStore(schema = 'public') {
         if (target.kind === 'build') {
           value = buildResponse.parse(outcome.result)
           if ('files' in value) await saveVersion(db, p, jobId, value)
-          else if (target.plan) throw Error('Plan already confirmed')
+          else {
+            if (target.plan) throw Error('Plan already confirmed')
+            // A direct request can return a proposal instead of an app. Bind that
+            // proposal to the current project just like an explicit planning job.
+            const digest = createHash('sha256').update(p.prompt).digest('hex')
+            await db.query('UPDATE jobs SET approval=$2 WHERE id=$1', [jobId, { digest }])
+          }
         } else if (target.kind === 'plan') {
           value = agentPlan.parse(outcome.result)
         } else throw Error('Invalid result kind')
