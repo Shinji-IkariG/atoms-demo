@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onSaveKey, saveKey } from './ui.ts'
 import { ArrowUp, FilePlus2, LayoutTemplate, ListChecks, LoaderCircle, Palette, Paperclip, Sparkles, UsersRound, X } from 'lucide-react'
@@ -65,23 +65,28 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
     setError('')
   }
 
+  // Run after the trial dialog closes and React commits the textarea value.
+  const [placement, setPlacement] = useState<{ cursor: number }>()
+  useLayoutEffect(() => {
+    const input = field.current
+    if (!placement || !input) return
+    const { cursor } = placement
+    input.focus()
+    input.setSelectionRange(cursor, cursor)
+    if (cursor === input.value.length) input.scrollTop = input.scrollHeight
+  }, [placement])
+
   function append(text: string, checkExisting = false) {
     const current = field.current?.value ?? ''
     const start = current.indexOf(text)
     if (checkExisting && start >= 0) {
-      field.current?.focus()
-      const cursor = start + text.length
-      field.current?.setSelectionRange(cursor, cursor)
+      setPlacement({ cursor: start + text.length })
       return
     }
     const next = current + (current && !current.endsWith('\n') ? '\n' : '') + text
     if (next.length > MAX_PROMPT) return setError('加入后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
     change(next)
-    requestAnimationFrame(() => {
-      field.current?.focus()
-      field.current?.setSelectionRange(next.length, next.length)
-      if (field.current) field.current.scrollTop = field.current.scrollHeight
-    })
+    setPlacement({ cursor: next.length })
   }
   async function importFile(doc?: File) {
     if (!doc) return
