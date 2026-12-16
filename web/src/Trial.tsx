@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CopyPlus, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { PreviewKey, TrialPreview, TrialSnapshot } from '../../shared/trials.ts'
 import { MAX_DATA, MAX_PROMPT } from '../../shared/limits.ts'
-import { api, explain, projectURL } from './client.ts'
+import { api, explain, ProjectError, projectURL } from './client.ts'
 import './trial.css'
 
 type Props = { manual:boolean, example:PreviewKey, title:string, exit:()=>void, draft:string, append:(text:string)=>void }
@@ -29,7 +29,12 @@ function trialSurface(key:PreviewKey, {files}:TrialPreview, manual:boolean) {
 
 // The page keeps no trial data in storage. The isolated child only communicates
 // through this port. It has no content grant, even if the example supports AI.
-export function Trial({manual,example,title,exit,draft,append}:Props) {
+export function Trial(props:Props) {
+  const [generation,setGeneration]=useState(0)
+  return <TrialSession key={generation} {...props} reopen={()=>setGeneration(n=>n+1)}/>
+}
+
+function TrialSession({manual,example,title,exit,draft,append,reopen}:Props & {reopen:()=>void}) {
   const modal = useRef<HTMLDialogElement>(null)
   const channel = useRef<MessagePort | null>(null)
   const [preview,setPreview] = useState<TrialPreview>()
@@ -40,6 +45,7 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
   const [decision,setDecision] = useState<Decision>()
   const [pending,setPending] = useState(false)
   const [error,setError] = useState('')
+  const [outdated,setOutdated] = useState(false)
   const snapshot = useRef<TrialSnapshot | null>(null)
   const copy = useRef<{id:string,trial:TrialSnapshot}|null>(null)
   const submitting = useRef(false)
@@ -103,7 +109,7 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
   useLayoutEffect(()=>{
     if (decision) cancel.current?.focus()
     else previous.current?.focus()
-  },[decision])
+  },[decision,outdated])
 
   function mount(frame:HTMLIFrameElement) {
     if (!preview || channel.current || !frame.contentWindow) {
@@ -136,8 +142,17 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
     },'*',[port2])
   }
 
+  function download() {
+    const blob=new Blob([JSON.stringify({key:example,...snapshot.current},null,2)],{type:'application/json'})
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(blob)
+    link.download=example+'-trial.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
+
   async function keep(checkOnly=false) {
-    if (!snapshot.current || submitting.current || (!copy.current && (!ready || failure))) return
+    if (outdated || !snapshot.current || submitting.current || (!copy.current && (!ready || failure))) return
     submitting.current=true
     setPending(true)
     try {
@@ -158,7 +173,12 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
     } catch (err) {
       leaving.current=false
       submitting.current=false
-      setError(explain(err))
+      if (!checkOnly && err instanceof ProjectError && err.code==='CONFLICT') {
+        copy.current=null
+        setError('')
+        setOutdated(true)
+        setChanged(true)
+      } else setError(explain(err))
       setPending(false)
     }
   }
@@ -182,7 +202,7 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
       <footer>
         <p>临时数据 · AI 已关闭<span>{manual?'。保存为项目后，可继续手动操作。':example==='repair'?'。保存为项目后，可继续修改应用。':'。保存为项目后可逐次确认使用 AI。'}</span></p>
         <button className="primary" disabled={!ready || !!failure} onClick={()=>ask('copy')}>
-          <CopyPlus size={16}/>保存为项目
+          <CopyPlus size={16}/>{outdated?'处理版本冲突':'保存为项目'}
         </button>
       </footer>
     </div>
@@ -204,6 +224,14 @@ export function Trial({manual,example,title,exit,draft,append}:Props) {
           <button className="primary" disabled={!fits} onClick={()=>{exit();append(preview.prompt)}}>
             {duplicate?'回到已有需求':draft?'追加到首页草稿':'填入首页'}
           </button>
+        </div>
+      </section> : decision==='copy' && outdated ? <section role="alertdialog" aria-labelledby="trial-upgrade">
+        <h2 id="trial-upgrade">示例版本已更新或记录不匹配</h2>
+        <p>旧版记录无法继续提交。可先下载临时 JSON，文件只包含示例标识、版本和已保存的记录。重新打开会丢弃本次操作，不会自动导入记录。</p>
+        <div>
+          <button ref={cancel} className="tool" onClick={dismiss}>返回体验</button>
+          <button className="tool" onClick={download}>下载临时 JSON</button>
+          <button className="primary" onClick={reopen}>重新打开最新版</button>
         </div>
       </section> : <section role="alertdialog" aria-labelledby="trial-question">
         <h2 id="trial-question">{decision==='copy'?(error?'保存结果未确认':'创建自己的项目？'):'结束这次体验？'}</h2>
