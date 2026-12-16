@@ -115,8 +115,25 @@ test('停止后切换历史版本，迟到回答不覆盖历史预览中的新�
   const {dialog,calls,write,check,release,access} = await open(page,'slow',{isMobile})
   await dialog.getByText('停止生成').click()
   await check()
-  await page.getByTitle('版本历史').click()
-  await dialog.getByText('版本 1',{exact:true}).click()
+  async function selectPrevious(discard:boolean) {
+    await page.getByTitle('版本历史').click()
+    const previous = dialog.getByText('版本 1',{exact:true})
+    await Promise.all([
+      page.waitForEvent('dialog').then(async prompt => {
+        expect(prompt.type()).toBe('confirm')
+        expect(prompt.message()).toBe('预览中有未保存的输入。确定放弃输入并切换版本吗？取消将保留当前输入。')
+        if (discard) await prompt.accept()
+        else await prompt.dismiss()
+      }),
+      isMobile ? previous.tap() : previous.click(),
+    ])
+  }
+  await selectPrevious(false)
+  await expect(page.getByText('恢复此版',{exact:true})).toBeHidden()
+  await check()
+  await expect.poll(access).toBe(true)
+  expect(calls).toHaveLength(1)
+  await selectPrevious(true)
   await expect(page.getByText('恢复此版')).toBeVisible()
   await expect.poll(access).toBe(false)
   await previewPainted(page)
