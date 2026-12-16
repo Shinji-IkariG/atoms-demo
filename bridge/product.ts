@@ -13,6 +13,8 @@ import { verifiedRepair } from './verified-repair.ts'
 import { incrementalPrompt } from './incremental.ts'
 import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
 import { ReviewBudgetExceeded } from './review-budget.ts'
+import { noticeFirst } from '../shared/review-notice.ts'
+import { flagReview } from './review-hint.ts'
 import { reviewEvidence } from './quality-review.ts'
 
 type Built = z.infer<typeof agentBuild>
@@ -58,7 +60,7 @@ function validate(candidate:Built) {
 }
 
 function warning(candidate:Built,note:string):Built {
-  const text = Array.from(note+' '+candidate.notes).slice(0,180).join('')
+  const text = noticeFirst(note,candidate.notes)
   return {...candidate, notes:text}
 }
 
@@ -79,12 +81,12 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
     try { assessment = await assess(brief,built,ask) }
     catch (error) {
       signal.throwIfAborted()
-      if (error instanceof ReviewBudgetExceeded) return warning(built,'时间不足，独立复核未完成。请核对关键操作。')
-      return warning(built,'独立复核未完成，请核对关键操作。')
+      if (error instanceof ReviewBudgetExceeded) return flagReview(built,'时间不足，独立复核未完成。')
+      return flagReview(built,'独立复核未完成。')
     }
     if (!assessment.issues.some(x=>x.priority==='must')) return built
   } else {
-    assessment={issues:[{priority:'must',gap:'代码未通过保存前的语法或能力检查。',change:'检查源文件语法、资源限制和已声明的运行时文字生成调用，保留已有功能。'}]}
+    assessment={issues:[{priority:'must',risk:'outcome',checkpoint:0,gap:'代码未通过保存前的语法或能力检查。',change:'检查源文件语法、资源限制和已声明的运行时文字生成调用，保留已有功能。'}]}
   }
   let patched:Built|undefined
   try {
@@ -96,16 +98,16 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
     const remaining = after.issues.filter(issue=>issue.priority==='must')
     if (!remaining.length) return patched
     if (usable && remaining.length>=assessment.issues.filter(x=>x.priority==='must').length)
-      return warning(built,'关键流程仍需核实，自动修改未采用。')
-    return warning(patched,'仍需核实部分操作，请对照验收要求。')
+      return flagReview(built,'关键流程仍需核实，自动修改未采用。',assessment.issues)
+    return flagReview(patched,'本版已修订，仍有操作待核实。',remaining)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof ReviewBudgetExceeded) {
-      if (usable) return warning(built,'复核时间不足，已保留本次生成的初稿。请核对关键操作。')
-      if (patched) return warning(patched,'修订后代码已通过校验，时间不足未完成独立复核。请核对关键操作。')
+      if (usable) return flagReview(built,'复核时间不足，已保留本次生成的初稿。',assessment.issues)
+      if (patched) return flagReview(patched,'修订后代码已通过校验，时间不足未完成独立复核。')
     }
     if (!usable) throw Error('Unusable product')
-    return warning(built,'独立复核有待解决项，已保留修订前的候选结果。')
+    return flagReview(built,'独立复核有待解决项，已保留修订前的候选结果。',assessment.issues)
   }
 }
 

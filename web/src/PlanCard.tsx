@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Hammer, ListChecks } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { planText } from '../../shared/intent-view.ts'
+import { incompleteDesign } from '../../shared/review-notice.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { recall, remember } from './client.ts'
 import { feedbackLabel, revisionRequest, revisionSummary } from './revision.ts'
@@ -148,6 +149,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
   }
   return <div className="plan-card">
     <h3><ListChecks size={16}/>构建计划<span>可直接编辑</span></h3>
+    {brief && state.proposal?.notes.startsWith(incompleteDesign) && <p role="status">{incompleteDesign}</p>}
     {state.proposal?.selection && <p>原选元素 · {state.proposal.selection}</p>}
     {conflict && <p role="alert">已选 {conflict}，请先移除或放弃计划。</p>}
     {bringDraft && <div className="plan-actions">

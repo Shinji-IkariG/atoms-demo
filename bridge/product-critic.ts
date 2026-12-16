@@ -5,6 +5,8 @@ const detail = z.string().trim().min(1).max(240).refine(value => value.length <=
 const critique = z.strictObject({
   issues: z.array(z.strictObject({
     priority: z.enum(['must', 'should']),
+    checkpoint: z.number().int().min(0).max(6),
+    risk: z.enum(['persistence','isolation','handoff','calculation','recovery','generation','outcome']),
     gap: detail,
     change: detail,
   })).max(5),
@@ -31,6 +33,7 @@ Trace each required outcome through actual candidate files. Compare with supplie
 - Apply examples only when requested. For multiple deliverable types compare inputs, processing and usable output structure. Renaming the same article cannot deliver a script. For review then scheduling, trace the approved item through independent date selection, calendar placement, rescheduling and linked tasks as applicable. A status badge cannot schedule or publish. For a waitlist trace a submission into the list, for a shop follow requested inventory or order changes, for a personal tool check its own input to result.
 - For fresh AI work verify blueprint.architecture.ai and a user-triggered path through window.appAI.available and await window.appAI.generate({instruction,input}) using current material and the requested output type. Trace the returned text to the right editable result. Require per-request host confirmation, manual recovery and retained input and accepted work on cancellation, failure or unavailability. Never accept canned AI, invented external actions or automatic retries. Offline checks cannot prove live AI success or failure. Do not demand AI for deterministic tasks.
 
+For each finding set checkpoint to the number (1-based, up to 6) of the directly affected item in candidate.blueprint.checks. Use 0 if no exact match. Classify the observable consequence under risk: persistence (save or reload), isolation (wrong record or client), handoff (cross-step propagation), calculation (counts and totals), recovery (invalid input and retry), generation (AI consent, cancellation or result), or outcome (other missing effect). Do not invent check numbers. Treat a possible improvement or an unspecified edge case as optional. Use must only when a specific supported path blocks an approved result, corrupts records or fakes an action. Do not treat lack of external integrations as a failure when the approved workflow is manual.
 Return only JSON matching the schema in the user's language. Rank up to five distinct issues, must first (blocked required outcomes, data loss or false capability), then should (material partial failures). In gap identify the requirement and concrete evidence. In change give a targeted correction with an observable acceptance step. Each field at most 240 UTF-16 units. Skip cosmetic polish. Return {"issues":[]} if none are supported.
 ${JSON.stringify({ brief, candidate, evidence })}`
 }

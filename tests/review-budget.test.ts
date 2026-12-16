@@ -12,7 +12,7 @@ const description = '库存、商品与订单联动的店铺管理工作台'
 const brief: AgentBrief = { original:description, instruction:description, kind:'build', current:null, plan:description }
 const draft = { title:seed.title, notes:seed.notes, shape:'platform', blueprint:{ ...seed.blueprint,
   steps:['登记'], questions:[{question:'如何执行？',choices:['手动','仅记录']}] } }
-const issue = { issues:[{priority:'must',gap:'查看记录不完整',change:'补上记录入口'}] }
+const issue = { issues:[{priority:'must',risk:'handoff',checkpoint:1,gap:'查看记录不完整',change:'补上记录入口'}] }
 const patch = { edits:[{file:'css',find:'38rem',replace:'43rem'}] }
 const repaired = [seed, issue, patch, {issues:[]}]
 const hard = JOB_TIMEOUT - 3_000

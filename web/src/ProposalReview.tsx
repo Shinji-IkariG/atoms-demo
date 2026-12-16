@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, ListChecks, X } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
+import { incompleteDesign } from '../../shared/review-notice.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { outline, type usePlan } from './PlanCard.tsx'
 import { ProductMap } from './ProductMap.tsx'
@@ -63,6 +64,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         <button aria-label="收起方案" onClick={close}><X size={18}/></button></header>
       <section className="review-scroll">
         {waiting ? <PlanningNow job={job}/> : <>
+          {brief && job.notes.startsWith(incompleteDesign) && <p role="status">{incompleteDesign}</p>}
           {brief && !editing ? <>
             {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p></details>}
             <h3>首版目标</h3><p>{brief.goal}</p>

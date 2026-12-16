@@ -1,3 +1,4 @@
+import { incompleteDesign } from '../../shared/review-notice.ts'
 import { expect, test } from './session.ts'
 
 test('逐条取舍后自由编辑，核对并提交当前正文', async ({ page, isMobile }) => {
@@ -7,13 +8,17 @@ test('逐条取舍后自由编辑，核对并提交当前正文', async ({ page,
   const blueprint = { goal:'可删除清单', steps:['添加','删除'], checks:['可添加','可删除'], storage:'本地', limits:[],
     architecture:{ audience:'用户', modules:['删除'], flow:'自动删除', recovery:'重试删除', ai:null },
     questions:[{ question:'排序', choices:['时间','名称'] }] }
-  const job = { id:'a', kind:'plan', status:'complete', instruction:'清单', notes:'计划', baseId:null, createdAt:1, events:[], blueprint }
+  const job = { id:'a', kind:'plan', status:'complete', instruction:'清单', notes:incompleteDesign + ' 计划', baseId:null, createdAt:1, events:[], blueprint }
   await page.route('**/workspace', route => route.fulfill({ json:{
     project, jobs:[job], active:null, versions:[], data:{ revision:0, values:{} },
   } }))
   await page.route('**/projects/*/jobs', route => route.fulfill({ json:{ ...job, ...route.request().postDataJSON() } }))
   await page.goto('/projects/' + id)
+  const modal = page.getByRole('dialog', { name:'确认初步方案' })
+  await expect(modal.getByText(incompleteDesign)).toBeVisible()
+  await expect(modal.getByLabel('方案正文')).not.toHaveValue(/时间不足/)
   await page.getByRole('dialog', { name:'确认初步方案' }).getByRole('button', { name:'稍后' }).click()
+  await expect(page.locator('.plan-card').getByText(incompleteDesign)).toBeVisible()
   await page.getByText('去回答第 1 题').click()
   await expect(page.getByRole('group', { name:/排序/ })).toBeFocused()
   await page.getByRole('button', { name:'时间', exact:true }).click()

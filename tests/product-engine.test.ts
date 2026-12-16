@@ -47,8 +47,11 @@ test('an incomplete platform proposal gets a second design pass, not code or sil
   assert.deepEqual(result.blueprint?.questions,original.blueprint.questions)
 })
 test('a complete product plan returns on the first turn and keeps manual approval',async()=>{
-  const b={...design.blueprint,steps:['登记','处理','完成'],checks:['确认数量','确认责任人'],architecture:{...design.blueprint!.architecture,modules:['登记','派发','关闭']}}
-  const f=fixture([{...design,shape:'platform',blueprint:b}])
+  const b={goal:description, steps:['登记商品与库存','创建订单','订单确认后扣减库存'],
+    checks:['订单确认后库存正确','库存不足拒绝下单'],storage:'本地保存商品与订单',limits:[],questions:[],
+    architecture:{audience:'店员',modules:['商品目录','库存明细','订单管理'],
+      flow:'按商品建立订单，确认后联动更新库存',ai:null,recovery:'数量超出库存时提示并保留订单草稿'}}
+  const f=fixture([{title:'小店工作台',notes:'核对库存联动',shape:'platform',blueprint:b}])
   const result=await f.generate({...complex,plan:undefined,kind:'plan'})
   assert.ok(!('files' in result))
   assert.deepEqual(f.called,['discovery'])
@@ -70,7 +73,7 @@ test('approved editorial work is compiled only from selected responsibilities',a
   assert.equal(edited.files.html,result.files.html)
   assert.deepEqual(next.called,['design'])
 })
-const issue={priority:'must',gap:'查看记录不完整',change:'补上记录入口'}
+const issue={priority:'must',risk:'handoff',checkpoint:1,gap:'查看记录不完整',change:'补上记录入口'}
 test('independent reviewer can trigger one bounded verified correction and reassessment',async()=>{
   const patch={edits:[{file:'css',find:'38rem',replace:'43rem'}]}
   const f=fixture([seed,{issues:[issue]},patch,{issues:[]}])
@@ -89,6 +92,55 @@ test('failed targeted replacement preserves the initial source and warns the use
   assert.match(result.notes,/待解决/)
   assert.deepEqual(f.called,['compose','review','repair'])
 })
+
+const trialChecks = ['借出后核对可借数','重开后借用记录仍在']
+const trial={...seed, blueprint:{...seed.blueprint, checks:trialChecks}, notes:'已提供部分归还。'}
+const privateIssue={ ...issue, gap:'secret code review',change:'secret file text' }
+const stock={...privateIssue, risk:'calculation',checkpoint:1}
+const reopen={...privateIssue,risk:'persistence',checkpoint:2}
+const cssPatch={edits:[{file:'css',find:'38rem',replace:'43rem'}]}
+
+test('a discarded revision points to the original blocker and its public acceptance step',async()=>{
+  const f=fixture([trial,{issues:[{...reopen,priority:'should'},stock]},cssPatch,{issues:[reopen]}])
+  const result=await f.generate(complex)
+  assert.ok('files' in result)
+  assert.deepEqual(result.files,trial.files)
+  assert.match(result.notes,/自动修改未采用.*人工验收第 1 项.*换一组数字.*借出后核对可借数/)
+  assert.doesNotMatch(result.notes,/secret|记录仍在/)
+})
+test('an improved revision only flags the remaining issue in the delivered source',async()=>{
+  const f=fixture([trial,{issues:[stock,reopen]},cssPatch,{issues:[reopen]}])
+  const result=await f.generate(complex)
+  assert.ok('files' in result)
+  assert.match(result.files.css,/43rem/)
+  assert.match(result.notes,/本版已修订.*人工验收第 2 项.*保存后刷新.*重开后借用记录仍在/)
+  assert.doesNotMatch(result.notes,/secret|借出后核对可借数/)
+})
+test('a missing or out-of-range mapping never attributes a defect to the wrong check',async()=>{
+  for (const checkpoint of [0,6]) {
+    const f=fixture([trial,{issues:[{...stock,checkpoint}]},{edits:[]}])
+    const result=await f.generate(complex)
+    assert.match(result.notes,/待解决.*换一组数字/)
+    assert.doesNotMatch(result.notes,/人工验收第|secret|记录仍在|可借数/)
+  }
+})
+test('the acceptance check is not interpolated partially and long notices are valid UTF-16',async()=>{
+  const long={...trial,blueprint:{...trial.blueprint, checks:['限定条件'.repeat(39)+'不能保存']}}
+  for (const prefix of ['', '甲']) {
+    const f=fixture([{...long,notes:prefix+'😀'.repeat(89)},{issues:[stock]},cssPatch,{issues:[stock]}])
+    const result=await f.generate(complex)
+    assert.match(result.notes,/人工验收第 1 项.*换一组数字/)
+    assert.doesNotMatch(result.notes,/限定条件|secret/)
+    assert.ok(result.notes.isWellFormed() && result.notes.length<=180)
+  }
+})
+test('a non-blocking finding retains the original notes and does not spend a repair turn',async()=>{
+  const f=fixture([trial,{issues:[{...reopen,priority:'should'}]}])
+  const result=await f.generate(complex)
+  assert.equal(result.notes,trial.notes)
+  assert.deepEqual(f.called,['compose','review'])
+})
+
 test('explicitly declined composition falls back to custom implementation',async()=>{
   const f=fixture([{studio:null,topicsDesk:false},seed,{issues:[]}])
   const result=await f.generate(approved)

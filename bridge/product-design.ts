@@ -2,6 +2,7 @@ import { agentPlan, type AgentBrief, type BuildPhase } from '../shared/contracts
 import { normalizeDecision } from './decision.ts'
 import { productDepth } from './product-depth.ts'
 import { promptFor, schemaFor } from './prompt.ts'
+import { incompleteDesign, noticeFirst } from '../shared/review-notice.ts'
 import { ReviewBudgetExceeded } from './review-budget.ts'
 import { reflectOnPlan } from './plan-reflection.ts'
 
@@ -45,7 +46,7 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   try { reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design') }
   catch (error) {
     if (!(error instanceof ReviewBudgetExceeded)) throw error
-    return {...draft, notes:Array.from('时间不足，方案未完成二次复核。请核对后再批准。 '+draft.notes).slice(0,180).join('')}
+    return {...draft, notes:noticeFirst(incompleteDesign,draft.notes)}
   }
   const result = agentPlan.parse(normalizeDecision({...brief,kind:'plan'},reviewed))
   // A reviewer can refine the proposal, never answer or narrow a pending choice.
