@@ -1,5 +1,5 @@
 import { isProposal } from '../../shared/intent-view.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'
 import type { Report } from '../../shared/checks.ts'
@@ -48,11 +48,29 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const [edits, setEdits] = useState<SourceFiles | null>(null)
   const changed = !!edits && !!version && (edits.js !== version.files.js || edits.css !== version.files.css || edits.html !== version.files.html)
   const key = 'pending-' + id
-  // Keep the event stream connected when the user changes views.
-  const follow = useRef(following)
-  follow.current = following
   const toPreview = useRef(preview)
   toPreview.current = preview
+  // Keep the event stream connected when the user changes views.
+  const finish = useEffectEvent((job: Job, next: Workspace) => {
+    receive(next)
+    if (job.status !== 'complete' || job.kind !== 'build' || isProposal(job) || next.active?.id !== job.id) return
+    if (following) {
+      setPast(null)
+      setEdits(null)
+      preview('preview', true)
+      return
+    }
+    // The sandbox cannot expose dirty fields. Keep the visible frame mounted
+    // while letting hidden previews advance without changing tabs or focus.
+    const frame = document.querySelector('.studio .canvas:not([inert]) iframe')
+    if (active && !past && frame?.getClientRects().length) {
+      setPast(active)
+      setError(`v${next.active.number} 已完成。已保留旧版预览，请先复制未保存的输入，再点「返回当前」查看新版。刷新会丢失输入。`)
+    }
+  })
+  // The mounted port captured historical=false. It reads the latest queue,
+  // so block further writes here and keep the frame during pending saves.
+  const previewQueue = past ? { ...dataQueue, waiting:false, enqueue() {} } : dataQueue
   useEffect(() => { document.title = project.title + ' · Atoms Demo' }, [project.title])
   useEffect(() => {
     if (!changed) return
@@ -89,12 +107,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       try {
         const next = await api.workspace(id)
         if (!alive) return
-        receive(next)
-        if (follow.current && job.status === 'complete' && job.kind === 'build' && !isProposal(job) && next.active?.id === jobId) {
-          setPast(null)
-          setEdits(null)
-          toPreview.current('preview', true)
-        }
+        finish(job, next)
       } catch { finalizing = false; fallback() }
     }
     source.onmessage = e => { void apply(JSON.parse(e.data)) }
@@ -208,7 +221,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   }
   return {
     workspace, following, setFollowing, recordCheck, acknowledged, project, active, past, version, pending, running, error, setError,
-    send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue, reconnecting,
+    send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue:previewQueue, reconnecting,
     changed, unsaved, edits, setEdits, saveCode, action,
   }
 }
