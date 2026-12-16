@@ -21,6 +21,8 @@ import { CheckNotice, CheckPanel, reportLabel } from './CheckPanel.tsx'
 import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
 
+import './follow-work.css'
+
 const Code = lazy(() => import('./Code.tsx'))
 const tabs = [
   { id:'preview', name:'预览', icon:Monitor },
@@ -61,7 +63,9 @@ export function Editor({ initial, standalone }: Props) {
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
   const busy = pending || saving || !!state.unsaved
-  const brief = version && workspace.jobs.find(job => job.id === version.id)?.blueprint
+  const versionJob = version && workspace.jobs.find(job => job.id === version.id)
+  const brief = versionJob?.blueprint
+  const { following, setFollowing } = state
   const last = workspace.jobs.at(-1)
   const plan = usePlan(isProposal(last) && last?.baseId === project.activeId && !running ? last : undefined)
   const { pendingPlan } = plan
@@ -99,6 +103,7 @@ export function Editor({ initial, standalone }: Props) {
     setHidden(false)
   }
   function showReport(item: VersionInfo) {
+    setFollowing(false)
     if (item.id === version?.id) switchToPreview('checks')
     else void state.view(item, 'checks')
   }
@@ -118,7 +123,7 @@ export function Editor({ initial, standalone }: Props) {
     setHidden(false)
   }
   function escape() { setInspecting(false); setExpanded(false) }
-  function view(item: VersionInfo) { setHistory(false); void state.view(item) }
+  function view(item: VersionInfo) { setFollowing(false); setHistory(false); void state.view(item) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) escape()
@@ -153,7 +158,7 @@ export function Editor({ initial, standalone }: Props) {
         <img src="/workbench.svg" width="170" height="78" alt=""/>
         <h2>{running ? stageLabel(running) : draft ? '准备好构建了吗？' :
           pendingPlan ? '确认计划后即可构建' : '等待构建应用'}</h2>
-        <p>{running ? running.kind === 'plan' ? '稍后可以在对话中编辑和确认计划。' : '生成完成后，应用会在这里打开。' :
+        <p>{running ? running.kind === 'plan' ? '稍后可以在对话中编辑和确认计划。' : following ? '生成完成后，应用会在这里打开。' : '可以在对话中查看结果。' :
           pendingPlan ? '请在对话中核对方案并确认构建。' : '构建后可以直接操作应用、查看代码并继续修改。'}</p>
         {running && <div className="working-bar"><i/></div>}
       </div>
@@ -192,12 +197,21 @@ export function Editor({ initial, standalone }: Props) {
       </>}
     </header>
     <div className="mobile-modes">
-      <button aria-description={pendingPlan ? '待确认' : undefined} aria-pressed={!mobilePreview} onClick={() => { setMobilePreview(false); setInspecting(false); setHidden(false) }}>
+      <button aria-description={pendingPlan ? '待确认' : undefined} aria-pressed={!mobilePreview} onClick={() => { setFollowing(false); setMobilePreview(false); setInspecting(false); setHidden(false) }}>
         <MessageSquare size={15}/>{draft ? '需求' : '对话'}
         {pendingPlan && <span className="plan-badge" aria-hidden="true">待确认</span>}{running && <LoaderCircle size={13} className="spin"/>}
       </button>
-      <button aria-pressed={mobilePreview} onClick={() => setMobilePreview(true)}><Monitor size={15}/>工作区</button>
+      <button aria-pressed={mobilePreview} onClick={() => { setFollowing(false); setMobilePreview(true) }}><Monitor size={15}/>工作区</button>
     </div>
+    {running && <div className="follow-work">
+      <button role="switch" aria-checked={following} onClick={() => setFollowing(!following)}>
+        <span aria-hidden="true"/>跟随智能体
+      </button>
+      {following ? <>
+        <strong aria-live="polite">{stageLabel(running)}</strong>
+        <span title={running.instruction}>{running.instruction}</span>
+      </> : <span>后台{running.kind === 'plan' ? '规划' : '构建'}中 · 保持当前视图</span>}
+    </div>}
     {warnings}
         {past && active && <div className="past-note"><span>回看 v{past.number} · 操作不会保存</span>
           <button className="link" disabled={pending} onClick={() => view(active)}>返回当前</button>
@@ -235,7 +249,7 @@ export function Editor({ initial, standalone }: Props) {
           <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">
             {tabs.filter(item => item.id !== 'intent' || brief).map(({ id: key, name, icon:Icon }) =>
               <button key={key} aria-pressed={tab === key} disabled={key !== 'preview' && !version}
-                onClick={() => { setTab(key); setInspecting(false) }}>
+                onClick={() => { setFollowing(false); setTab(key); setInspecting(false) }}>
                 <Icon size={15}/>{name}{key === 'code' && changed && <i/>}
                 {key === 'checks' && (checks.pending || reportLabel(version?.verification ?? null) === '检查有提醒') && <i className={checks.pending ? 'busy' : 'attention'}/>}
               </button>)}
@@ -263,7 +277,7 @@ export function Editor({ initial, standalone }: Props) {
           </Suspense>}
           {tab === 'checks' && version && <CheckPanel key={version.id} version={version} checks={checks} canRepair={canPick} suggest={suggest}/>}
           {tab === 'intent' && version && brief &&
-            <IntentView key={version.id} projectId={id} version={version} brief={brief}/>}
+            <IntentView key={version.id} projectId={id} version={version} brief={brief} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
             <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
               <Download size={15}/>导出 JSON</button></div>

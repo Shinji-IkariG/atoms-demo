@@ -11,6 +11,11 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const { project, active, jobs } = workspace
   const id = project.id
   const running = jobs.find(job => job.status === 'running')
+  const [pausedJob, setPausedJob] = useState<string>()
+  const following = !!running && pausedJob !== running.id
+  function setFollowing(enabled: boolean) {
+    if (running) setPausedJob(enabled ? undefined : running.id)
+  }
   const [acknowledged, acknowledge] = useState<Job | null>(null)
   const [past, setPast] = useState<Version | null>(null)
   const version = past ?? active
@@ -43,6 +48,9 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const [edits, setEdits] = useState<SourceFiles | null>(null)
   const changed = !!edits && !!version && (edits.js !== version.files.js || edits.css !== version.files.css || edits.html !== version.files.html)
   const key = 'pending-' + id
+  // Keep the event stream connected when the user changes views.
+  const follow = useRef(following)
+  follow.current = following
   const toPreview = useRef(preview)
   toPreview.current = preview
   useEffect(() => { document.title = project.title + ' · Atoms Demo' }, [project.title])
@@ -82,7 +90,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         const next = await api.workspace(id)
         if (!alive) return
         receive(next)
-        if (job.status === 'complete' && job.kind === 'build' && !isProposal(job) && next.active?.id === jobId) {
+        if (follow.current && job.status === 'complete' && job.kind === 'build' && !isProposal(job) && next.active?.id === jobId) {
           setPast(null)
           setEdits(null)
           toPreview.current('preview', true)
@@ -199,7 +207,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     })
   }
   return {
-    workspace, recordCheck, acknowledged, project, active, past, version, pending, running, error, setError,
+    workspace, following, setFollowing, recordCheck, acknowledged, project, active, past, version, pending, running, error, setError,
     send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue, reconnecting,
     changed, unsaved, edits, setEdits, saveCode, action,
   }
