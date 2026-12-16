@@ -95,11 +95,19 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
     res.flushHeaders()
     let started=false
+    let initialPhase:string|undefined
     const result = await createProduct(input, async (prompt,schema,effort) =>
       runCodex(prompt, schema, signal, () => {
-        if (!started) { send({ type:'started' }); started=true }
+        if (!started) {
+          started=true
+          send({ type:'started' })
+          if (initialPhase) send({ type:'phase',phase:initialPhase })
+        }
       }, credential, effort),
-    signal, phase => send({type:'phase',phase}))
+    signal, phase => {
+      if (started) send({type:'phase',phase})
+      else initialPhase=phase
+    })
     signal.throwIfAborted()
     recent = null
     send({ type: 'result', result })

@@ -62,10 +62,22 @@ async function bridge(t: TestContext, auth = 'local') {
     assert.equal(res.headers['content-type'], 'application/x-ndjson')
     return data.trimEnd().split('\n').map(line => JSON.parse(line))
   }
-  async function started(res: IncomingMessage) {
+  async function started(res: IncomingMessage, initialPhase?: string) {
     assert.equal(res.statusCode, 200)
     const stream = res.iterator({ destroyOnReturn: false })
-    assert.deepEqual(JSON.parse(String((await stream.next()).value)), { type: 'started' })
+    // A single HTTP chunk may carry both started and its initial phase.
+    const expected = [{type:'started'},...(initialPhase ? [{type:'phase',phase:initialPhase}] : [])]
+    let buffer=''
+    for(const entry of expected) {
+      while(!buffer.includes('\n')) {
+        const next=await stream.next()
+        assert.equal(next.done,false)
+        buffer+=String(next.value)
+      }
+      const end=buffer.indexOf('\n')
+      assert.deepEqual(JSON.parse(buffer.slice(0,end)),entry)
+      buffer=buffer.slice(end+1)
+    }
     await stream.return?.()
   }
   return { post, response, started, trace: () => readFile(calls, 'utf8') }
@@ -78,7 +90,7 @@ test('content reserves one of two shared slots and disconnect cancels both kinds
   await response(await post(body('extra')), 429)
   const plan = JSON.stringify({ kind: 'plan', instruction: 'fixture-hold', original: 'plan', current: null })
   const generation = await post(plan, headers, '/generate')
-  await started(generation)
+  await started(generation,'discovery')
   await response(await post(plan, headers, '/generate'), 429)
   assert.equal(await trace(), 'call\ncall\n')
   content.destroy()
