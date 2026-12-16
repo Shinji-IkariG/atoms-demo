@@ -33,7 +33,7 @@
 }
 .proposal-review header { border-bottom:1px solid #eceef3; color:var(--purple); }
 .proposal-review h2 { flex:1; font-size:19px; color:var(--ink); outline:none; }
-.proposal-review h3,.proposal-review legend,.proposal-review label { font-size:15px; font-weight:600; }
+.proposal-review h3,.proposal-review legend,.proposal-review .review-decisions > label { font-size:15px; font-weight:600; }
 .proposal-review button,.review-open { min-height:40px; padding:8px 14px; border-radius:10px; background:#f0f1f6; color:#393e51; font-size:14px; line-height:1.45; }
 .proposal-review button:enabled:hover { background:#e6e7ef; }
 .proposal-review header button { margin-right:-7px; padding:8px; min-width:40px; color:var(--sub); background:none; }
@@ -66,7 +66,7 @@
 .review-scroll fieldset { min-width:0; scroll-margin-top:10px; margin:0 0 15px; padding:0; border:0; }
 .review-scroll fieldset:focus { outline:2px solid var(--purple); outline-offset:5px; border-radius:8px; }
 .review-scroll legend { max-width:100%; padding:0; font-size:14px; overflow-wrap:anywhere; }
-.review-scroll textarea,.review-scroll input,.proposal-review fieldset button {
+.review-scroll textarea,.review-scroll input:not([type=checkbox]),.proposal-review fieldset button {
   display:block;
   width:100%;
   margin-top:7px;

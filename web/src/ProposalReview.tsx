@@ -1,3 +1,4 @@
+import { ManualOnly } from './ManualOnly.tsx'
 import { GenerationContext } from './GenerationContext.ts'
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Check, ListChecks, X } from 'lucide-react'
@@ -56,7 +57,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   const brief = job.blueprint
   const needsRevision = unavailable && !!brief?.architecture?.ai
   const editing = draft.plan !== outline(job)
-  const canRevise = editing || !!draft.extra.trim() || !!answered.length
+  const canRevise = draft.manualOnly || editing || !!draft.extra.trim() || !!answered.length
   // A revision is another proposal. Never infer decisions for unanswered questions.
   const revised = revisionRequest([body, ...plan.pending].join('\n'))
   const frozen = disabled || !!submitting
@@ -117,7 +118,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
                     {brief.limits.length > 0 && <ul>{brief.limits.map((text,i) => <li key={i}>{text}</li>)}</ul>}
                     <p>数据保存 · {brief.storage}</p>
                   </details>
-                  {!unavailable && brief.architecture?.ai && <p className="review-note">应用内 AI 将处理{brief.architecture.ai.input}，用于{brief.architecture.ai.purpose}。每次调用前还会单独确认。</p>}
+                  {!unavailable && !draft.manualOnly && brief.architecture?.ai && <p className="review-note">应用内 AI 将处理{brief.architecture.ai.input}，用于{brief.architecture.ai.purpose}。每次调用前还会单独确认。</p>}
                 </> : <p>{draft.plan}</p>}
               </div>
               {!!omitted.length && <p className="review-note">本次已排除 {omitted.length} 组问答，可收起弹窗在对话中恢复。</p>}
@@ -147,6 +148,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
                 <p>{waitingDraft}</p>
                 <button disabled={frozen} onClick={() => update({ extra:[draft.extra.trimEnd(),waitingDraft].filter(Boolean).join('\n') })}>复制到反馈</button>
               </details>}
+              <ManualOnly checked={draft.manualOnly} disabled={frozen} update={update}/>
               {!empty && (full ? <p role="alert">方案与反馈超过 {MAX_PROMPT} 字，请精简后继续。</p> :
                 canRevise && revised.length > MAX_PROMPT && <p role="alert">重拟请求超过 {MAX_PROMPT} 字，请精简后再重拟。</p>)}
               {plan.error && <p role="alert">此标签页无法自动保存方案，请在离开前复制文字。</p>}
