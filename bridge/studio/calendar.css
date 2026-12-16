@@ -1,0 +1,22 @@
+.st-calendar {overflow-wrap:anywhere}
+.st-calendar :is(.panel,.card,.stack,.split,.row,form,label,details,input,select,button) {
+  min-width:0;max-width:100%;box-sizing:border-box
+}
+.st-calendar :is(input,select) {width:100%}
+.st-calendar button {white-space:normal;overflow-wrap:anywhere}
+.st-calendar .days {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center
+}
+.st-calendar .days span {font-size:.8rem;padding-block:6px}
+.st-calendar .days button {
+  display:grid;place-items:center;padding:4px 0;gap:1px;width:100%;min-height:46px;
+  font-size:.84rem;line-height:1.2;border-radius:9px;font-variant-numeric:tabular-nums
+}
+.st-calendar .days small {font-size:.7rem;min-height:1.2em}
+.st-calendar .days [aria-current=date] {outline:1px dashed currentColor;outline-offset:-3px}
+.st-calendar .snapshot {
+  white-space:pre-wrap;max-height:18rem;overflow:auto;line-height:1.75;padding:.75rem;
+  background:rgba(100,116,139,.08);border-radius:10px;margin-block:.5rem
+}
+.st-calendar summary {cursor:pointer}
+.st-calendar .pill.due {color:#923509;background:#ffedd5}
