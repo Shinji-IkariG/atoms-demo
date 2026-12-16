@@ -1,7 +1,13 @@
 function media(s, formatId, title, text) {
   const el = s.el
   const root = el('section', { class: 'st-media stack', 'aria-label': '稿件预览' })
-  const format = s.cfg.formats.find(item => item.id === formatId) || s.fmt(formatId)
+  const format = s.cfg.formats.find(item => item.id === formatId)
+  if (!format) {
+    root.append(el('small', { class: 'muted' }, '原格式：' + formatId + '（已停用，只读）'))
+    if (title.trim()) root.append(el('h3', {}, title))
+    root.append(el('pre', { class: 'reading' }, text || '暂无正文'))
+    return root
+  }
   const heading = title.trim()
   const body = text.trim().replace(/\r\n?/g, '\n')
   const movie = ['script', 'video'].includes(format.id)
@@ -92,6 +98,7 @@ function media(s, formatId, title, text) {
     type: 'range', min: 1, max: count, value: 1, disabled: count === 1,
     onInput: () => show(Number(seek.value) - 1)
   })
+  seek.style.marginInline = '0'
   const controls = el('div', { class: 'row' }, previous, next)
   root.append(stage)
   if (count > 1) root.append(s.field(movie ? '定位分镜' : '选择页码', seek))
