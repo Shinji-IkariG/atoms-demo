@@ -25,8 +25,8 @@ export function generationBudget(parent: AbortSignal, now = () => performance.no
     check()
     // A first design selects a studio. A repair directly after compose fixes invalid
     // source. Neither has a usable fallback, unlike a second plan or a critic's patch.
-    const optional = phase === 'review' || (phase === 'design' && previous === 'discovery') ||
-      (phase === 'repair' && previous === 'review')
+    const correction = phase === 'repair' && previous === 'review'
+    const optional = phase === 'review' || (phase === 'design' && previous === 'discovery') || correction
     if (!optional) {
       const result = await execute(signal)
       check()
@@ -35,7 +35,9 @@ export function generationBudget(parent: AbortSignal, now = () => performance.no
     }
 
     const remaining = Math.floor(reviewAt - now())
-    if (remaining < MIN_TURN) throw new ReviewBudgetExceeded()
+    // A critic's correction needs a fresh review. Check both slots up front,
+    // then check the actual time left again when the review starts.
+    if (remaining < MIN_TURN * (correction ? 2 : 1)) throw new ReviewBudgetExceeded()
     const timeout = new AbortController()
     const timer = setTimeout(() => timeout.abort(new ReviewBudgetExceeded()), remaining)
     const turn = AbortSignal.any([signal, timeout.signal])

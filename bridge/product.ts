@@ -71,7 +71,7 @@ async function assess(brief:AgentBrief,built:Built,ask:Ask):Promise<Assessment> 
 }
 
 // A separate model evaluates the product. Its assessment is not a browser result.
-async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSignal):Promise<Built> {
+async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSignal, remaining:()=>number):Promise<Built> {
   const architecture=built.blueprint?.architecture
   if (!architecture) return validate(built)
   let assessment:Assessment
@@ -85,6 +85,9 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
       return flagReview(built,'独立复核未完成。')
     }
     if (!assessment.issues.some(x=>x.priority==='must')) return built
+    // A patch to a usable build may only be adopted after another independent review.
+    // Selection and its retry may already have spent two of the five shared calls.
+    if (remaining()<2) return flagReview(built,'剩余调用次数不足以修订并再次复核，已保留初稿。',assessment.issues)
   } else {
     assessment={issues:[{priority:'must',risk:'outcome',checkpoint:0,gap:'代码未通过保存前的语法或能力检查。',change:'检查源文件语法、资源限制和已声明的运行时文字生成调用，保留已有功能。'}]}
   }
@@ -113,13 +116,15 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
 
 export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSignal, notify:Checkpoint=()=>{}):Promise<AgentResult> {
   let calls=0
+  const remaining=()=>5-calls
   let last:BuildPhase|undefined
   const phase:Checkpoint = value => {
     signal.throwIfAborted()
     if (last!==value) { notify(value);last=value }
   }
   const ask:Ask = async(prompt,schema,effort,stage) => {
-    if (++calls>5) throw Error('Generation budget exhausted')
+    if (remaining()<=0) throw Error('Generation budget exhausted')
+    calls++
     phase(stage)
     const raw=await turn(prompt,schema,effort,stage)
     signal.throwIfAborted()
@@ -128,8 +133,8 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   signal.throwIfAborted()
   if (brief.kind==='plan') return designProduct(brief,ask)
   const existing=readComposition(brief.current)
-  const deep=scopeShape(brief)
-  if (!brief.selection && (couldCompose(brief)||existing)) {
+  const tryStudio=!brief.selection && (couldCompose(brief)||!!existing)
+  if (tryStudio) {
     const selected=await chooseStudio(brief,ask,existing)
     if (selected) {
       phase('compose')
@@ -140,11 +145,14 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   }
   if (isLargeEdit(brief)) {
     const changed=await editExisting(brief,ask)
-    return improve(brief,changed,ask,signal)
+    return improve(brief,changed,ask,signal,remaining)
   }
+  // An approved multi-format workflow still needs implementation and review
+  // when the studio cannot express it, even if its description is brief.
+  const deep=tryStudio || scopeShape(brief)
   const raw=await ask(promptFor(brief),schemaFor(brief.kind),deep?'medium':'low','compose')
   const result=normalizeDecision(brief,raw)
   if (!('files' in result)) return result
   const built=agentBuild.parse(result)
-  return deep || needsProductReview(brief,built.blueprint) ? improve(brief,built,ask,signal) : validate(built)
+  return deep || needsProductReview(brief,built.blueprint) ? improve(brief,built,ask,signal,remaining) : validate(built)
 }
