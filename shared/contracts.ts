@@ -29,7 +29,13 @@ const jobRequest = z.strictObject({
   baseId: z.uuid().nullable(), revision: revision.positive().optional(), selection: text.trim().max(300).optional(),
   plan: prompt.optional(), proposalId: z.uuid().optional(), retryOf: z.uuid().optional(),
 })
-export const startJob = jobRequest.refine(input => input.proposalId === undefined || input.retryOf === undefined)
+const manualSuffix = '\n本轮只用本地逻辑，不启用应用内 AI。与上述内容冲突时以本项为准。'
+const submission = jobRequest.extend({ manualOnly: z.literal(true).optional() })
+export const startJob = submission.extend({ plan: text.optional() })
+  .refine(input => input.proposalId === undefined || input.retryOf === undefined)
+  .refine(input => !input.manualOnly || (input.kind === 'build' && input.proposalId !== undefined &&
+    input.plan?.trimStart().endsWith(manualSuffix)))
+  .pipe(submission)
 export const editFiles = z.strictObject({ id: z.uuid(), baseId: z.uuid(), files: sourceFiles })
 export const restoreVersion = z.strictObject({ baseId: z.uuid() })
 // PostgreSQL jsonb rejects NUL and unpaired surrogates, including in nested keys.
@@ -96,7 +102,7 @@ export type Availability = 'ready' | 'busy' | 'offline' | 'disabled' | 'incompat
 export type Provider = 'local' | 'service' | 'disabled'
 export type BuildPhase = 'discovery' | 'design' | 'compose' | 'review' | 'repair'
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
-export type Job = Omit<StartJob, 'retryOf' | 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
+export type Job = Omit<StartJob, 'manualOnly' | 'retryOf' | 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
   kind: Mode | 'edit'
   blueprint?: Blueprint | null
   plan: string | null
