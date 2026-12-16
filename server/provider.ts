@@ -2,12 +2,14 @@ import { request } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { resolve } from 'node:path'
 import { agentBuild, agentPlan } from '../shared/contracts.ts'
-import type { AgentBrief, AgentResult, Provider } from '../shared/contracts.ts'
+import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
+import type { AgentBrief, AgentResult, Availability, Provider } from '../shared/contracts.ts'
 import { ApiError } from './problem.ts'
 
 export type Generator = {
   mode: Provider
   ready: () => Promise<boolean>
+  availability?: () => Promise<Availability>
   generate: (input: AgentBrief, signal: AbortSignal, started: () => Promise<void>) => Promise<AgentResult>
 }
 function unavailable(message: string): never { throw new ApiError(503, 'UNAVAILABLE', message) }
@@ -23,29 +25,44 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
     return new Promise<IncomingMessage>((done, fail) => {
       const req = request({
         socketPath, signal, method: input ? 'POST' : 'GET', path: input ? '/generate' : '/ready',
-        headers: { 'content-type': 'application/json', 'x-atoms-provider': mode },
+        headers: { 'content-type': 'application/json', 'x-atoms-provider': mode, 'x-atoms-protocol':BRIDGE_PROTOCOL },
       }, done)
       req.on('error', fail)
       req.end(input && JSON.stringify(input))
     })
   }
+  async function availability(): Promise<Availability> {
+    if (mode === 'disabled') return 'disabled'
+    try {
+      const res = await send(AbortSignal.timeout(1500))
+      let result = ''
+      for await (const part of res) {
+        result += part
+        if (result.length > 64) return 'incompatible'
+      }
+      if (res.statusCode !== 200) return 'offline'
+      if (result !== mode || res.headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) return 'incompatible'
+      const value = res.headers['x-atoms-availability']
+      return value === 'ready' || value === 'busy' || value === 'login' || value === 'limit' ? value : 'incompatible'
+    } catch { return 'offline' }
+  }
   return {
-    mode,
-    async ready() {
-      if (mode === 'disabled') return false
-      try {
-        const res = await send(AbortSignal.timeout(1500))
-        let result = ''
-        for await (const chunk of res) result += chunk
-        return res.statusCode === 200 && result === mode
-      } catch { return false }
-    },
+    mode, availability,
+    ready:async () => await availability() === 'ready',
     async generate(input, signal, started) {
       if (mode === 'disabled') unavailable('当前工作区没有开启 AI 生成。')
       const res = await send(signal, input)
       if (res.statusCode !== 200) {
         res.resume()
-        unavailable(res.statusCode === 429 ? '已有两个任务在生成，请稍候重试。' : '暂时连不上 Codex 服务，请检查后重试。')
+        if (res.statusCode === 429) unavailable('已有两个任务在生成，请稍候重试。')
+        if (res.statusCode === 413) unavailable('生成上下文过长，请精简代码或需求。')
+        if (res.statusCode === 400) unavailable('生成上下文校验失败，请检查需求和代码。')
+        if (res.statusCode === 404 || res.statusCode === 426) unavailable('工作区与生成服务版本或模式不一致，请更新生成服务。')
+        unavailable('暂时连不上 Codex 服务，请检查后重试。')
+      }
+      if (res.headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) {
+        res.resume()
+        unavailable('生成服务版本已变更，请更新工作区和生成服务。')
       }
       res.setEncoding('utf8')
       let buffer = ''
@@ -57,7 +74,9 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
         buffer = lines.pop()!
         for (const line of lines) {
           if (!line) continue
-          const msg = JSON.parse(line)
+          let msg
+          try { msg = JSON.parse(line) } catch { unavailable('生成响应格式不完整，请重试。') }
+          if (!msg || typeof msg.type !== 'string') unavailable('生成响应格式不完整，请重试。')
           if (msg.type === 'started') await started()
           if (msg.type === 'error') unavailable(errors[msg.reason] || errors.provider!)
           if (msg.type === 'result') {
@@ -67,7 +86,7 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
           }
         }
       }
-      if (!result) unavailable('生成连接已中断，需求已保留，可以重新发送。')
+      if (buffer.trim() || !result) unavailable('生成连接已中断，需求已保留，可以重新发送。')
       return result
     },
   }

@@ -1,6 +1,6 @@
 import type { Report, ReportInput } from '../../shared/checks.ts'
 import type {
-  AppState, CreateProject, EditFiles, Job, Problem, Project, Provider, SaveState, StartJob,
+  AppState, Availability, CreateProject, EditFiles, Job, Problem, Project, Provider, SaveState, StartJob,
   UpdateProject, Version, Workspace,
 } from '../../shared/contracts.ts'
 
@@ -11,7 +11,14 @@ export class ProjectError extends Error {
     this.code = problem.code
   }
 }
-export type Health = { generation: boolean, provider: Provider }
+export type Health = { generation: boolean, provider: Provider, availability:Availability }
+const healthNames: Record<Availability,string> = {
+  ready:'已连接', busy:'任务已满', offline:'连接中断', disabled:'未启用', incompatible:'版本不匹配',
+  login:'上次授权失败', limit:'上次请求受限',
+}
+export function healthName(health?: Health) {
+  return health ? healthNames[health.availability] ?? (health.generation ? '已连接' : '未连接') : '连接中'
+}
 
 async function request<T>(path: string, method: string = 'GET', body?: unknown): Promise<T> {
   const res = await fetch('/api/projects' + path, {

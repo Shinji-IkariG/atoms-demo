@@ -4,7 +4,7 @@ import type { Project } from '../../shared/contracts.ts'
 import type { Health } from './client.ts'
 import { Command } from './Command.tsx'
 import { Styles, themes } from './Styles.tsx'
-import { api, explain, projectURL, recall, reconcileComposer, remember } from './client.ts'
+import { api, explain, healthName, projectURL, recall, reconcileComposer, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
 import { Library } from './Library.tsx'
 import { Editor } from './Editor.tsx'
@@ -31,13 +31,13 @@ function useResource<T>(fetchResource: () => Promise<T>) {
   useEffect(() => {
     let active = true
     fetchResource().then(data => {
-      if (active) setData(data)
+      if (active) { setData(data); setError('') }
     }).catch(error => {
       if (active) setError(explain(error))
     })
     return () => { active = false }
   }, [attempt])
-  return { data, setData, error, retry() { setError(''); setAttempt(attempt + 1) } }
+  return { data, setData, error, retry() { setAttempt(n => n+1) } }
 }
 
 function Brand() {
@@ -113,7 +113,7 @@ function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean,
       <div className="side-bottom">
         <Help/>
         <button type="button" className="workspace" title="重新检查生成服务" onClick={refresh}>
-          <Zap size={17}/><span>Codex <small>· {health ? health.generation ? '已连接' : '未连接' : '连接中'}</small></span>
+          <Zap size={17}/><span>Codex <small>· {healthName(health)}</small></span>
           <CircleDot size={13} className={health?.generation ? 'online' : ''}/>
         </button>
       </div>
@@ -137,6 +137,9 @@ function Dashboard() {
     setFavorites(value)
   }
   const health = useResource(api.health)
+  const connection: Health | undefined = health.error
+    ? { generation:false, provider:health.data?.provider ?? 'disabled', availability:'offline' }
+    : health.data
   const projects = state.data ?? []
   const openStyles = location.search.includes('styles=all')
   const [tab, setTab] = useState<'styles' | 'recent'>()
@@ -146,18 +149,22 @@ function Dashboard() {
   const styles = tab ? tab === 'styles' : openStyles || !projects.length
   useEffect(() => {
     document.title = (home ? '首页' : '项目') + ' · Atoms Demo'
-    const refresh = () => health.retry()
+    const refresh = () => { if (!document.hidden) health.retry() }
     window.addEventListener('online', refresh)
-    return () => window.removeEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
   useEffect(() => {
     if (openStyles && state.data) document.getElementById('styles')?.scrollIntoView()
   }, [!!state.data])
   useEffect(() => {
     const retry = () => { if (!document.hidden) health.retry() }
-    const timer = setInterval(retry, health.data?.generation ? 60000 : 8000)
+    const timer = setInterval(retry, connection?.generation ? 30000 : 6000)
     return () => clearInterval(timer)
-  }, [health])
+  }, [connection?.generation, health.error])
   useEffect(() => {
     if ((home && styles) || !state.data?.some(p => p.latestStatus === 'running')) return
     let active = true
@@ -196,10 +203,10 @@ function Dashboard() {
     })
   }
   return <div className="app">
-    <Sidebar favorites={favorites} projects={projects} health={health.data} refresh={health.retry}/>
+    <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
-        connected={Boolean(health.data?.generation)}/>}
+        connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
       {state.data ? <>
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">

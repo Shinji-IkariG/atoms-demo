@@ -17,9 +17,9 @@ type Draft = {
   prompt: string, id: string, requestId?: string, kind?: Mode, sent?: string
 }
 type Props = {
-  ready: boolean, connected: boolean, theme?: Theme, remove: () => void
+  ready: boolean, connected: boolean, service:string, theme?: Theme, remove: () => void
 }
-export function Composer({ ready, connected, theme, remove }: Props) {
+export function Composer({ ready, connected, service, theme, remove }: Props) {
   const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
   const [mode, setMode] = useState<Mode>(() => recall('mode', 'build'))
   const [pending, setPending] = useState<Mode | 'draft'>()
@@ -136,7 +136,7 @@ export function Composer({ ready, connected, theme, remove }: Props) {
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
       {error && <p role="alert" className="error">{error}</p>}
-      {ready && !connected && !error && <p className="connection-warning">生成服务暂未连接。可以先存为草稿，稍后再构建。</p>}
+      {ready && !connected && !error && <p className="connection-warning">生成服务{service}。可以先存为草稿，稍后再构建。</p>}
       <div className="guides" role="group" aria-label="补充需求">
         {guides.map(({ label, prefix, icon: Icon }) =>
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>

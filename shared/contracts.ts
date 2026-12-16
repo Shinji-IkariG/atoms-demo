@@ -68,6 +68,7 @@ export interface Project {
   latestBaseId?: string | null
 }
 export type Mode = 'build' | 'plan'
+export type Availability = 'ready' | 'busy' | 'offline' | 'disabled' | 'incompatible' | 'login' | 'limit'
 export type Provider = 'local' | 'service' | 'disabled'
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
 export type Job = Omit<StartJob, 'kind' | 'plan' | 'selection' | 'revision'> & {

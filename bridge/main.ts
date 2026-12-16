@@ -3,7 +3,7 @@ import { createConnection } from 'node:net'
 import { chmod, lstat, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { agentBrief } from '../shared/contracts.ts'
-import { JOB_TIMEOUT } from '../shared/limits.ts'
+import { BRIDGE_PROTOCOL, JOB_TIMEOUT } from '../shared/limits.ts'
 import { promptFor, schemaFor } from './prompt.ts'
 import { runCodex } from './sdk.ts'
 
@@ -28,11 +28,22 @@ try {
   if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
 }
 const active = new Set<AbortController>()
+const capacity = 2
+let shuttingDown = false
+let recent: { reason:'login' | 'limit', until:number } | null = null
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
-  if (req.method === 'GET' && req.url === '/ready') return res.end(credential)
+  res.setHeader('X-Atoms-Protocol', BRIDGE_PROTOCOL)
+  if (shuttingDown) return res.writeHead(503).end()
+  if (req.method === 'GET' && req.url === '/ready') {
+    const availability = active.size >= capacity ? 'busy' :
+      recent && Date.now() < recent.until ? recent.reason : 'ready'
+    res.setHeader('X-Atoms-Availability', availability)
+    return res.end(credential)
+  }
   if (req.method !== 'POST' || req.url !== '/generate' || req.headers['x-atoms-provider'] !== credential) return res.writeHead(404).end()
-  if (active.size >= 2) return res.writeHead(429).end()
+  if (req.headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) return res.writeHead(426).end()
+  if (active.size >= capacity) return res.writeHead(429).end()
   const ctrl = new AbortController()
   active.add(ctrl)
   res.once('close', () => ctrl.abort())
@@ -51,11 +62,14 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
     res.flushHeaders()
     const result = await runCodex(promptFor(input), schemaFor(input.kind), signal, () => send({ type: 'started' }), credential)
+    recent = null
     send({ type: 'result', result: JSON.parse(result) })
   } catch (e) {
+    if (ctrl.signal.aborted) return
     const detail = e instanceof Error ? e.message : ''
     const reason = signal.aborted ? 'timeout' : /usage limit|rate limit|quota|429/i.test(detail) ? 'limit' :
       /401|not logged in|unauthorized|sign in|refresh token|authentication/i.test(detail) ? 'login' : 'provider'
+    if (reason === 'login' || reason === 'limit') recent = { reason, until:Date.now()+60000 }
     // No SDK stderr, credentials, instructions or model output in logs.
     console.error('Codex request failed:', reason)
     send({ type: 'error', reason })
@@ -69,6 +83,7 @@ server.listen(socketPath, async () => {
   console.log('Codex bridge ready · ' + credential)
 })
 function shutdown() {
+  shuttingDown = true
   for (const ctrl of active) ctrl.abort()
   server.close()
 }

@@ -35,7 +35,10 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   })
   router.get('/health', async (_req, res) => {
     await store.ping()
-    res.json({ status: 'ok', generation: await runner.generator.ready(), provider: runner.generator.mode })
+    const { generator } = runner
+    const availability = generator.availability ? await generator.availability() :
+      await generator.ready() ? 'ready' : 'offline'
+    res.json({ status:'ok', generation:availability === 'ready', provider:generator.mode, availability })
   })
 
   router.use((req, res, next) => {

@@ -49,6 +49,8 @@ export async function runCodex(
     if (!text || !completed) throw Error('empty_response')
     return text
   } finally {
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive:true, force:true, maxRetries:3, retryDelay:150 }).catch(() => {
+      console.error('Codex temporary directory cleanup incomplete')
+    })
   }
 }
