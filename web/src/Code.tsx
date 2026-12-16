@@ -76,7 +76,7 @@ export default function Code(props: Props) {
     <div ref={host} className="code-body"/>
     <div className="code-foot">
       <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
-      {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.disabled} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
+      {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.readonly} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
       {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || !props.dirty}>
         <Save size={15}/>保存版本</button>}
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'
+import { useAppData } from './useAppData.ts'
 import { api, explain, recall, remember } from './client.ts'
 
 export function useWorkspace(initial: Workspace, preview: () => void) {
@@ -11,24 +12,29 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
   const [past, setPast] = useState<Version | null>(null)
   const version = past ?? active
   const [pending, setPending] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const dataQueue = useAppData(workspace, data => setWorkspace(prev =>
+    data.revision >= prev.data.revision ? { ...prev, data } : prev))
+  const saving = dataQueue.status === 'saving'
+  const unsaved = dataQueue.unsaved
+  function receive(next: Workspace) {
+    setWorkspace(prev => prev.data.revision > next.data.revision ? { ...next, data:prev.data } : next)
+  }
   const busy = useRef(false)
   const [error, setError] = useState('')
   const [reconnecting, setReconnecting] = useState(false)
   const [refreshId, reload] = useState(0)
   const [edits, setEdits] = useState<SourceFiles | null>(null)
   const changed = !!edits && !!version && (edits.js !== version.files.js || edits.css !== version.files.css || edits.html !== version.files.html)
-  const [unsaved, setUnsaved] = useState<Record<string, unknown> | null>(null)
   const key = 'pending-' + id
   const toPreview = useRef(preview)
   toPreview.current = preview
   useEffect(() => { document.title = project.title + ' · Atoms Demo' }, [project.title])
   useEffect(() => {
-    if (!changed && !unsaved) return
+    if (!changed) return
     const guard = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
-  }, [changed, unsaved])
+  }, [changed])
   useEffect(() => {
     if (!running) return
     const jobId = running.id
@@ -58,7 +64,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
       try {
         const next = await api.workspace(id)
         if (!alive) return
-        setWorkspace(next)
+        receive(next)
         if (job.status === 'complete' && job.kind === 'build') {
           setPast(null)
           setEdits(null)
@@ -82,36 +88,37 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
     catch (e) { setError(explain(e)); return false }
     finally { done() }
   }
-  async function send(item: Instruction, p = project) {
+  async function send(item: Instruction, p = project, fromComposer = false) {
     if (running || past || changed || saving || unsaved) return false
     return action(async () => {
       const value = { ...item, baseId:p.activeId, revision:p.revision }
       const hash = JSON.stringify(value)
       const prior = recall(key, { hash:'', id:'' })
       const requestId = prior.hash === hash ? prior.id : crypto.randomUUID()
-      remember(key, { hash, id: requestId })
+      remember(key, { hash, id: requestId, fromComposer })
+      if (item.kind === 'build') dataQueue.upcoming.current = requestId
       let job: Job
       try { job = await api.start(id, { ...value, id: requestId }) }
       catch (err) {
         // A response can be lost after the database commits. Reconcile before asking for a retry.
         const next = await api.workspace(id).catch(() => null)
         if (next?.jobs.some(j => j.id === requestId)) {
-          setWorkspace(next)
+          receive(next)
           remember(key, null)
           return
         }
-        if (next?.jobs.some(j => j.status === 'running')) setWorkspace(next)
+        if (next?.jobs.some(j => j.status === 'running')) receive(next)
         throw err
-      }
+      } finally { dataQueue.upcoming.current = null }
       remember(key, null)
-      if (job.status !== 'running') setWorkspace(await api.workspace(id))
+      if (job.status !== 'running') receive(await api.workspace(id))
       else setWorkspace(prev => ({ ...prev, jobs:[...prev.jobs.filter(j => j.id !== job.id),job] }))
     })
   }
   function stop() {
     if (running) void action(async () => {
       await api.stop(id, running.id)
-      setWorkspace(await api.workspace(id))
+      receive(await api.workspace(id))
       setReconnecting(false)
     })
   }
@@ -130,7 +137,7 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
     if (!past || !active || running || saving || changed || unsaved) return
     const v = past
     await action(async () => {
-      setWorkspace(await api.restore(id, v.id, active.id))
+      receive(await api.restore(id, v.id, active.id))
       setPast(null)
       setEdits(null)
       reload(n => n+1)
@@ -148,25 +155,29 @@ export function useWorkspace(initial: Workspace, preview: () => void) {
       remember(editKey, { signature, id: requestId })
       const next = await api.edit(id, { baseId:active.id, id:requestId, files })
       remember(editKey, null)
-      setWorkspace(next)
+      receive(next)
       setEdits(null)
       toPreview.current()
     })
   }
   async function refresh() {
     if (unsaved && !confirm('应用数据尚未保存。放弃这次数据更改并重新载入吗？')) return
-    if (saving || changed) { setError('请先完成保存，再刷新预览。'); return }
+    if (saving || (changed && !unsaved)) { setError('请先完成保存，再刷新预览。'); return }
     await action(async () => {
       const next = await api.workspace(id)
-      setWorkspace(next)
+      if (changed && next.active?.id !== active?.id) {
+        setError('当前版本已变更。请先下载或还原代码，再重新载入。')
+        return
+      }
+      receive(next)
       if (next.active?.id === past?.id) setPast(null)
-      setUnsaved(null)
+      dataQueue.discard()
       reload(x => x+1)
     })
   }
   return {
     workspace, setWorkspace, project, active, past, version, pending, running, error, setError,
-    send, stop, view, restore, applyProject, refresh, refreshId, saving, setSaving, reconnecting,
-    changed, unsaved, setUnsaved, edits, setEdits, saveCode, action,
+    send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue, reconnecting,
+    changed, unsaved, edits, setEdits, saveCode, action,
   }
 }

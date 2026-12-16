@@ -1,25 +1,6 @@
-import { test as base, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { compose, expect, test } from './session.ts'
 
-const test = base.extend<{ watch: void }>({
-  watch: [async ({ context }, use, info) => {
-    const errors: string[] = []
-    context.on('page', page => page.on('pageerror', error => errors.push(error.message)))
-    context.on('console', msg => {
-      if (msg.type() !== 'error') return
-      if (info.title.includes('冲突') && /409/.test(msg.text())) return
-      if (info.title.includes('重试') && /net::ERR_FAILED/.test(msg.text())) return
-      errors.push(msg.text())
-    })
-    context.on('request', req => {
-      if (new URL(req.url()).hostname !== '127.0.0.1') errors.push('Unexpected external request')
-    })
-    await use()
-    expect(errors).toEqual([])
-  }, { auto: true }],
-})
-
-const compose = (page: Page) => page.getByRole('textbox', { name: '描述你的想法' })
 const create = (page: Page) => page.getByRole('button', { name: '创建草稿' })
 const description = (page: Page) => page.getByRole('textbox', { name: '需求描述' })
 async function noOverflow(page: Page) {
@@ -94,7 +75,7 @@ test('首页保留本标签页输入，支持需求提示、UTF-8 导入与中�
   await expect(compose(page)).toHaveValue(demand + '\n补充内容')
   await compose(page).press('Control+Enter')
   await expect(page.locator('.request p')).toHaveText(demand + '\n补充内容')
-  await expect(page.locator('iframe')).toBeVisible()
+  await expect(page.locator('iframe[title=应用预览]')).toBeVisible()
   if (await page.locator('.mobile-modes').isVisible()) await page.getByRole('button',{name:'对话', exact:true}).click()
   await expect(page.locator('.version-card')).toBeVisible()
 })

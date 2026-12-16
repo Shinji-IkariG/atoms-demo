@@ -14,7 +14,7 @@ function build(baseId: string | null = null): StartJob {
   return { id: randomUUID(), kind: 'build', instruction: prompt, baseId }
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, repeatStarted = false) {
   const id = randomUUID()
   const calls: AgentBrief[] = []
   function gate() {
@@ -30,6 +30,7 @@ async function fixture(t: TestContext) {
       const turn = pending
       calls.push(input)
       await started()
+      if (repeatStarted) await started()
       turn.started.resolve()
       return turn.output.promise
     },
@@ -217,4 +218,25 @@ test('recovery expires a lost worker once and rejects late publication', async t
   assert.deepEqual(await store.submit('owner', id, input), { job: failed })
   assert.deepEqual((await store.workspace('owner', id)).versions, [])
   assert.ok((await store.submit('owner', id, build())).brief)
+})
+
+test('repeated provider start only records one progress event', async t => {
+  const { generate } = await fixture(t, true)
+  const completed = await generate()
+  assert.equal(completed.status, 'complete')
+  assert.deepEqual(completed.events.map(e => e.stage), ['accepted', 'generating', 'checking', 'complete'])
+})
+
+test('invalid jsonb and integer ranges are distinct from an optimistic write conflict', async t => {
+  const { generate, api, request, id, workspace } = await fixture(t)
+  const { id:versionId } = await generate()
+  for (const v of ['\ud800', { nested:['\udfff'] }, { ['bad\0key']:2 }, { ['bad\udfff']:1 }]) {
+    await api('PUT', 'data', { versionId, revision:0, values:{ value:v } }, 400)
+  }
+  await api('PUT', 'data', { versionId, revision:2147483648, values:{} }, 400)
+  await api('PUT', 'data', { versionId, revision:2147483647, values:{} }, 409)
+  assert.equal((await request('PATCH', id, { revision:2147483648, title:'测试' })).status, 400)
+  const values = { literal:'\\u0000', emoji:'😄' }
+  await api('PUT', 'data', { versionId, revision:0, values })
+  assert.deepEqual((await workspace()).data.values, values)
 })

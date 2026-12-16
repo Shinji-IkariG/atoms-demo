@@ -145,8 +145,9 @@ export async function openStore(schema = 'public') {
       })
     },
     async progress(jobId: string, stage: 'generating' | 'checking') {
-      const result = await pool.query(`UPDATE jobs SET events=events || $2::jsonb
-        WHERE id=$1 AND status='running' AND events->-1->>'stage'<>$3`, [jobId, event(stage), stage])
+      const result = await pool.query(`UPDATE jobs SET events=CASE
+        WHEN events->-1->>'stage' IN ($3, 'checking') THEN events ELSE events || $2::jsonb END
+        WHERE id=$1 AND status='running'`, [jobId, event(stage), stage])
       return result.rowCount === 1
     },
     async job(owner: string, id: string, jobId: string) {
@@ -205,7 +206,7 @@ export async function openStore(schema = 'public') {
           WHERE project_id=$1 AND revision=$3 RETURNING revision,"values"`, [id, input.values, input.revision])
         if (result.rows[0]) return result.rows[0]
         const same = await db.query<AppState>(`SELECT revision,"values" FROM app_data
-          WHERE project_id=$1 AND revision=$2+1 AND "values"=$3::jsonb`, [id, input.revision, input.values])
+          WHERE project_id=$1 AND revision=$2::bigint+1 AND "values"=$3::jsonb`, [id, input.revision, input.values])
         if (same.rows[0]) return same.rows[0]
         throw conflict('另一个窗口已更新应用数据。请重新载入预览。')
       })

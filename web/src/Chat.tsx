@@ -50,13 +50,15 @@ function Plan({ job, start, disabled }: {
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection'>
 type Props = {
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
-  send: (input: Instruction) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
+  send: (input: Instruction, fromComposer?: boolean) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   inspect: () => void, open: boolean,
 }
 export function Chat({ workspace, disabled, selection, clear, send, stop, view, inspect, open }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
-  const [mode, setMode] = useState<Mode>('build')
+  const modeKey = 'mode-' + project.id
+  const [mode, setMode] = useState<Mode>(() => recall<Mode>(modeKey, 'build') === 'plan' ? 'plan' : 'build')
+  function changeMode(next: Mode) { setMode(next); remember(modeKey, next) }
   const key = 'message-' + project.id
   const [text, setText] = useState(() => recall(key, ''))
   const field = useRef<HTMLTextAreaElement>(null)
@@ -73,8 +75,8 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
   async function submit() {
     if (!text.trim() || disabled || running) return
     const sentText = text
-    const ok = await send({ kind: mode, instruction:text.trim(), selection:selection?.selector })
-    if (ok && field.current?.value === sentText) { type(''); setMode('build') }
+    const ok = await send({ kind: mode, instruction:text.trim(), selection:selection?.selector }, true)
+    if (ok && field.current?.value === sentText) { type(''); changeMode('build') }
   }
   return <div className="conversation">
     <div ref={scroll} className="thread" aria-label="项目对话">
@@ -132,7 +134,7 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
           placeholder={selection ? '想怎样修改这个元素？' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
           onChange={e => type(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
         <div className="composer-bar">
-          <ModeMenu value={mode} change={setMode} disabled={!!running || disabled}/>
+          <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
           {active && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
             <MousePointer2 size={15}/><span>选取元素</span></button>}
           {running ? <button className="stop" onClick={stop}><Square size={12} fill="currentColor"/>停止</button>

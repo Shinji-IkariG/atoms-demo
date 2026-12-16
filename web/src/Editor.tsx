@@ -6,7 +6,7 @@ import {
   PanelLeftClose, PanelLeftOpen, RefreshCw, RotateCcw, Smartphone, Star, X,
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
-import { api, projectURL } from './client.ts'
+import { api, projectURL, recall, remember } from './client.ts'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
 import { Preview } from './Preview.tsx'
@@ -30,7 +30,15 @@ export function Editor({ initial, standalone }: Props) {
   const [phone, setPhone] = useState(false)
   const [tab, setTab] = useState<'preview' | 'code' | 'data'>('preview')
   const [inspecting, setInspecting] = useState(false)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const selectionKey = 'selection-' + initial.project.id
+  const [selection, setSelection] = useState<Selection | null>(() => {
+    const prior = recall<{ version:string, target:Selection } | null>(selectionKey, null)
+    return prior && prior.version === initial.active?.id ? prior.target : null
+  })
+  function clearSelection() {
+    setSelection(null)
+    remember(selectionKey, null)
+  }
   const [split, setSplit] = useState<number>()
   const history = useRef<HTMLDialogElement>(null)
   const details = useRef<HTMLDialogElement>(null)
@@ -39,7 +47,7 @@ export function Editor({ initial, standalone }: Props) {
     setTab('preview')
     setMobilePreview(true)
     setInspecting(false)
-    setSelection(null)
+    clearSelection()
   }
   const state = useWorkspace(initial, switchToPreview)
   const { workspace, project, running, active, past, version, pending, saving, changed } = state
@@ -54,6 +62,7 @@ export function Editor({ initial, standalone }: Props) {
     setInspecting(!inspecting)
   }
   function selected(next: Selection) {
+    remember(selectionKey, { version:active?.id, target:next })
     setSelection(next)
     setMobilePreview(false)
     setInspecting(false)
@@ -69,12 +78,24 @@ export function Editor({ initial, standalone }: Props) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+  const queue = state.dataQueue
+  const warnings = <>
+    {state.error && <div className="work-error" role="alert"><CircleAlert size={16}/><span>{state.error}</span>
+      <button className="link" onClick={() => location.reload()}>刷新</button>
+      <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
+    </div>}
+    {state.unsaved && <div className="work-error save-error" role="alert">
+      <CircleAlert size={15}/><span>有未保存的应用数据。{queue.failure}</span>
+      <button className="link" onClick={queue.retry} disabled={pending}>重试</button>
+      <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>下载暂存</button>
+      <button className="link" onClick={state.refresh} disabled={pending}>放弃并重载</button>
+    </div>}
+  </>
   function canvas() {
+    if (queue.waiting) return <div className="blank-stage" role="status">{saving ? '正在保存上一版的数据…' : '请先处理尚未保存的数据。'}</div>
     return version ? <Preview key={version.id + '-' + state.refreshId} version={version}
-      data={workspace.data} id={id} inspect={inspecting && tab === 'preview'} historical={!!past}
-      onSelect={selected} onEscape={escape} onReload={state.refresh} onBusy={state.setSaving}
-      onUnsaved={state.setUnsaved}
-      onSave={data => state.setWorkspace(prev => ({ ...prev, data }))}/>
+      data={workspace.data} dataQueue={queue} inspect={inspecting && tab === 'preview'} historical={!!past}
+      onSelect={selected} onEscape={escape} onReload={state.refresh}/>
       : <div className="blank-stage">
         <img src="/workbench.svg" width="170" height="78" alt=""/>
         <h2>{running ? stageLabel(running) : draft ? '准备好构建了吗？' :
@@ -84,7 +105,7 @@ export function Editor({ initial, standalone }: Props) {
         {running && <div className="working-bar"><i/></div>}
       </div>
   }
-  if (standalone) return <main className="standalone">{canvas()}</main>
+  if (standalone) return <main className="standalone">{warnings}{canvas()}</main>
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
@@ -104,7 +125,8 @@ export function Editor({ initial, standalone }: Props) {
         <button className="tool versions" onClick={() => history.current?.showModal()} title="版本历史" aria-label="版本历史">
           <History size={16}/><span>版本历史</span><small>v{version.number}</small>
         </button>
-        <button className="tool export" onClick={() => exportPage(title,version)} title="下载独立 HTML，不含应用数据" disabled={changed} aria-label="下载应用">
+        <button className="tool export" onClick={() => exportPage(title, changed && state.edits ? { ...version, files:state.edits } : version)}
+          title={changed ? '下载包含未保存代码的 HTML' : '下载独立 HTML，不含应用数据'} aria-label="下载应用">
           <Download size={16}/><span>下载应用</span>
         </button>
         <a className="primary visit" href={projectURL(id) + '/preview'} target="_blank" rel="noopener noreferrer"
@@ -117,15 +139,7 @@ export function Editor({ initial, standalone }: Props) {
       </button>
       <button aria-pressed={mobilePreview} onClick={() => setMobilePreview(true)}><Monitor size={15}/>工作区</button>
     </div>
-    {state.error && <div className="work-error" role="alert"><CircleAlert size={16}/><span>{state.error}</span>
-      <button className="link" onClick={() => location.reload()}>刷新</button>
-      <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
-    </div>}
-    {state.unsaved && <div className="work-error" role="alert">
-      <CircleAlert size={15}/><span>有未保存的应用数据。</span>
-      <button className="link" onClick={() => exportData(title + '-未保存',state.unsaved)}>下载暂存</button>
-      <button className="link" onClick={state.refresh}>放弃并重载</button>
-    </div>}
+    {warnings}
     <div className="studio-body" style={split ? { '--split':split + 'px' } as CSSProperties : undefined}>
       <aside className="chat-pane" aria-label="创作对话">
         {draft ? <Brief project={project} onSave={state.applyProject} running={!!running}
@@ -135,11 +149,11 @@ export function Editor({ initial, standalone }: Props) {
               <h2><MessageSquare size={16}/>对话</h2>
               <button className="tool" onClick={() => details.current?.showModal()}><FilePenLine size={15}/>项目需求</button>
             </div>
-            <Chat workspace={workspace} selection={selection} clear={() => setSelection(null)} disabled={busy || !!past || changed}
+            <Chat workspace={workspace} selection={selection} clear={clearSelection} disabled={busy || !!past || changed}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
-              send={async item => {
-                const sent = await state.send(item)
-                if (sent) { setSelection(null); setInspecting(false) }
+              send={async (item, fromComposer) => {
+                const sent = await state.send(item, project, fromComposer)
+                if (sent) { clearSelection(); setInspecting(false) }
                 return sent
               }} stop={state.stop}/>
           </>}

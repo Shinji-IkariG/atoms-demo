@@ -33,7 +33,13 @@
 .past-note span { flex:1; }
 .past-note .primary { min-height:29px; border-radius:8px; padding:5px 10px; }
 .past-note button { font-size:12px; }
-.standalone { width:100%; height:100dvh; }
+.standalone { width:100%; height:100dvh; display:flex; flex-direction:column; }
+.standalone .frame-root { flex:1; min-height:0; }
+.save-error { flex-wrap:wrap; gap:4px 12px; }
+.save-error .link { flex:none; white-space:nowrap; }
+@media (max-width:760px) {
+  .save-error span { flex:1 1 calc(100% - 32px); }
+}
 .code-area { display:flex; flex-direction:column; }
 .code-tabs,.code-foot { display:flex; padding:6px 12px; background:#fafafb; gap:6px; align-items:center; border-bottom:1px solid var(--line); }
 .code-tabs button { font-size:12px; border-radius:8px; padding:5px 11px; color:#63626f; }

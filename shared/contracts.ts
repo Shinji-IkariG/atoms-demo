@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { MAX_DATA, MAX_PROMPT, MAX_SOURCE, MAX_TITLE } from './limits.ts'
 
 const text = z.string().refine(value => !value.includes('\0') && value.isWellFormed())
+const revision = z.int().max(2147483647)
 const title = text.trim().min(1).max(MAX_TITLE)
 const prompt = text.trim().min(1).max(MAX_PROMPT)
 
@@ -9,7 +10,7 @@ export const createProject = z.strictObject({
   id: z.uuid(), prompt, title: title.optional(),
 })
 export const updateProject = z.strictObject({
-  revision: z.int().positive(), title: title.optional(), prompt: prompt.optional(), favorite: z.boolean().optional(),
+  revision: revision.positive(), title: title.optional(), prompt: prompt.optional(), favorite: z.boolean().optional(),
 }).refine(value => Object.keys(value).length > 1)
 
 export const sourceFiles = z.strictObject({
@@ -18,16 +19,23 @@ export const sourceFiles = z.strictObject({
 
 export const startJob = z.strictObject({
   id: z.uuid(), kind: z.enum(['build', 'plan']), instruction: prompt,
-  baseId: z.uuid().nullable(), revision: z.int().positive().optional(), selection: text.trim().max(300).optional(),
+  baseId: z.uuid().nullable(), revision: revision.positive().optional(), selection: text.trim().max(300).optional(),
   plan: prompt.optional(),
 })
 export const editFiles = z.strictObject({ id: z.uuid(), baseId: z.uuid(), files: sourceFiles })
 export const restoreVersion = z.strictObject({ baseId: z.uuid() })
+// PostgreSQL jsonb rejects NUL and unpaired surrogates, including in nested keys.
+function validData(value: unknown, depth = 0): boolean {
+  if (depth > 64) return false
+  if (typeof value === 'string') return value.isWellFormed() && !value.includes('\0')
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value !== 'object' || value == null) return true
+  return Object.entries(value).every(([k, v]) => validData(k) && validData(v, depth + 1))
+}
 export const saveState = z.strictObject({
-  versionId: z.uuid(), revision: z.int().nonnegative(),
+  versionId: z.uuid(), revision: revision.nonnegative(),
   values: z.record(z.string().min(1).max(120), z.unknown()).refine(value => {
-    const data = JSON.stringify(value)
-    return Buffer.byteLength(data) <= MAX_DATA && !data.includes('\\u0000')
+    return validData(value) && Buffer.byteLength(JSON.stringify(value)) <= MAX_DATA
   }),
 })
 export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true }).extend({

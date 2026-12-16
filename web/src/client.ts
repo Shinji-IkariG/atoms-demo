@@ -63,3 +63,22 @@ export function remember(key: string, value: unknown) {
     else sessionStorage.setItem('draft:' + key, JSON.stringify(value))
   } catch { /* Session storage is optional. */ }
 }
+
+// A successful submit can outlive its HTTP response and the page that sent it.
+export function reconcileComposer(ws: Workspace) {
+  const id = ws.project.id
+  const pending = recall('pending-' + id, { id:'', fromComposer:false })
+  const accepted = ws.jobs.find(j => j.id === pending.id)
+  if (accepted) {
+    if (pending.fromComposer) {
+      const text = recall<string>('message-' + id, '')
+      if (text.trim() === accepted.instruction) {
+        remember('message-' + id, null)
+        remember('mode-' + id, null)
+      }
+      remember('selection-' + id, null)
+    }
+    remember('pending-' + id, null)
+  }
+  return ws
+}

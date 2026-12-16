@@ -4,7 +4,7 @@ import type { Project } from '../../shared/contracts.ts'
 import type { Health } from './client.ts'
 import { Command } from './Command.tsx'
 import { Styles, themes } from './Styles.tsx'
-import { api, explain, projectURL, recall, remember } from './client.ts'
+import { api, explain, projectURL, recall, reconcileComposer, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
 import { Library } from './Library.tsx'
 import { Editor } from './Editor.tsx'
@@ -177,7 +177,7 @@ function Dashboard() {
 }
 
 function Detail({ id }: { id: string }) {
-  const state = useResource(() => api.workspace(id))
+  const state = useResource(() => api.workspace(id).then(reconcileComposer))
   return state.data ? <Editor initial={state.data} standalone={page.endsWith('/preview')}/> : <Status {...state}/>
 }
 
