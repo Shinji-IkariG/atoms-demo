@@ -1,3 +1,4 @@
+import { executionPause } from './execution-limits.ts'
 import type { z } from 'zod'
 import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '../shared/contracts.ts'
 import { normalizeDecision } from './decision.ts'
@@ -145,7 +146,13 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
     return raw
   }
   signal.throwIfAborted()
-  if (brief.kind==='plan') return designProduct(brief,ask)
+  if (brief.kind==='plan') {
+    const plan=await designProduct(brief,ask)
+    // Keep pending decisions intact. Surface an overlooked conflict before approval.
+    if (plan.blueprint?.questions.length) return plan
+    const pause=executionPause(brief,plan.blueprint)
+    return pause ? {...plan,blueprint:pause.blueprint,notes:noticeFirst(pause.notes,plan.notes)} : plan
+  }
   const existing=readComposition(brief.current)
   const tryStudio=!brief.selection && (couldCompose(brief)||!!existing)
   if (tryStudio) {
@@ -153,13 +160,15 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
     if (selected) {
       phase('compose')
       const product=studioBuild(selected,!!existing)
+      const pause=executionPause(brief,product.blueprint)
+      if (pause) return pause
       phase('review')
       return validate(product)
     }
   }
   if (isLargeEdit(brief)) {
     const changed=await editExisting(brief,ask)
-    return improve(brief,changed,ask,signal,remaining)
+    return executionPause(brief,changed.blueprint) ?? improve(brief,changed,ask,signal,remaining)
   }
   // An approved multi-format workflow still needs implementation and review
   // when the studio cannot express it, even if its description is brief.
@@ -168,5 +177,7 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   const result=normalizeDecision(brief,raw)
   if (!('files' in result)) return result
   const built=agentBuild.parse(result)
+  const pause=executionPause(brief,built.blueprint)
+  if (pause) return pause
   return deep || needsProductReview(brief,built.blueprint) ? improve(brief,built,ask,signal,remaining) : validate(built)
 }
