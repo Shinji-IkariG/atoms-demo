@@ -192,7 +192,7 @@ function calendar(s) {
   for (const key of dates) {
     const count = ordered.filter(t => t.at.startsWith(key)).length
     const left = pending.filter(t => t.at.startsWith(key)).length
-    const cell = btn(String(Number(key.slice(8))), () => open(key), key === date ? 'primary' : 'secondary', {
+    const cell = btn(String(Number(key.slice(8))), () => go({ date: key, focusDay: true }), key === date ? 'primary' : 'secondary', {
       'aria-label': key + '，共' + count + '项，待办' + left + '项',
       'aria-pressed': String(key === date), 'aria-current': key === today ? 'date' : 'false'
     })
@@ -232,6 +232,7 @@ function calendar(s) {
           }), 'danger')))
   }
   const selected = ordered.filter(t => t.at.startsWith(date))
+  const heading = el('h2', { tabindex: '-1' }, date)
   const add = () => go({ date, docId: approved[0].id })
   s.main.append(
     el('div', { class: 'row', role: 'group', 'aria-label': '日历视图' },
@@ -246,7 +247,7 @@ function calendar(s) {
         weekly && note('按排期统计 · 共 ' + ordered.length + ' 项，待办 ' + pending.length + ' 项，已完成 ' +
           ordered.filter(t => t.status === 'done').length + ' 项'),
         days, note('日期下方显示待办数，✓ 表示当天全部完成。')),
-      stack(row(el('h2', {}, date), approved.length ? btn('新建排期', add, 'primary') : null),
+      stack(row(heading, approved.length ? btn('新建排期', add, 'primary') : null),
         !approved.length && s.empty('需要已审定稿件', '审定后即可新建排期。', library()),
         selected.length ? selected.map(card) : note('当天没有安排。'))),
     stack(el('h2', {}, (weekly ? '本周待办 · ' : '全部待办 · ') + pending.length),
@@ -264,10 +265,14 @@ function calendar(s) {
     records.length ? records.map(t => row(status(t),
       btn('查看记录 · ' + plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
       note(recorded(t) ? '执行时间 · ' + when(t.execution.at) : '未填写执行结果'))) : note('本周暂无执行记录。')))
-  if (focus) {
-    const target = s.main.querySelector('.highlighted')
-    target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: 'center' })
+  if (focus || params.focusDay) {
+    const target = focus ? s.main.querySelector('.highlighted') : heading
+    // Navigation resets scroll after render. Ignore superseded routes and inactive previews.
+    queueMicrotask(() => {
+      if (!s.live() || !target.isConnected || !document.hasFocus()) return
+      target.focus({ preventScroll: true })
+      if (document.activeElement === target) target.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
   } else if (params.highlight) s.notify('当前客户下未找到该任务。', 'error')
   if (badges.length || weekly) {
     // Edit forms return above. Only roll the read-only week forward, leaving active inputs intact.
