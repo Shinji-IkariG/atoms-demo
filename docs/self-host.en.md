@@ -2,7 +2,29 @@
 
 [English README](../README.md#quick-start) · [简体中文](self-host.md)
 
-Pick **one** deployment path and **one** way to connect AI. Use a non-root account. Run commands from the same repository root in both terminals. Keep the project on loopback or use a private SSH tunnel. The workspace has no public authentication layer.
+For a quick trial, use the [prebuilt image](#image-install). To build from the repository, install the [prerequisites](#prerequisites), then choose [manual mode](#manual-workspace) or [connect AI](#ai-bridge). Use a non-root account and run commands from the same repository root. Keep the workspace on loopback or use a private SSH tunnel. It has no public authentication layer.
+
+<a id="image-install"></a>
+
+## Try the prebuilt image
+
+**Linux and macOS**
+
+Use Git, Bash 3.2+, local Docker Desktop or Docker Engine and Compose v2 supporting `up --wait`. Run as a non-root user with access to the local Docker socket. No Node.js, pnpm or model credentials are required. The first run needs network access.
+
+```bash
+git clone https://github.com/Shinji-IkariG/atoms-demo.git &&
+cd atoms-demo &&
+./scripts/try-image.sh
+```
+
+Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from that directory. It uses [compose.image.yaml](../compose.image.yaml) to run Web and PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/). Try three apps with sample data or choose **All examples** (全部示例) for six empty copies. [Hands-on tutorial](creator-walkthrough.en.md#examples)
+
+- For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. Pause with `./scripts/try-image.sh stop`. Resume with the same launch command and settings.
+- Manage the fixed `atoms-demo-image` project through the launcher in the original directory. It checks ownership and will stop if a different clone or an earlier manual Compose installation owns the resources. Keep the database volume and its original `.local/pg-password`. Keep the browser cookie that identifies your projects.
+- Before changing ports or tags on an existing instance, back up the database and password. Run `./scripts/try-image.sh down` to remove the containers and network while keeping the volume, then start with the new settings. [Image guide](./dockerhub.md) · [Troubleshooting in Chinese](./try-image.md)
+
+The remaining sections cover a separate Linux source installation. Use a different checkout and database.
 
 ## Prerequisites
 
@@ -14,9 +36,11 @@ pnpm install --frozen-lockfile
 
 Use PostgreSQL 17 for a native deployment, or Docker and Compose v2 for the containerized deployment. Do not share a database, volume, password file or socket between independent installations.
 
+<a id="ai-bridge"></a>
+
 ## Terminal 1
 
-Start one bridge and keep it running. It listens on `.local/bridge/agent.sock`. Both modes use the Codex SDK and the host CLI. No API key goes into the browser or the image.
+Start one bridge and keep it running. It listens on `.local/bridge/agent.sock`. Run the bridge and Web under the same non-root user. Keep the socket directory private (`0700`) and the socket at `0600`. Both modes use the Codex SDK and the host CLI. No API key goes into the browser or the image.
 
 **Local login** supports planning, building, editing, built-in examples and in-app AI. Skip login if you already have a working session.
 
@@ -26,7 +50,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API key** supports planning, building and editing. Get an [API key](https://platform.openai.com/api-keys), use a secret manager or owner-only file outside the checkout, and substitute the actual path below. Only the bridge needs access. Keep the key out of shell arguments, Git, `.env` and Docker builds.
+**OpenAI API key** supports planning, building and editing. Built-in examples and in-app AI are unavailable in this mode. Get an [API key](https://platform.openai.com/api-keys), use a secret manager or owner-only file outside the checkout, and substitute the actual path below. Only the bridge needs access. Keep the key out of shell arguments, Git, `.env` and Docker builds.
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
@@ -71,7 +95,7 @@ After [preparing PostgreSQL](#native-postgresql), run `pnpm build`. The applicat
 
 ## Terminal 2 with Docker
 
-The web container mounts only the bridge socket directory read-only for AI. Both published ports bind to 127.0.0.1. Use a unique project name and free ports in this checkout.
+The web container mounts only the bridge socket directory read-only for AI. With AI enabled, the web and database ports bind to 127.0.0.1. Manual mode publishes only the web port. Use a unique project name and free ports in this checkout.
 
 ```sh
 export COMPOSE_PROJECT_NAME=atoms-home
@@ -87,15 +111,20 @@ export PORT=5173 PG_LOCAL_PORT=55432
 
 Each command checks the instance and ports, prepares a password for a new volume, builds the image and waits for the containers. Keep the project name, ports, database volume and `.local/pg-password` together. In this path, let the startup command prepare the database. Skip the native database instructions.
 
+<a id="manual-workspace"></a>
+
 ## Without AI
 
-Skip the CLI and terminal 1 bridge. Install dependencies as above. For Docker, use the exports above, then run `pnpm workspace:up` and `node scripts/doctor.ts --basic`. For a native database, build the app and run `GENERATION_MODE=disabled pnpm start`. You can save drafts and reopen projects.
+For repository builds, [install dependencies](#prerequisites) and skip the CLI and terminal 1 bridge. Choose one path.
 
-To try [editable examples](creator-walkthrough.en.md) without a login, use the **local** web command with the bridge stopped. The disconnected notice is expected. You can edit static text and save versions. Planning, generation and calls to AI inside apps need the bridge.
+- **Docker**. Set the [container variables](#terminal-2-with-docker), then run `pnpm workspace:up`. The default configuration prepares PostgreSQL and enables manual trials.
+- **Native PostgreSQL**. [Prepare the database](#native-postgresql), run `pnpm build`, then `GENERATION_MODE=disabled ATOMS_TRIALS=1 pnpm start`. With `GENERATION_MODE=disabled` and `ATOMS_TRIALS` unset, you can still save prompts as drafts but the home page has no examples.
+
+Run `node scripts/doctor.ts --basic` to check the basic service. For manual trials, [health](http://127.0.0.1:5173/api/health) should include `provider: "disabled"`, `generation: false` and `trials: true`. **Save draft** (存为草稿) saves only the prompt. Open a trial card, review **Requirements and plan** (需求与方案) or save some records and choose **Save as project** (保存为项目). [Practice editing, saving and checking](creator-walkthrough.en.md#manual-edit).
 
 ## Check and restart
 
-Open the [workspace](http://127.0.0.1:5173/) and check [health](http://127.0.0.1:5173/api/health). For a connected bridge, expect `generation` to be `true` and `provider` to match your mode. For a more detailed check use the commands below. In a new shell, restore your original environment variables, including any custom port. The diagnostic command does not load `.env` or call a model.
+For a build from source, open the [workspace](http://127.0.0.1:5173/) and check [health](http://127.0.0.1:5173/api/health). For a connected bridge, expect `generation` to be `true` and `provider` to match your mode. For a more detailed check use the commands below. In a new shell, restore your original environment variables, including any custom port. The diagnostic command does not load `.env` or call a model.
 
 | Deployment | Local login | API key |
 | --- | --- | --- |
@@ -112,7 +141,7 @@ pg_ctl -D .local/pgdata stop
 pg_ctl -D .local/pgdata -l .local/pg.log -o "-h 127.0.0.1 -p 55432 -k '$PWD/.local'" start
 ```
 
-**Docker.** Restore the same exports. Check the container names and wait for saves and builds to finish before stopping. Omit `-f compose.local.yaml` in basic mode.
+**Docker.** Restore the same exports. Check the container names and wait for saves and builds to finish before stopping. Omit `-f compose.local.yaml` for instances started with `pnpm workspace:up`.
 
 ```sh
 docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f compose.local.yaml ps
@@ -121,4 +150,6 @@ docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f compose.local.yaml 
 docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f compose.local.yaml start
 ```
 
-Restart the matching bridge if needed. Preserve the containers for routine pauses. If the database container is missing but a volume remains, the startup guard refuses to take it over. Keep the volume and password intact and consult [recovery instructions in Chinese](recovery.md).
+Restart the matching bridge if needed. Preserve the containers for routine pauses. If the database container is missing but a volume remains, the startup guard refuses to take it over. Keep the volume and password intact and consult [operations](operations.md) and [recovery](recovery.md) in Chinese.
+
+[Walkthrough](creator-walkthrough.en.md) · [Acceptance checks in Chinese](intent-acceptance.md)

@@ -5,24 +5,47 @@
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#try-image">Try without AI</a> ·
+  <a href="#quick-start">Set up AI</a> ·
+  <a href="https://hub.docker.com/r/ikarishinji/atoms-demo">Docker Hub</a> ·
   <a href="docs/ideas.en.md">Examples</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="docs/self-host.en.md">Deploy</a>
 </p>
 
-Atoms Demo is an open-source platform for building software with AI. Describe what you have in mind, work out the details with AI, and try the first version in your browser. Want to change something? Click it and say what you’d like instead. You can revisit any version and take the code with you.
+Atoms Demo is an open-source workspace for building web apps. Describe an idea, review the plan, try the result in your browser and point to what you want to change. You can edit the code, compare versions and download a standalone app. The interface is in Chinese.
 
-![Atoms Demo asks what you want to build. The home screen includes a prompt box, planning and build controls, and three hands-on sample apps, and a gallery of visual styles. The workspace UI is in Chinese.](docs/images/home.png)
+<a id="try-image"></a>
 
-**Try a working app first.** In local mode, open a card on the home screen. Explore a brand workspace, send a repair back for rework, or check a batch of ceramic cups. Each demo starts with fictional data. No model request or project creation occurs while you try it.
+## Try a working app without AI
 
-- Choose **Requirements and plan** (需求与方案) to see the request, workflow and checks. Use it as a starting point for a new app.
-- Choose **Save as project** (保存为项目) and confirm to keep an editable copy with the records you saved. Choose **All examples** (全部示例) for an empty copy.
+The [Docker Hub image](https://hub.docker.com/r/ikarishinji/atoms-demo) runs the editor and examples without Node.js or model credentials on your machine. To generate apps from prompts, [connect your own AI provider](#quick-start).
+
+On macOS or Linux, use Git, Bash and a local Docker installation with Compose v2 supporting `up --wait`. Run as a non-root user with Docker access.
+
+```bash
+git clone https://github.com/Shinji-IkariG/atoms-demo.git &&
+cd atoms-demo &&
+./scripts/try-image.sh
+```
+
+Open the address printed by the [launcher](scripts/try-image.sh), usually [127.0.0.1:15173](http://127.0.0.1:15173/). [Compose](compose.image.yaml) runs `ikarishinji/atoms-demo` and PostgreSQL 17. Only the web port is published, on loopback.
+
+1. **Try sample data.** Open the brand workspace (品牌 GEO 工作台), send a repair back for rework (社区维修站) or check a batch of ceramic cups (陶杯验收簿). This temporary trial creates no project.
+2. **Keep a copy.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). Your independent copy includes the sample data and saved edits. For an empty copy, choose **All examples** (全部示例) on the home page and pick one of six apps.
+3. **Make a change.** Edit a heading or the code, choose **Save version** (保存版本), then check the preview. **Version history** (版本历史) lets you compare and restore versions. [Follow the editing and restore walkthrough](docs/creator-walkthrough.en.md#manual-edit).
+
+To reuse only the idea, open **Requirements and plan** (需求与方案) during a trial. Copying the prompt to the home page ends the trial without keeping its data. You can save the prompt as a draft.
+
+Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.sh` in the same directory with your original settings. Keep `.local/pg-password` with its database volume. The volume is tied to the original directory. For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. [Image guide](docs/dockerhub.md) · [Port changes and restarts](docs/self-host.en.md#image-install) · [Manual mode from source](docs/self-host.en.md#without-ai)
+
+![Home with a local Codex connection, showing the prompt, planning and build controls, three example apps and a style gallery.](docs/images/home.png)
+
+*Home with a local Codex connection. The Docker Hub demo offers manual editing and drafts with AI turned off.*
 
 ## Start with one sentence
 
-You don’t need a complete plan. Try the first version and let it give you ideas for the next one.
+[Connect AI](#quick-start) to turn a prompt into an app. Try the first version, then describe one change.
 
 | Start with an idea | Refine it after you try it |
 | --- | --- |
@@ -35,7 +58,7 @@ You don’t need a complete plan. Try the first version and let it give you idea
 ## Build it together
 
 1. **Shape the idea.** Choose **Preview plan** (先看方案) to review the features and how to test them. Answer questions, edit the plan, or ask AI to revise it. If you already know what you want, choose **Build directly** (直接构建). AI may still ask about choices that affect how the app works.
-2. **Try it.** Choose **Approve and build** (批准并构建) when the plan looks right. Use the app in the live preview and check both desktop and phone layouts.
+2. **Try it.** Choose **Approve and build** (批准并构建) when the plan looks right. Use the live preview and check both desktop and phone layouts. Open **Checks** (检查) to see what was tested, then verify the actions you care about.
 3. **Point to a change.** Use **Select element** (点选元素) to show AI what you mean. You can also edit text and styles yourself or work directly in HTML, CSS, and JavaScript.
 4. **Keep both versions.** Open **Version history** (版本历史) to compare changes, restore code, or make a copy to try a different direction.
 
@@ -43,12 +66,12 @@ With a local Codex login, you can also build AI into the app itself. A reading j
 
 ## Quick start
 
-Use a private Linux machine with Node.js 24.14+, pnpm 10.34.10 and the [Codex CLI](https://developers.openai.com/codex/cli/). The workspace UI is currently in Chinese.
+**Generate apps with your own AI access.** Use a separate checkout on a private Linux machine with Node.js 24.14+, pnpm 10.34.10 and the [Codex CLI](https://developers.openai.com/codex/cli/). Both paths below build from source. Each uses a private AI bridge on the host. Planning, building and revisions use your model allowance.
 
 | Choose one setup | What runs where |
 | --- | --- |
 | [From source](#from-source) | Build the app and run Node.js against your own PostgreSQL 17 instance. No Docker required. |
-| [Docker Compose](#docker-compose) | Build the web image and run it alongside PostgreSQL 17 with Docker and Compose v2. The AI bridge stays on the host. |
+| [Docker Compose](#docker-compose) | Use Docker and Compose v2 to build the web image and run Web and PostgreSQL 17 in separate containers. |
 
 ### Connect AI first
 
@@ -66,7 +89,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API key** · Plan, build, and edit through the Codex SDK without signing in to ChatGPT. Built-in examples and in-app AI require the local login mode. Store [your key](https://platform.openai.com/api-keys) in a private file **outside the repository** and replace the path below. API usage is [billed separately](https://developers.openai.com/api/docs/quickstart).
+**OpenAI API key** · Plan, build, and edit through the Codex SDK without signing in to ChatGPT. This mode excludes built-in examples and in-app AI. Store [your key](https://platform.openai.com/api-keys) in a private file **outside the repository** and replace the path below. API usage is [billed separately](https://developers.openai.com/api/docs/quickstart).
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
@@ -127,13 +150,15 @@ In [health status](http://127.0.0.1:5173/api/health), look for `generation: true
 
 | Choose | What you get |
 | --- | --- |
-| Download app (下载应用) | An offline HTML file without workspace data or the workspace AI service |
+| Download app (下载应用) | Standalone HTML with separate browser storage. It excludes project records, online sessions and AI access. |
 | Code → Download source (下载源码 ZIP) | HTML, CSS and JavaScript snippets. They use the preview runtime and contain no app data. |
-| Data → Export (导出 JSON) | Saved app data for your records. One-click import is unavailable. |
+| Data → Export (导出 JSON) | Latest app data saved on the server. Pending edits are excluded. One-click import is unavailable. |
 
 Restoring a version changes the code and keeps the latest data. Export your data first in case the older code can’t read newer fields.
 
 ## Architecture
+
+The host bridge and model provider are used only when AI is configured. The manual demo runs the workspace, API and database without them.
 
 ```mermaid
 flowchart LR
@@ -150,8 +175,9 @@ flowchart LR
 
 ## Documentation
 
-[Deployment guide](docs/self-host.en.md) · [Example prompts](docs/ideas.en.md) · [Hands-on tutorial](docs/creator-walkthrough.en.md)
-
-More in Chinese · [Architecture](docs/architecture.md) · [In-app AI](docs/runtime-ai.md) · [Operations](docs/operations.md) · [Recovery](docs/recovery.md) · [Security](SECURITY.md)
+- [Example prompts](docs/ideas.en.md) · [Hands-on tutorial](docs/creator-walkthrough.en.md) · [Saved data and versions](docs/data-and-versions.en.md)
+- [How generation and review work](docs/agent-loop.en.md) · [Deployment guide](docs/self-host.en.md) · [License notices](docs/licenses.md)
+- In Chinese · [Architecture](docs/architecture.md) · [In-app AI](docs/runtime-ai.md) · [Operations](docs/operations.md) · [Recovery](docs/recovery.md) · [Security](SECURITY.md)
+- For maintainers · [Publishing the Docker image (Chinese)](docs/publish-image.md)
 
 Atoms Demo is an independent, unofficial implementation inspired by [Atoms.dev](https://atoms.dev/). Released under the [MIT License](LICENSE).

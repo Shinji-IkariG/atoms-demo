@@ -2,7 +2,29 @@
 
 [中文 README](../README.zh-CN.md#本地启动) · [English](self-host.en.md)
 
-选一种部署方式，再选一种 AI 身份。用普通用户在同一仓库根目录打开两个终端。只监听本机，远程访问可用 SSH 本地端口转发。工作区没有公网登录保护。
+只想体验应用，可直接[用预构建镜像](#image-install)。从仓库构建时，先[准备环境](#准备环境)，再选[手动模式](#manual-workspace)或[连接 AI](#ai-bridge)。用普通用户在同一仓库根目录操作。工作区没有公网登录保护，请保持本机监听，远程访问可用 SSH 本地端口转发。
+
+<a id="image-install"></a>
+
+## 用预构建镜像体验
+
+**Linux 和 macOS 通用**
+
+准备 Git、Bash 3.2+、本机 Docker Desktop 或 Docker Engine，以及支持 `up --wait` 的 Compose v2。使用能访问本机 Docker 套接字的普通用户。首次拉取需要联网，宿主机无需安装 Node.js、pnpm 或配置模型凭据。
+
+```bash
+git clone https://github.com/Shinji-IkariG/atoms-demo.git &&
+cd atoms-demo &&
+./scripts/try-image.sh
+```
+
+已有仓库时，在原目录运行[启动脚本](../scripts/try-image.sh)即可。脚本通过 [compose.image.yaml](../compose.image.yaml) 启动 Web 和 PostgreSQL 17，只在本机环回地址开放 Web 端口。打开脚本显示的地址，默认为 [127.0.0.1:15173](http://127.0.0.1:15173/)。首页有三款带数据的临时体验，「全部示例」可创建六款空白副本。[操作教程](creator-walkthrough.md#examples)
+
+- 首次换端口可用 `PORT=25173 ./scripts/try-image.sh`。执行 `./scripts/try-image.sh stop` 暂停，重开时沿用原启动命令和参数。
+- 镜像实例的项目名固定为 `atoms-demo-image`。始终在原目录用脚本管理。若资源属于另一份克隆或旧的手工 Compose 部署，脚本会停止。保留数据库卷、原始 `.local/pg-password` 和用于找回项目的浏览器 Cookie。
+- 已有实例要改端口或镜像标签，先备份数据库及原密码，再执行 `./scripts/try-image.sh down` 移除容器和网络、保留卷，最后用新参数启动。[镜像说明](./dockerhub.md) · [升级与排错](./try-image.md)
+
+以下章节用于从源码部署独立的 Linux 实例，请使用另一份仓库目录和数据库。
 
 ## 准备环境
 
@@ -14,9 +36,11 @@ pnpm install --frozen-lockfile
 
 源码部署准备 PostgreSQL 17，容器部署准备 Docker 和 Compose v2。不同实例使用独立的数据库、卷、密码文件和套接字。
 
+<a id="ai-bridge"></a>
+
 ## 终端一选择 AI 身份
 
-以下命令二选一。启动后保持终端运行。两种方式都通过宿主机上的 Codex SDK 和 CLI 工作。连接服务监听 `.local/bridge/agent.sock`，密钥留在宿主机。
+以下命令二选一。启动后保持终端运行。两种方式都通过宿主机上的 Codex SDK 和 CLI 工作。连接服务监听 `.local/bridge/agent.sock`。使用同一普通用户运行连接服务和 Web，保持套接字目录私有（`0700`），套接字权限为 `0600`。密钥只留在宿主机。
 
 **本机 Codex 登录**支持拟定方案、构建、修改、内置作品和应用内 AI。已登录可跳过第一行。
 
@@ -26,7 +50,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API Key** 支持拟定方案、构建和修改。用密钥管理工具或仓库外的私有文件保存[自己的密钥](https://platform.openai.com/api-keys)，替换下面的文件路径。仅允许运行连接服务的用户读取。不要把密钥值写进命令行、Git、`.env` 或镜像。
+**OpenAI API Key** 支持拟定方案、构建和修改，不提供内置示例或应用内 AI。用密钥管理工具或仓库外的私有文件保存[自己的密钥](https://platform.openai.com/api-keys)，替换下面的文件路径。仅允许运行连接服务的用户读取。不要把密钥值写进命令行、Git、`.env` 或镜像。
 
 ```sh
 export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
@@ -71,7 +95,7 @@ SQL
 
 ## 终端二用 Docker 构建
 
-Web 容器通过只读挂载的套接字目录连接宿主机上的 AI 服务。两个发布端口都只绑定到 127.0.0.1。请用有权运行 Docker 的普通用户，选择独立的项目名和空闲端口。
+Web 容器通过只读挂载的套接字目录连接宿主机上的 AI 服务。接入 AI 时，Web 和数据库端口都只绑定到 127.0.0.1。手动模式只发布 Web 端口。请用有权运行 Docker 的普通用户，选择独立的项目名和空闲端口。
 
 ```sh
 export COMPOSE_PROJECT_NAME=atoms-home
@@ -87,15 +111,20 @@ export PORT=5173 PG_LOCAL_PORT=55432
 
 命令会先检查实例和端口，再为新卷准备密码、构建镜像并等待容器就绪。保留项目名、端口、数据库卷和配套的 `.local/pg-password`。这个流程会自动准备数据库，跳过上面的本机数据库初始化。
 
+<a id="manual-workspace"></a>
+
 ## 不接入 AI
 
-跳过 Codex CLI 和连接服务，仍需安装项目依赖。使用 Docker 时，导出上一节的环境变量，执行 `pnpm workspace:up` 和 `node scripts/doctor.ts --basic`。源码部署时，准备数据库并构建后执行 `GENERATION_MODE=disabled pnpm start`。两者都可以保存草稿、重新打开项目。
+从仓库构建时仍需[安装依赖](#准备环境)，跳过 Codex CLI 和终端一的连接服务。以下两种方式任选一种。
 
-若想免登录试用[可编辑的内置作品](creator-walkthrough.md)，选择 **local** 对应的 Web 启动命令，暂不启动连接服务。首页提示「生成服务连接中断」时，仍可修改静态文字和保存版本。拟定方案、生成和应用内 AI 需要连接服务。
+- **Docker**。按[容器配置](#终端二用-docker-构建)导出环境变量，执行 `pnpm workspace:up`。默认配置会准备 PostgreSQL，并启用手动体验。
+- **本机 PostgreSQL**。[准备数据库](#本机-postgresql)并执行 `pnpm build`，再运行 `GENERATION_MODE=disabled ATOMS_TRIALS=1 pnpm start`。单独使用 `GENERATION_MODE=disabled` 且未设置 `ATOMS_TRIALS` 时，仍可保存需求草稿，首页不展示示例。
+
+执行 `node scripts/doctor.ts --basic` 检查基础服务。手动体验开启时，[健康状态](http://127.0.0.1:5173/api/health)应包含 `provider: "disabled"`、`generation: false` 和 `trials: true`。首页「存为草稿」仅保存需求。要体验成品，打开任一体验卡，点「需求与方案」查看原需求，或在应用中保存记录后点「保存为项目」。[跟练编辑、保存和复核](creator-walkthrough.md#manual-edit)。
 
 ## 检查和重启
 
-打开[工作区](http://127.0.0.1:5173/)并查看[健康状态](http://127.0.0.1:5173/api/health)。接好 AI 后应显示 `generation: true`，且 `provider` 与所选方式一致。也可以按下表检查。新终端需要恢复原项目名、端口等环境变量。检查命令不读取 `.env`，也不调用模型。
+从源码构建后，打开[工作区](http://127.0.0.1:5173/)并查看[健康状态](http://127.0.0.1:5173/api/health)。接好 AI 后应显示 `generation: true`，且 `provider` 与所选方式一致。也可以按下表检查。新终端需要恢复原项目名、端口等环境变量。检查命令不读取 `.env`，也不调用模型。
 
 | 部署方式 | 本机登录 | API Key |
 | --- | --- | --- |
@@ -112,7 +141,7 @@ pg_ctl -D .local/pgdata stop
 pg_ctl -D .local/pgdata -l .local/pg.log -o "-h 127.0.0.1 -p 55432 -k '$PWD/.local'" start
 ```
 
-**Docker 部署**恢复原来的环境变量，核对容器归属。等待保存和生成任务结束再暂停。基础模式去掉 `-f compose.local.yaml`。
+**Docker 部署**恢复原来的环境变量，核对容器归属。等待保存和生成任务结束再暂停。使用 `pnpm workspace:up` 启动的实例去掉 `-f compose.local.yaml`。
 
 ```sh
 docker compose -p "$COMPOSE_PROJECT_NAME" -f compose.yaml -f compose.local.yaml ps
