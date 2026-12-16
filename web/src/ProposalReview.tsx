@@ -19,7 +19,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, send, stop }:
   }, [auto, waiting])
   const { draft, questions, omitted, update } = plan
   const answers = questions.map((q,i) => draft.answers[i] ?? q.choices[0] ?? '')
-  const decisions = questions.flatMap((q,i) => omitted.includes(i) ? [] : [q.question + '：' + answers[i].trim()])
+  const decisions = questions.flatMap((q,i) => omitted.includes(i) ? [] : [q.question + '：' + (answers[i] ?? '').trim()])
   const body = [draft.plan.trim(), ...decisions, draft.extra.trim() && '请优先采纳我的反馈：' + draft.extra.trim()].filter(Boolean).join('\n')
   const revised = '根据以下方案和我的反馈重新拟定方案，保留原目标。\n' + body
   const invalid = !draft.plan.trim() || answers.some((a,i) => !omitted.includes(i) && !a.trim())
@@ -42,11 +42,11 @@ export function ProposalReview({ job, plan, auto, disabled, error, send, stop }:
             <textarea aria-label="方案正文" rows={9} value={draft.plan} disabled={disabled}
               onChange={e => update({ plan:e.target.value, scope:undefined })}/>
           </details>
-          {decisions.length > 0 && <p className="review-note">已选中每个问题的首项建议，可改选或直接填写答案。</p>}
+          {decisions.length > 0 && <p className="review-note">默认选择首项建议，可改选或直接填写答案。</p>}
           {questions.map((q,i) => omitted.includes(i) ? null :
             <fieldset key={i} disabled={disabled}><legend>{q.question}</legend>
               {q.choices.map(c => <button key={c} aria-pressed={answers[i] === c} onClick={() => change(i,c)}>{c}</button>)}
-              <input aria-label={'自定义回答 ' + (i+1)} placeholder="或输入自己的决定" value={q.choices.includes(answers[i]) ? '' : answers[i]} onChange={e => change(i,e.target.value)}/>
+              <input aria-label={'自定义回答 ' + (i+1)} placeholder="或输入自己的决定" value={q.choices.includes(answers[i] ?? '') ? '' : answers[i] ?? ''} onChange={e => change(i,e.target.value)}/>
             </fieldset>)}
           <label>方案反馈<textarea aria-label="方案反馈" rows={2} disabled={disabled} value={draft.extra}
             placeholder="可选，写下希望调整的内容。批准时会一起交给开发。"
