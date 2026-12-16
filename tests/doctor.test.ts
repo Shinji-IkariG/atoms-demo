@@ -33,6 +33,20 @@ test('service requires an explicit match for both Web and bridge', () => {
   assert.equal(checkBridge({ ...ready, body: 'service' }, 'service'), null)
 })
 
+test('Web and bridge give the correct authentication advice for each provider', () => {
+  const auth = { ...headers, 'x-atoms-availability': 'login' }
+  for (const provider of ['local', 'service'] as const) {
+    const body = JSON.stringify({ ...web, provider, availability: 'login', generation: false })
+    const issue = checkWeb({ ...ready, body }, false, provider)
+    assert.ok(issue)
+    assert.equal(checkBridge({ status: 200, headers: auth, body: provider }, provider), issue)
+    if (provider === 'service') {
+      assert.match(issue, /OPENAI_API_KEY_FILE.*读取权限.*密钥授权.*重启连接服务/)
+      assert.doesNotMatch(issue, /登录/)
+    } else assert.equal(issue, '请检查登录状态。')
+  }
+})
+
 test('bridge validates status, exact body, protocol and availability', () => {
   assert.equal(checkBridge(ready), null)
   for (const body of ['local\n', 'service', '']) assert.ok(checkBridge({ ...ready, body }))

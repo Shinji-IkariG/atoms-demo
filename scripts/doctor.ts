@@ -33,10 +33,12 @@ export function readProbe(target: Target, timeout = 2500): Promise<Reply> {
   })
 }
 
-function unavailable(state: unknown) {
+function unavailable(state: unknown, provider: Provider) {
   switch (state) {
     case 'busy': return '正在处理任务，请等待完成。'
-    case 'login': return '请检查登录状态。'
+    case 'login': return provider === 'service'
+      ? '请检查 OPENAI_API_KEY_FILE 的路径、读取权限和密钥授权。更换密钥后请重启连接服务。'
+      : '请检查登录状态。'
     case 'limit': return '用量受限。'
     case 'offline': return 'bridge 离线，请检查套接字挂载。'
     case 'incompatible': return '协议或模式不兼容，请核对 Web 与 bridge 版本。'
@@ -50,7 +52,7 @@ export function checkBridge({ status, headers, body }: Reply, provider: Provider
   if (headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) return '协议不匹配，请核对 bridge 版本。'
   if (body !== provider) return 'bridge 模式不匹配。'
   const state = headers['x-atoms-availability']
-  return state === 'ready' ? null : unavailable(state)
+  return state === 'ready' ? null : unavailable(state, provider)
 }
 
 export function checkWeb({ status, body }: Reply, basic: boolean, provider: Provider = 'local') {
@@ -59,7 +61,7 @@ export function checkWeb({ status, body }: Reply, basic: boolean, provider: Prov
   try { health = JSON.parse(body) } catch { return '健康响应格式错误，请检查容器和端口。' }
   if (health?.status !== 'ok') return '健康状态异常。'
   if (health.provider !== (basic ? 'disabled' : provider)) return 'Web 生成模式不匹配。'
-  if (health.availability !== (basic ? 'disabled' : 'ready')) return unavailable(health.availability)
+  if (health.availability !== (basic ? 'disabled' : 'ready')) return unavailable(health.availability, provider)
   return health.generation === !basic ? null : '生成标志与状态不一致。'
 }
 
