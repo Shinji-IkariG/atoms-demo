@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="136" viewBox="0 0 152 136" fill="none">
+  <defs>
+    <linearGradient id="glaze" x1="0" x2="1" y1="0" y2="0"><stop offset="0.00" stop-color="#a34323"/><stop offset="0.20" stop-color="#cf5e36"/><stop offset="0.40" stop-color="#f89459"/><stop offset="0.60" stop-color="#ffad73"/><stop offset="0.80" stop-color="#d25e37"/><stop offset="1.00" stop-color="#b54325"/></linearGradient>
+    <linearGradient id="rim" x1="0" x2="1" y1="0" y2="0"><stop offset="0.00" stop-color="#f9bc86"/><stop offset="0.33" stop-color="#fff4cf"/><stop offset="0.67" stop-color="#ffdea3"/><stop offset="1.00" stop-color="#ed9c66"/></linearGradient>
+    <linearGradient id="plate" x1="0" x2=".65" y1="0" y2="1"><stop offset="0.00" stop-color="#fff7ed"/><stop offset="0.50" stop-color="#f7d2a4"/><stop offset="1.00" stop-color="#c08054"/></linearGradient>
+    <linearGradient id="inner" x1="0" x2=".65" y1="0" y2="1"><stop offset="0.00" stop-color="#8c3d21"/><stop offset="1.00" stop-color="#f29c5f"/></linearGradient>
+    <linearGradient id="ruler" x1="0" x2=".65" y1="0" y2="1"><stop offset="0.00" stop-color="#ffdc88"/><stop offset="1.00" stop-color="#edab60"/></linearGradient>
+    <filter id="float" x="-50%" y="-50%" width="210%" height="225%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="1" dy="8" stdDeviation="5" flood-color="#994426" flood-opacity=".21"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#994426" flood-opacity=".16"/>
+    </filter>
+  </defs>
+  <g transform="rotate(12 111 53)" filter="url(#float)">
+    <rect x="95" y="9" width="23" height="87" rx="5" fill="#bb692b"/>
+    <rect x="96" y="7" width="23" height="86" rx="5" fill="url(#ruler)"/>
+    <path d="M99 9v80" stroke="#ffeeb5" stroke-width="2"/>
+    <path stroke="#9f5222" stroke-linecap="round" stroke-width="1.6" d="M118 15h-10M118 21h-5M118 27h-5M118 33h-10M118 39h-5M118 45h-5M118 51h-10M118 57h-5M118 63h-5M118 69h-10M118 75h-5M118 81h-5M118 87h-10"/>
+  </g>
+  <g filter="url(#float)">
+    <ellipse cx="72" cy="105" rx="56" ry="17" fill="url(#plate)"/>
+    <ellipse cx="72" cy="102" rx="56" ry="16" fill="#ffefd4" stroke="#fff7ec" stroke-width="2"/>
+    <ellipse cx="73" cy="101" rx="36" ry="10" fill="#da8659" opacity=".5"/>
+    <path d="M100 60c42-20 39 26 1 31" stroke="#b75429" stroke-width="12"/>
+    <path d="M99 57c38-19 39 24 3 29" stroke="#ffac72" stroke-width="8"/>
+    <path d="M30 45q-1 51 19 58c9 5 30 5 40 0q19-7 21-58Z" fill="url(#glaze)"/>
+    <path d="M32 66c13 14 63 14 76 0l-1 7c-14 14-59 14-74 0Z" fill="#ffe8bf"/>
+    <ellipse cx="70" cy="45" rx="40" ry="13" fill="url(#rim)"/>
+    <ellipse cx="70" cy="45" rx="35" ry="9.5" fill="url(#inner)"/>
+    <path d="M51 39q27-6 44 3" stroke="#793615" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
+    <path d="M46 59q-.5 18 5 30" stroke="#fff0d0" stroke-linecap="round" stroke-width="5.5" stroke-opacity=".34"/>
+  </g>
+</svg>

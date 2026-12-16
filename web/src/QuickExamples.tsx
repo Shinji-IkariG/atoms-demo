@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react'
-import { BookOpen, CalendarRange, Wrench, ChevronRight, ClipboardList, Coffee, LayoutGrid, PenLine, X } from 'lucide-react'
+import { ArrowUpRight, BookOpen, CalendarRange, Wrench, ChevronRight, ClipboardList, Coffee, LayoutGrid, PenLine, X } from 'lucide-react'
 import { api, explain, projectURL, recall, remember } from './client.ts'
+import { Trial } from './Trial.tsx'
 import './quick-examples.css'
+
+const trials = [
+  {key:'editorial',title:'品牌 GEO 工作台',detail:'选题、创作与营销排期'},
+  {key:'repair',title:'社区维修站',detail:'派单、返修与验收'},
+  {key:'cups',title:'陶杯验收簿',detail:'记录容量，核对判定结果'},
+] as const
 
 const examples = [
   { key:'editorial', title:'品牌GEO创作工作台', icon:CalendarRange, description:'建品牌和选题，起草文章、图文或脚本。审定后加入日历，手动记录执行结果与回答中的品牌提及。' },
@@ -13,7 +20,9 @@ const examples = [
 ] as const
 type Key = typeof examples[number]['key']
 
-export function QuickExamples() {
+type Props = {disabled:boolean, draft:string, append:(text:string)=>void}
+export function QuickExamples({disabled,draft,append}:Props) {
+  const [active,setActive] = useState<typeof trials[number]>()
   const dialog = useRef<HTMLDialogElement>(null)
   const ids = useRef<Partial<Record<Key, string>>>({})
   const [pending, setPending] = useState<Key>()
@@ -37,24 +46,39 @@ export function QuickExamples() {
     }
   }
 
-  return <div className="quick-examples">
-    <button className="text-link" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-      <LayoutGrid size={15}/>试用已生成应用<ChevronRight size={15}/>
-    </button>
-    <dialog ref={dialog} aria-label="试用已生成应用" onCancel={e => { if (pending) e.preventDefault() }}>
+  return <section className="quick-examples wrap" inert={disabled} aria-labelledby="trial-heading">
+    <div className="section-bar">
+      <h2 id="trial-heading">体验应用</h2>
+      <span>示例数据 · 无需创建项目</span>
+      <button className="text-link" aria-label="试用已生成应用" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        <LayoutGrid size={15}/>全部示例<ChevronRight size={15}/>
+      </button>
+    </div>
+    <div className="trial-cards">
+      {trials.map(item=><button key={item.key} className={'trial-card '+item.key}
+        aria-label={'体验'+item.title} aria-haspopup="dialog" onClick={()=>setActive(item)}>
+        <img src={'/example-'+item.key+'.svg'} width="136" height="128" alt=""/>
+        <span><strong>{item.title}</strong><small>{item.detail}</small></span>
+        <b>打开体验<ArrowUpRight size={14}/></b>
+      </button>)}
+    </div>
+    {active && <Trial draft={draft} append={append} example={active.key} title={active.title} exit={()=>setActive(undefined)}/>}
+    <dialog className="example-picker" ref={dialog} aria-label="试用已生成应用" onCancel={e => { if (pending) e.preventDefault() }}>
       <div className="section-bar">
-        <h2>试用已生成应用</h2>
+        <h2>从空白副本开始</h2>
         <button className="icon" disabled={!!pending} aria-label="关闭" onClick={() => dialog.current?.close()}><X size={18}/></button>
       </div>
-      <p>选择应用后会创建你的可编辑副本，不消耗构建次数或 AI 用量。副本不含原有数据、登录信息或历史记录。每次调用 AI 都需你确认。</p>
+      <p>选择应用会创建可编辑副本，不含示例数据和原项目记录。创建不消耗构建次数，每次调用 AI 都需你确认。</p>
+      <div className="example-grid">
       {examples.map(({ key, title, description, icon: Icon }) =>
         <button key={key} className="quick-choice" disabled={!!pending} onClick={() => open(key)}>
           <Icon size={20}/>
           <span><strong>{title}</strong>{description}</span>
           <ChevronRight size={16}/>
         </button>)}
+      </div>
       {pending && <p role="status">正在打开副本…</p>}
       {error && <p className="error" role="alert">{error} 可再次选择同一应用重试。</p>}
     </dialog>
-  </div>
+  </section>
 }

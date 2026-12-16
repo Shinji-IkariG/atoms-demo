@@ -22,8 +22,9 @@ export function copySignature(key: string, trial?: TrialSnapshot) {
 }
 
 export function previewExample(key: PreviewKey): TrialPreview {
-  const {title:projectTitle, files} = verifiedExamples[key].result
-  const common = {title:projectTitle, files, revision:revision(key)}
+  const {prompt, result} = verifiedExamples[key]
+  const {steps,checks} = result.blueprint
+  const common = {title:result.title, files:result.files, revision:revision(key), prompt, plan:{steps,checks}}
   if (key === 'cups') return {...common, values:{cups:[
     {id:'青瓷-16', ml:295, status:'合格'}, {id:'雪松-21', ml:305, status:'合格'},
     {id:'岩白-08', ml:306, status:'不合格'}, {id:'月桂-04', ml:null, status:'缺测'},

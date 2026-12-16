@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 86" fill="none">
+  <defs>
+    <linearGradient id="loop" x1=".15" x2=".85" y1="0" y2="1">
+      <stop stop-color="#C5B4FF"/><stop offset=".27" stop-color="#8064F7"/><stop offset=".73" stop-color="#4D33D4"/><stop offset="1" stop-color="#9E88FC"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="0" y1=".2" x2=".85" y2=".9">
+      <stop stop-color="#4F43D7"/><stop offset=".42" stop-color="#7560F5"/><stop offset=".75" stop-color="#BCAEFF"/><stop offset="1" stop-color="#6040DB"/>
+    </linearGradient>
+    <radialGradient id="heart" cx=".32" cy=".2" r=".9">
+      <stop stop-color="#C9BFFF"/><stop offset=".45" stop-color="#8067FB"/><stop offset="1" stop-color="#4D31C1"/>
+    </radialGradient>
+    <radialGradient id="spark" cx=".25" cy=".18" r=".9">
+      <stop stop-color="#FFE2B0"/><stop offset=".55" stop-color="#FFA366"/><stop offset="1" stop-color="#F3673B"/>
+    </radialGradient>
+    <radialGradient id="shadow"><stop stop-color="#4932B4" stop-opacity=".14"/><stop offset="1" stop-color="#7564CF" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="105" cy="80" rx="43" ry="5" fill="url(#shadow)"/>
+  <path d="M14 55c9 3 34-2 61-10M139 31c23-6 41-7 53-4" stroke="#c1b2f7" stroke-width="1.2" stroke-dasharray="2 6" stroke-linecap="round"/>
+  <path d="M47 18c0 6 3 9 8 9-5 0-8 3-8 9 0-6-3-9-8-9 5 0 8-3 8-9Z" fill="#F7B369"/>
+  <path d="M161 42c0 6 3 9 8 9-5 0-8 3-8 9 0-6-3-9-8-9 5 0 8-3 8-9Z" fill="#AB97F7"/>
+  <circle cx="61" cy="60" r="2.5" fill="#927CFD"/><circle cx="171" cy="17" r="2.1" fill="#FF9564"/>
+  <g transform="rotate(-24 105 41)" stroke-width="7.5">
+    <ellipse cx="105" cy="41" rx="16" ry="32" stroke="url(#loop)"/>
+    <ellipse cx="105" cy="41" rx="16" ry="32" stroke="url(#orbit)" transform="rotate(71 105 41)"/>
+    <path d="M89 41C89 23 96 9 105 9s16 14 16 32" stroke="url(#loop)" stroke-linecap="round"/>
+    <path d="M93 21q6-15 14-12" stroke="#fff" stroke-opacity=".44" stroke-width="1.9" stroke-linecap="round"/>
+  </g>
+  <circle cx="105" cy="41" r="7.6" fill="url(#heart)"/>
+  <circle cx="132" cy="17" r="8.5" fill="#f8f8ff"/><circle cx="132" cy="17" r="6.6" fill="url(#spark)"/>
+</svg>

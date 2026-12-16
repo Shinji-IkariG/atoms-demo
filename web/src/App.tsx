@@ -6,7 +6,6 @@ import { Command } from './Command.tsx'
 import { Styles, themes } from './Styles.tsx'
 import { api, explain, healthName, projectURL, recall, reconcileComposer, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
-import { QuickExamples } from './QuickExamples.tsx'
 import { Library } from './Library.tsx'
 import { Editor } from './Editor.tsx'
 import { saveKey, stamp } from './ui.ts'
@@ -213,9 +212,8 @@ function Dashboard() {
     <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
     <main className="dashboard">
       {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
-        connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
+        samples={connection?.provider === 'local'} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
       {state.data ? <>
-        {home && connection?.provider === 'local' && <QuickExamples/>}
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">
             <div className="shelf-nav" role="group" aria-label="工作区内容">

@@ -1,33 +1,4 @@
-.idea-starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.idea-starters button {
-  max-width: 100%;
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 24px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.idea-starters button:enabled:hover {
-  background: color-mix(in srgb, currentColor 7%, transparent);
-}
-
-.idea-starters button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
-.idea-starters button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+.idea-starters { display:contents; }
+.guides .idea-starters button { background:#ffffffb0; }
+.guides .idea-starters button:enabled:hover { background:#f4f2ff; }
+.idea-starters button:disabled { opacity:.55; cursor:default; }
