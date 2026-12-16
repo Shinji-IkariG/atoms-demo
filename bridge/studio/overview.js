@@ -3,120 +3,158 @@ function overview(s) {
   const row = (...items) => el('div', { class: 'row' }, items)
   const note = text => el('span', { class: 'muted' }, text)
   const panel = (...items) => el('section', { class: 'panel stack' }, items)
-  const heading = text => el('h3', {}, text)
+  const heading = (text, action) => el('div', { class: 'toolbar' }, el('h3', {}, text), action)
   const create = btn('新建' + cfg.entity, () => s.go('brands', { create: true }),
     brand ? 'secondary' : 'primary', { id: 'start-brand' })
-  const names = s.db.brands.length
-    ? el('div', { class: 'row overview-brand-names' }, note('全部' + cfg.entity),
-        s.db.brands.map(b => el('span', { class: 'pill' }, b.name)))
-    : null
+
+  // A small paper folder, tinted by the workspace palette. No external assets.
+  function folder() {
+    const make = (name, attrs) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name)
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key, value)
+      return node
+    }
+    const svg = make('svg', { class:'ov-art', viewBox:'0 0 288 210', 'aria-hidden':'true' })
+    const path = (d,fill='currentColor',attrs={}) => svg.append(make('path',{d,fill,...attrs}))
+    svg.append(make('circle',{cx:147,cy:105,r:97,fill:'currentColor',opacity:'.05'}))
+    svg.append(make('ellipse',{cx:147,cy:188,rx:98,ry:6,fill:'currentColor',opacity:'.08'}))
+    path('M48 76Q47 67 56 67H105L120 78H227Q235 78 234 86L220 184H63Z')
+    path('M77 44H189V157H77Z','#fff',{transform:'rotate(-13 133 100)'})
+    path('M78 45H190V157H78Z','currentColor',{opacity:'.14',transform:'rotate(-13 133 100)'})
+    path('M104 22H215V143H104Z','#fff',{transform:'rotate(8 160 83)'})
+    path('M125 34L196 44V49L124 39ZM123 46L168 52V55L123 49Z')
+    path('M122 58L197 69L192 105L117 94Z','currentColor',{opacity:'.13'})
+    path('M117 94L145 76L157 88L176 78L193 96L192 105Z','currentColor',{opacity:'.54'})
+    svg.append(make('circle',{cx:179,cy:74,r:5,fill:'#eeaa4a'}))
+    const cover = 'M174 90H238Q248 90 245 101L224 178Q222 187 213 187H71Q62 187 60 178L45 109Q43 101 52 101H159Z'
+    path(cover)
+    path(cover,'#fff',{opacity:'.16'})
+    path('M77 123H120V128H77ZM77 134H101V137H77Z','#fff',{opacity:'.86'})
+    path('M192 90H211L204 125L196 118L185 125Z','#edb252')
+    path('M51 26L54 36L64 39L54 42L51 52L48 42L38 39L48 36ZM251 140L253 147L260 149L253 151L251 158L249 151L242 149L249 147Z','#e4ab52')
+    return svg
+  }
+
   if (!brand) {
-    s.main.append(panel(
-      el('h2', {}, names ? '选择要处理的' + cfg.entity : '先新建' + cfg.entity),
-      note('记录受众、事实与表达风格，再开始写稿。每个' + cfg.entity + '的稿件单独保存。'),
-      row(names && btn('选择' + cfg.entity, () => s.go('brands'), 'primary'), create),
-      names
-    ))
+    const steps = [
+      cfg.topicsDesk ? ['整理选题', '记录读者常问的问题，补充回答和参考依据。']
+        : ['准备素材', '把目标受众、事实材料和表达语气记入档案。'],
+      ['创作与审定', '选择体裁写下草稿，核对正文后审定入库。'],
+      cfg.calendar ? ['安排发布', '确定发布时间与渠道，手动发布后记录结果。']
+        : ['复用稿件', '在内容库查找原稿，复制正文或另存新稿。']
+    ]
+    s.main.append(el('div', { class: 'stack' },
+      el('section', { class: 'ov-welcome' },
+        el('div', {},
+          el('h2', {}, '建立第一份' + cfg.entity + '档案'),
+          el('p', {}, '先填名称，其余资料可稍后补充。', el('br'), '每个' + cfg.entity + '的素材与稿件分开管理。'),
+          create),
+        folder()),
+      el('section', { class: 'panel ov-guide' },
+        el('h3', {}, '创作流程'),
+        el('ol', {}, steps.map(([title,detail]) => el('li', {}, el('strong', {}, title), el('p', {}, detail)))),
+        el('div', { class: 'ov-types' }, el('strong', {}, '支持体裁'), cfg.formats.map(f => f.label).join(' · ')))))
     return
   }
 
   const today = s.today()
   const belongs = item => item.brandId === brand.id
   const docs = s.docs.filter(belongs).sort((a, b) => b.updated - a.updated)
-  const drafts = docs.filter(d => d.status === 'draft')
-  const approved = docs.filter(d => d.status === 'approved')
+  const enabled = d => cfg.formats.some(f => f.id === d.format)
+  const draft = docs.find(d => d.status === 'draft' && enabled(d))
   const tasks = cfg.calendar ? s.tasks.filter(belongs) : []
   const pending = tasks.filter(t => t.status === 'planned').sort((a, b) => a.at.localeCompare(b.at))
   const day = t => t.at.slice(0, 10)
-  const overdue = pending.filter(t => day(t) < today)
-  const due = pending.filter(t => day(t) === today)
-  const upcoming = pending.filter(t => day(t) > today)
-  const unscheduled = approved.find(d => !tasks.some(t => t.docId === d.id))
+  const scheduled = new Set(tasks.map(t => t.docId))
+  const ready = cfg.calendar && docs.find(d => d.status === 'approved' && enabled(d) && d.text?.trim() && !scheduled.has(d.id))
+  const topics = cfg.topicsDesk && s.db.topics.filter(belongs).sort((a, b) => b.updated - a.updated)
   const openTask = t => s.go('calendar', { date: day(t), highlight: t.id })
   const edit = d => s.go('compose', { docId: d.id })
+  const view = d => s.go('library', { docId: d.id })
   const title = item => item.title || '未命名稿件'
-  const start = f => s.go('compose', { format: f.id })
   const when = t => [t.at.replace('T', ' '), t.channel].filter(Boolean).join(' · ')
+  const task = pending[0] && (day(pending[0]) <= today || (!ready && !draft)) ? pending[0] : null
+  const badges = []
+
+  // Keep the same local deadline as the calendar without interrupting a focused control.
+  function status(t) {
+    const badge = el('span')
+    badges.push(() => {
+      const label = Date.parse(t.at) < Date.now() ? '已逾期' : day(t) === today ? '今日待办' : '接下来'
+      if (badge.textContent !== label) badge.textContent = label
+    })
+    return badge
+  }
 
   function nextStep() {
-    const task = overdue[0] || due[0]
-    if (task) return [
-      note(overdue.length ? '优先处理逾期待办' : '今日待办'),
-      el('strong', {}, title(task)), note(when(task)),
-      row(btn('查看安排', () => openTask(task), 'primary'))
-    ]
-    if (cfg.calendar && unscheduled) return [
-      note('已定稿，尚未安排'), el('strong', {}, title(unscheduled)),
-      row(btn('安排时间', () => s.go('calendar', { docId: unscheduled.id }), 'primary'))
-    ]
-    if (drafts.length) return [
-      note('接着写最近的草稿'), el('strong', {}, title(drafts[0])),
-      row(btn('继续编辑', () => edit(drafts[0]), 'primary'))
-    ]
-    return [
-      el('strong', {}, docs.length ? '准备下一篇内容' : '开始第一篇创作'),
-      note(cfg.focus), note('从下方选择创作形式。')
-    ]
+    const prompt = (label, text, detail, action) => el('section', { class: 'ov-next toolbar' },
+      el('div', {}, el('span', { class: 'eyebrow' }, label), el('h3', {}, text), detail && note(detail)), action)
+    if (task) return prompt(status(task), title(task), when(task),
+      btn('查看安排', () => openTask(task), 'primary'))
+    if (ready) return prompt('已审定 · 待排期', title(ready), s.fmt(ready.format).label,
+      btn('安排时间', () => s.go('calendar', { docId: ready.id }), 'primary'))
+    if (draft) return prompt('最近的草稿', title(draft), s.fmt(draft.format).label,
+      btn('继续编辑', () => edit(draft), 'primary'))
+    if (topics && !docs.length) return topics.length
+      ? prompt('从选题开始', topics[0].question, '在选题库选择体裁，带入已有资料。',
+        btn('打开选题库', () => s.go('topics'), 'primary'))
+      : prompt('开始创作', '你的读者最关心什么？', '记下一个问题和参考资料，或直接在下方选择体裁。',
+        btn('新建选题', () => s.go('topics', { create: true }), 'primary'))
+    return null
   }
 
   function timeline() {
-    const sections = []
-    function group(label, list) {
-      if (!list.length) return
-      sections.push(el('strong', {}, label + ' · ' + list.length))
-      for (const task of list.slice(0, 3)) {
-        sections.push(el('div', { class: 'ov-event stack' },
-          note(when(task)), el('strong', {}, title(task)),
-          row(btn('查看待办', () => openTask(task)),
-            docs.some(d => d.id === task.docId)
-              ? btn('查看原稿', () => s.go('library', { docId: task.docId })) : null)))
-      }
-      if (list.length > 3) sections.push(note('另有 ' + (list.length - 3) + ' 项，请在日历中查看。'))
-    }
-    group('逾期', overdue)
-    group('今天', due)
-    group('接下来', upcoming)
-    return panel(row(heading('待办时间线'), btn('营销日历', () => s.go('calendar'))),
-      note('今日 ' + today + ' · 逾期 ' + overdue.length + ' 项 · 今日待办 ' + due.length + ' 项'),
-      sections.length ? sections : note('没有未完成的安排。可从内容库选择稿件添加排期。'))
+    const rest = pending.filter(t => t !== task)
+    if (!rest.length) return null
+    return panel(heading('待办时间线', btn('查看日历', () => s.go('calendar'))),
+      rest.slice(0, 4).map(t => el('div', { class: 'ov-event' },
+        note([status(t), ' · ', when(t)]), el('strong', {}, title(t)),
+        row(btn('查看待办', () => openTask(t)), docs.some(d => d.id === t.docId)
+          && btn('查看原稿', () => s.go('library', { docId: t.docId }))))),
+      rest.length > 4 && note('另有 ' + (rest.length - 4) + ' 项，请在日历中查看。'))
+  }
+
+  function updated(d) {
+    const date = new Date(d.updated)
+    return date.toLocaleDateString('zh-CN', {
+      year: date.getFullYear() === Number(today.slice(0, 4)) ? undefined : 'numeric',
+      month: 'numeric', day: 'numeric'
+    })
   }
 
   function recent() {
-    return panel(row(heading('最近稿件'), btn('全部稿件', () => s.go('library'))),
-      docs.slice(0, 5).map(d => el('div', { class: 'ov-doc stack' },
-        row(el('span', { class: 'pill' }, d.status === 'draft' ? '草稿' : '已定稿'),
-          note(s.fmt(d.format).label + ' · ' + new Date(d.updated).toLocaleString('zh-CN', {
-            year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
-          }))),
-        el('strong', {}, title(d)),
-        row(d.status === 'draft'
-          ? btn('继续编辑', () => edit(d))
-          : btn('查看稿件', () => s.go('library', { docId: d.id })))
-      )))
+    const list = task || ready ? docs : docs.filter(d => d !== draft)
+    if (!list.length) return null
+    return panel(heading('最近稿件', btn('全部稿件', () => s.go('library'))),
+      list.slice(0, 4).map(d => el('div', { class: 'ov-doc toolbar' },
+        el('div', {}, row(el('span', { class: 'pill' }, d.status === 'draft' ? '草稿' : '已审定'),
+          note(s.fmt(d.format).label + ' · ' + updated(d))),
+          el('strong', {}, title(d))),
+        d.status === 'draft' && enabled(d)
+          ? btn('编辑草稿', () => edit(d))
+          : btn('查看稿件', () => view(d)))))
   }
 
+  const upcoming = timeline()
+  const latest = recent()
   s.main.append(el('div', { class: 'stack' },
-    panel(
-      el('span', { class: 'eyebrow' }, '当前' + cfg.entity),
-      row(el('h2', { id: 'active-brand-name' }, brand.name),
-        btn('编辑资料', () => s.go('brands', { brandId: brand.id })),
-        s.db.brands.length > 1 && btn('切换' + cfg.entity, () => s.go('brands')), create),
-      names,
-      docs.length ? row(el('strong', {}, '共 ' + docs.length + ' 篇'),
-        note('草稿 ' + drafts.length), note('已定稿 ' + approved.length)) : null,
-      el('div', { class: 'ov-next stack' }, heading('下一步'), nextStep())
-    ),
-    panel(heading('新建稿件'),
-      cfg.topicsDesk && row(btn('从选题库开始',()=>s.go('topics')),
-        note(s.db.topics.filter(t=>t.brandId===brand.id).length+' 个选题可用')),
+    el('div', { class: 'toolbar' },
+      el('h2', { id: 'active-brand-name' }, brand.name),
+      row(btn('编辑资料', () => s.go('brands', { brandId: brand.id })),
+        s.db.brands.length > 1 && btn('切换' + cfg.entity, () => s.go('brands')), create)),
+    nextStep(),
+    (latest || upcoming) && el('div', { class: 'grid ov-lists' }, latest, upcoming),
+    panel(heading('选择创作体裁', topics && docs.length > 0
+      ? btn('从选题库开始', () => s.go('topics')) : null),
       el('div', { class: 'ov-formats' }, cfg.formats.map(f =>
-        el('div', { class: 'stack' }, btn('写' + f.label, () => start(f)), note(f.hint)))),
-      cfg.topics.length ? row(note('选题参考'), cfg.topics.map(topic =>
-        el('span', { class: 'pill' }, topic))) : null),
-    el('div', { class: docs.length && cfg.calendar && tasks.length ? 'split' : 'stack' },
-      cfg.calendar && tasks.length > 0 ? timeline() : null,
-      docs.length ? recent() : null),
-    row(cfg.calendar && !tasks.length ? btn('打开营销日历', () => s.go('calendar')) : null,
-      cfg.insights && btn('查看与记录证据', () => s.go('insights')))
+        btn([el('strong', {}, '写' + f.label), note(f.hint)],
+          () => s.go('compose', { format: f.id }), 'ov-format', { 'aria-label': '写' + f.label }))),
+      el('details', {}, el('summary', {}, '选题参考'), el('p', {}, cfg.topics.join(' · '))))
   ))
+  if (badges.length) {
+    const tick = () => s.today() === today ? badges.forEach(update => update()) : s.refresh()
+    const timer = setInterval(tick, 15000)
+    s.onLeave(() => clearInterval(timer))
+    tick()
+  }
 }
