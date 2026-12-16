@@ -1,7 +1,7 @@
 import { request } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { resolve } from 'node:path'
-import { agentBuild, agentPlan } from '../shared/contracts.ts'
+import { agentPlan, buildResponse } from '../shared/contracts.ts'
 import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 import type { AgentBrief, AgentResult, Availability, Provider } from '../shared/contracts.ts'
 import { ApiError } from './problem.ts'
@@ -80,8 +80,9 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
           if (msg.type === 'started') await started()
           if (msg.type === 'error') unavailable(errors[msg.reason] || errors.provider!)
           if (msg.type === 'result') {
-            const parsed = (input.kind === 'plan' ? agentPlan : agentBuild).safeParse(msg.result)
+            const parsed = (input.kind === 'plan' ? agentPlan : buildResponse).safeParse(msg.result)
             if (!parsed.success) unavailable('返回内容不完整或过长，请精简需求后重试。')
+            if (input.plan && 'clarify' in parsed.data) unavailable('计划已确认，生成服务仍要求补充信息，请重试。')
             result = parsed.data
           }
         }
