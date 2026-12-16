@@ -6,6 +6,36 @@ type Values = AppState['values']
 type Batch = { first: SaveState, latest?: Values, build?: string, conflict?: boolean }
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function identifier(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function isBatch(value: unknown): value is Batch {
+  if (!record(value) || !record(value.first)) return false
+  const { versionId, revision, values } = value.first
+  return identifier(versionId) && typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
+    && record(values) && (value.latest === undefined || record(value.latest))
+    && (value.build === undefined || identifier(value.build))
+    && (value.conflict === undefined || typeof value.conflict === 'boolean')
+}
+
+// Distinguish a missing key from unreadable JSON. Never replay just part of a batch.
+function readBatch(key: string): Batch | null | 'broken' {
+  try {
+    const raw = sessionStorage.getItem('draft:' + key)
+    if (raw === null) return null
+    const value: unknown = JSON.parse(raw)
+    if (!isBatch(value)) return 'broken'
+    // Deeply nested JSON can parse successfully but fail during replay or export.
+    JSON.stringify(value)
+    return value
+  } catch { return 'broken' }
+}
+
 // PostgreSQL jsonb may reorder object keys, including nested ones.
 function snapshot(values: Values) {
   return JSON.stringify(values, (_, value) =>
@@ -19,9 +49,9 @@ function snapshot(values: Values) {
 export function useAppData(workspace: Workspace, onSaved: (data: AppState) => void, receive: (ws: Workspace) => void) {
   const id = workspace.project.id
   const key = 'writes-' + id
-  const [restored] = useState(() => {
-    const batch = recall<Batch | null>(key, null)
-    if (!batch || batch.conflict) return batch
+  const [initial] = useState(() => {
+    const batch = readBatch(key)
+    if (!batch || batch === 'broken' || batch.conflict) return batch
     // Quota can leave the snapshot intact without its conflict marker.
     const { first, build } = batch
     const { project, data } = workspace
@@ -31,6 +61,13 @@ export function useAppData(workspace: Workspace, onSaved: (data: AppState) => vo
     if (staleVersion || (data.revision !== first.revision && !accepted)) batch.conflict = true
     return batch
   })
+  const restored = initial === 'broken' ? null : initial
+  const warned = useRef(false)
+  useEffect(() => {
+    if (initial !== 'broken' || warned.current) return
+    warned.current = true
+    window.alert('本标签页的应用数据暂存损坏或无法读取，只能加载服务器已保存的数据。再次保存会替换本项目的暂存。')
+  }, [initial])
   const queue = useRef<Batch | null>(restored)
   const follows = 'follow-' + id
   const upcoming = useRef(recall<{ id:string, baseId:string | null } | null>(follows, null))
