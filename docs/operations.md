@@ -14,17 +14,20 @@
 
 ## 只读就绪检查
 
-在源码根目录使用 Node 24。按本树实际端口导出 PORT（默认 5173），如使用自定义前台套接字，设置 BRIDGE_SOCKET（默认 .local/bridge/agent.sock）。命令不会加载 .env。
+在源码根目录使用 Node 24。按本树实际端口导出 PORT（默认 5173），如使用自定义前台套接字，设置 BRIDGE_SOCKET（默认 .local/bridge/agent.sock）。doctor 不加载 .env，也不调用模型。
 
 | 命令 | 通过条件 |
 | --- | --- |
 | `node scripts/doctor.ts --bridge-only` | 建栈前仅查本机 Unix 套接字 GET /ready。要求 HTTP 200、正文严格为 local、x-atoms-protocol 与 shared/limits.ts 一致、x-atoms-availability 为 ready。 |
 | `node scripts/doctor.ts` | 同时要求上述 bridge 检查和 127.0.0.1 上 GET /api/health 返回 HTTP 200、status 为 ok、provider 为 local、availability 为 ready、generation 为 true。 |
+| `node scripts/doctor.ts --compose` | 私有 Ubuntu Compose 验收。先核对项目、目录、运行中的 Web 标签、唯一的 127.0.0.1:PORT 到 5173/tcp 映射和本树 .local/bridge 到 /run/atoms 的只读绑定，再检查 Web 和本树 agent.sock，忽略 BRIDGE_SOCKET。 |
 | `node scripts/doctor.ts --basic` | 仅查基础 Web，要求 HTTP 200、status 为 ok、provider 和 availability 均为 disabled、generation 为 false。 |
 
-每项最多等待 2.5 秒，响应体上限 4096 字节，不跟随重定向。退出码 0 表示所选检查通过，1 表示未就绪，2 表示参数或端口错误。Web 不可达时核对本树端口和容器启动状态。HTTP 200 仍可能表示忙碌、登录失效、额度受限或协议不兼容。检查只反映当前服务声明，不验证实际模型调用或未来可用额度。
+验收时使用本机 Docker 和启动时导出的 COMPOSE_PROJECT_NAME、PORT。关联工作树缺少独立项目名会被拒绝。每次 Docker 查询限时 2.5 秒。前台非 Docker 服务可用无参数命令，它不检查实例归属，误填 E2E 端口也可能通过。
 
-固定单元始终使用本目录默认套接字。同目录单元已运行时只执行 bridge 就绪检查。协议不匹配时先确认无在途任务，再按升级流程配套更新。单元未运行但套接字路径已存在时拒绝启动，请核实前台进程或残留文件，不要自动删除。串行启动，避免与前台进程同时抢占套接字。
+每项 HTTP 检查最多等待 2.5 秒，响应体上限 4096 字节，不跟随重定向。退出码 0 表示所选检查通过，1 表示未就绪，2 表示参数或端口错误。Web 不可达时核对本树端口和容器启动状态。HTTP 200 仍可能表示忙碌、登录失效、额度受限或协议不兼容。检查只反映当前服务声明，不验证实际模型调用或未来可用额度。
+
+固定单元始终使用本目录默认套接字。同目录单元已运行时只执行 bridge 就绪检查。启动后探测失败不会停止单元，它可能仍在运行，请先用 `systemctl --user status atoms-demo-codex.service` 在本机核实。协议不匹配时先确认无在途任务，再按升级流程配套更新。单元未运行但套接字路径已存在时拒绝启动，请核实前台进程或残留文件，不要自动删除。串行启动，避免与前台进程同时抢占套接字。
 
 ## 原地升级
 

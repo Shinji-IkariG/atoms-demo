@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { checkBridge, checkWeb, doctor, readProbe } from '../scripts/doctor.ts'
+import { checkBridge, checkComposeWeb, checkWeb, doctor, readProbe } from '../scripts/doctor.ts'
 import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 
 const headers = { 'x-atoms-protocol': BRIDGE_PROTOCOL, 'x-atoms-availability': 'ready' }
@@ -72,4 +72,36 @@ test('bridge-only sends GET, fails closed and bounds response size and time', as
   await assert.rejects(readProbe({ socketPath }), /oversize/)
   scenario = 'timeout'
   await assert.rejects(readProbe({ socketPath }, 50), { name: 'AbortError' })
+})
+
+test('Compose requires one running Web in this directory with exact port and read-only bridge', () => {
+  const id = 'a'.repeat(64)
+  const root = process.cwd()
+  const binding = { HostIp: '127.0.0.1', HostPort: '11702' }
+  const mount = ['/run/atoms', 'bind', root + '/.local/bridge', false]
+  const fields = ['demo', root, 'web', 'running', [binding], mount]
+  function check(data: unknown[], port = '11702', ids = id) {
+    return checkComposeWeb('demo', port, (...args) => {
+      if (args[0] === 'ps') {
+        assert.ok(args.includes('label=com.docker.compose.project=demo'))
+        assert.ok(args.includes('label=com.docker.compose.service=web'))
+        return ids
+      }
+      assert.deepEqual(args.slice(0, 3), ['container', 'inspect', '--format'])
+      assert.equal(args.at(-1), id)
+      assert.match(args[3]!, /5173\/tcp/)
+      assert.doesNotMatch(args[3]!, /\.Env/)
+      return JSON.stringify(data)
+    })
+  }
+  assert.equal(check(fields), null)
+  assert.ok(check(fields, '21015'))
+  assert.ok(check(fields, '11702', ''))
+  assert.ok(check(fields, '11702', id + '\n' + id))
+  for (const [i, value] of ['other', '/other', 'db', 'exited', [{ ...binding, HostIp: '0.0.0.0' }],
+    mount.with(3, true)].entries()) assert.ok(check(fields.with(i, value)))
+  for (const wrong of [mount.with(0, '/else'), mount.with(1, 'volume'), mount.with(2, '/else')])
+    assert.ok(check(fields.with(5, wrong)))
+  assert.ok(check(fields.slice(0, 5)))
+  assert.ok(check([...fields, ['/run/atoms/agent.sock']]))
 })

@@ -11,10 +11,15 @@ fi
 # The fixed unit uses the repository socket, independent of caller overrides.
 export BRIDGE_SOCKET="$PWD/.local/bridge/agent.sock"
 state=$(systemctl --user show "$unit" -p ActiveState --value) || { test "$?" -eq 4 || exit 1; state=inactive; }
+probe_unit() {
+  node scripts/doctor.ts --bridge-only && exit 0
+  echo '探测失败，固定单元可能仍在运行，请检查 systemctl --user status atoms-demo-codex.service。' >&2
+  exit 1
+}
 case "$state" in
   active)
     test "$directory" = "$PWD" || { echo '无法确认单元目录，停止启动。' >&2; exit 1; }
-    exec node scripts/doctor.ts --bridge-only
+    probe_unit
     ;;
   inactive) ;;
   *) echo '固定单元状态异常或正在切换，请先核实。' >&2; exit 1 ;;
@@ -34,9 +39,9 @@ systemd-run --user --quiet --collect --unit=atoms-demo-codex --working-directory
     --setenv=CODEX_HOME="${CODEX_HOME:-$HOME/.codex}" "$(command -v node)" bridge/main.ts
 for n in 1 2 3 4 5 6 7 8; do
   if [ -S "$BRIDGE_SOCKET" ]; then
-    exec node scripts/doctor.ts --bridge-only
+    probe_unit
   fi
   sleep 1
 done
-echo 'bridge 套接字未就绪，请检查固定单元。' >&2
+echo 'bridge 套接字未就绪，固定单元可能仍在运行，请检查 systemctl --user status atoms-demo-codex.service。' >&2
 exit 1

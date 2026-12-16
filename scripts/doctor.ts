@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { lstatSync, realpathSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { checkProject } from './compose.ts'
 import { get, type IncomingHttpHeaders, type RequestOptions } from 'node:http'
 import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 
@@ -58,10 +62,69 @@ export function checkWeb({ status, body }: Reply, basic: boolean) {
   return health.generation === !basic ? null : '生成标志与状态不一致。'
 }
 
+const root = dirname(import.meta.dirname)
+const bridgeDir = root + '/.local/bridge'
+const composeSocket = bridgeDir + '/agent.sock'
+
+function queryDocker(...args: string[]) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8', timeout: 2500, killSignal: 'SIGKILL', maxBuffer: 16384,
+    stdio: ['ignore', 'pipe', 'ignore']
+  }).trim()
+}
+
+const webFormat = `[
+  {{json (index .Config.Labels "com.docker.compose.project")}},
+  {{json (index .Config.Labels "com.docker.compose.project.working_dir")}},
+  {{json (index .Config.Labels "com.docker.compose.service")}},
+  {{json .State.Status}},
+  {{json (index .NetworkSettings.Ports "5173/tcp")}}
+  {{range .Mounts}},[{{json .Destination}}{{if eq .Destination "/run/atoms"}},
+    {{json .Type}},{{json .Source}},{{json .RW}}{{end}}]{{end}}
+]`
+
+export function checkComposeWeb(project: string, port: string, docker = queryDocker) {
+  const id = docker('ps', '--no-trunc', '--filter', 'label=com.docker.compose.project=' + project,
+    '--filter', 'label=com.docker.compose.service=web', '--format', '{{.ID}}')
+  if (!/^[a-f0-9]{64}$/.test(id)) return '未找到唯一运行中的项目 Web 容器。'
+  const [name, directory, service, state, ports, ...mounts] = JSON.parse(
+    docker('container', 'inspect', '--format', webFormat, id))
+  if (name !== project || directory !== root || service !== 'web' || state !== 'running')
+    return 'Web 项目、工作目录、服务标签或运行状态不符。'
+  if (!Array.isArray(ports) || ports.length !== 1 ||
+      ports[0]?.HostIp !== '127.0.0.1' || ports[0]?.HostPort !== port)
+    return '请核对 PORT 到 Web 5173/tcp 的环回映射。'
+  const targets = mounts.filter(([dest]: [string]) => dest === '/run/atoms' || dest.startsWith('/run/atoms/'))
+  const [dest, type, source, writable] = targets[0] ?? []
+  if (targets.length !== 1 || dest !== '/run/atoms' || type !== 'bind' ||
+      source !== bridgeDir || writable !== false)
+    return '请核对本树 bridge 到 /run/atoms 的只读绑定挂载。'
+  return null
+}
+
+function composeIssue(env: NodeJS.ProcessEnv, port: string) {
+  const project = env.COMPOSE_PROJECT_NAME ?? 'atoms-demo'
+  try {
+    checkProject(process.cwd(), !!lstatSync(root + '/.git', { throwIfNoEntry: false })?.isFile(), project)
+  } catch {
+    return '请在源码根目录运行，关联工作树须导出独立有效的 COMPOSE_PROJECT_NAME。'
+  }
+  try {
+    const issue = checkComposeWeb(project, port)
+    if (issue) return issue
+  } catch {
+    return '无法核实 Web 容器，请检查本机 Docker 和权限。'
+  }
+  try {
+    if (realpathSync(composeSocket) === composeSocket && lstatSync(composeSocket).isSocket()) return null
+  } catch { /* Missing or inaccessible socket. */ }
+  return '请检查本树 .local/bridge/agent.sock，不能使用符号链接。'
+}
+
 export async function doctor(args: string[], env: NodeJS.ProcessEnv, log: (message: string) => void) {
   const mode = args[0]
-  if (args.length && (args.length !== 1 || (mode !== '--bridge-only' && mode !== '--basic'))) {
-    log('用法 node scripts/doctor.ts [--bridge-only | --basic]')
+  if (args.length && (args.length !== 1 || (mode !== '--bridge-only' && mode !== '--basic' && mode !== '--compose'))) {
+    log('用法 node scripts/doctor.ts [--bridge-only | --basic | --compose]')
     return 2
   }
   let failed = false
@@ -71,6 +134,13 @@ export async function doctor(args: string[], env: NodeJS.ProcessEnv, log: (messa
       log('PORT 必须是有效端口号。')
       return 2
     }
+    if (mode === '--compose') {
+      const problem = composeIssue(env, port)
+      if (problem) {
+        log('Compose · ' + problem)
+        return 1
+      }
+    }
     const basic = mode === '--basic'
     const issue = await readProbe({ port: Number(port) }).then(
       reply => checkWeb(reply, basic), () => '无法完成健康检查，请确认容器已就绪且 PORT 正确。')
@@ -78,7 +148,8 @@ export async function doctor(args: string[], env: NodeJS.ProcessEnv, log: (messa
     failed = !!issue
   }
   if (mode !== '--basic') {
-    const issue = await readProbe({ socketPath: env.BRIDGE_SOCKET || '.local/bridge/agent.sock' })
+    const socketPath = mode === '--compose' ? composeSocket : env.BRIDGE_SOCKET || '.local/bridge/agent.sock'
+    const issue = await readProbe({ socketPath })
       .then(checkBridge, () => '无法完成检查，请确认本机套接字和 bridge 状态。')
     log('bridge · ' + (issue ?? '本机生成就绪。'))
     failed ||= !!issue
