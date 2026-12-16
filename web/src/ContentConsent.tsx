@@ -1,24 +1,43 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import type { useContent } from './useContent.ts'
 import './content.css'
 
-export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['dialog']> & { projectTitle:string, versionNumber:number }) {
-  const { instruction, input, confirm, cancel, waiting, error } = props
+export function ContentConsent(props:NonNullable<ReturnType<typeof useContent>['dialog']> & { projectTitle:string, versionNumber:number, frameRef:RefObject<HTMLIFrameElement | null> }) {
+  const { instruction, input, confirm, cancel, waiting, error, frameRef } = props
   const dialog = useRef<HTMLDialogElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   // Each request has its own confirm callback, even when the text is identical.
   const [readyFor, setReadyFor] = useState<typeof confirm>()
   useLayoutEffect(() => {
     const element = dialog.current!
+    const preview = frameRef.current
+    // A cross-process frame can finish taking focus after its request opens
+    // the modal. Only reclaim that transfer, never a real window blur or Tab.
+    let recovery = 0
+    function frameBlur() {
+      if (element.open && document.hasFocus() && preview && document.activeElement === preview) {
+        cancelAnimationFrame(recovery)
+        recovery = requestAnimationFrame(() => {
+          if (document.hasFocus() && document.activeElement === preview) cancelButton.current?.focus({ preventScroll:true })
+        })
+      }
+    }
+    window.addEventListener('blur', frameBlur)
     element.showModal()
     cancelButton.current?.focus()
     // Ignore a second tap landing on the same spot as the preview control.
     const timer = window.setTimeout(() => setReadyFor(() => confirm), 450)
     return () => {
       clearTimeout(timer)
+      window.removeEventListener('blur', frameBlur)
+      cancelAnimationFrame(recovery)
       element.close()
+      if (document.hasFocus() && document.activeElement === document.body) preview?.focus({ preventScroll:true })
     }
-  }, [confirm])
+  }, [confirm, frameRef])
+  useLayoutEffect(() => {
+    if (waiting || error) cancelButton.current?.focus({ preventScroll:true })
+  }, [waiting, error])
   return <dialog ref={dialog} className="help content-consent" aria-labelledby="content-heading"
     onCancel={event => { event.preventDefault(); cancel() }}>
     <h2 id="content-heading">{error ? '生成失败' : waiting ? '正在生成内容…' : '确认本次 AI 生成？'}</h2>
