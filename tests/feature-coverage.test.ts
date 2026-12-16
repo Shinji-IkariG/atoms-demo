@@ -59,3 +59,14 @@ test('proposal labels and inline scope reductions do not revive removed work', (
   const plan = '库存、订单，只保留订单\n【应用设计】\n模块分工 · 订单\n处理方式 · 仅用本地逻辑，不调用应用内 AI。\n范围 · 不对接物流'
   assert.deepEqual(featureCoverage({ ...brief, plan }, candidate).reviewTerms, ['订单'])
 })
+
+test('cancellation can trigger a transition while later feedback can remove scope', () => {
+  const plan = '登记候补，取消正选后最早候补转正。库存，取消库存。定时提醒，取消定时提醒'
+  const result = featureCoverage({ ...brief, plan }, { ...candidate, goal: '登记' })
+  assert.deepEqual(result.reviewTerms, ['候补', '正选', '最早', '转正'])
+})
+
+test('selected answers survive question punctuation without importing options', () => {
+  const plan = '库存还是订单？：订单\n是否退款？\nWhich tool?: weight'
+  assert.deepEqual(featureCoverage({ ...brief, plan }, candidate).reviewTerms, ['订单', 'weight'])
+})
