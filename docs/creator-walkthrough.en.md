@@ -10,7 +10,7 @@ The [prebuilt image](self-host.en.md#image-install) and [manual mode](self-host.
 
 - **Try sample data.** Under 体验应用, open 品牌 GEO 工作台, 社区维修站 or 陶杯验收簿. This temporary trial has AI disabled. Save records in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). The copy includes sample records and saved changes. Unsubmitted input stays behind.
 - **Reuse a prompt.** **Requirements and plan** (需求与方案) shows the prompt, workflow and acceptance criteria. 填入首页 or 追加到首页草稿 ends the trial and transfers only the prompt to the home page. **Save draft** (存为草稿) keeps it without generating an app.
-- **Start empty.** Choose **All examples** (全部示例). Selecting an app immediately creates an editable project with no sample or original records.
+- **Start empty.** Choose **Blank copies** (空白副本). Selecting an app immediately creates an editable project with no sample or original records.
 
 | App | Try it by hand |
 | --- | --- |
@@ -35,7 +35,7 @@ Download the [standalone calendar](../examples/editorial-calendar.html) from Git
 
 ### Change a workspace copy
 
-From home, choose **All examples** (全部示例) → **Editorial calendar** (发稿清单). Offline records stay separate. On phones, **Workspace** (工作区) contains preview and code. Selecting an element opens its controls under 记录 or 对话.
+From home, choose **Blank copies** (空白副本) → **Editorial calendar** (发稿清单). Offline records stay separate. On phones, **Workspace** (工作区) contains preview and code. Selecting an element opens its controls under 记录 or 对话.
 
 1. Add **B 版封面** then **A 版封面**, both dated April 8, 2027. This example keeps insertion order for equal dates, so B appears first.
 2. Click **Select element** (点选元素) in preview, then the title. Choose **Edit this text** (修改这段文字) and enter **春季刊 · 发稿清单**. Choose **Stage text** (暂存文字到代码) → **Save version** (保存版本) in Code. Check the new title in preview.

@@ -16,7 +16,7 @@ cd atoms-demo &&
 
 The [launcher](https://github.com/Shinji-IkariG/atoms-demo/blob/main/scripts/try-image.sh) uses [Compose](https://github.com/Shinji-IkariG/atoms-demo/blob/main/compose.image.yaml) to run `ikarishinji/atoms-demo` with PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/).
 
-Choose **保存为项目** → **创建并打开** to keep sample data and saved changes. Choose **全部示例** for empty copies. Keep the same browser cookies to reopen projects. [Editing walkthrough](https://github.com/Shinji-IkariG/atoms-demo/blob/main/docs/creator-walkthrough.en.md)
+Choose **保存为项目** → **创建并打开** to keep sample data and saved changes. Choose **空白副本** (or **全部示例** in earlier images) for empty copies. Keep the same browser cookies to reopen projects. [Editing walkthrough](https://github.com/Shinji-IkariG/atoms-demo/blob/main/docs/creator-walkthrough.en.md)
 
 ## Keep your workspace
 

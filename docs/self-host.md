@@ -18,7 +18,7 @@ cd atoms-demo &&
 ./scripts/try-image.sh
 ```
 
-已有仓库时，在原目录运行[启动脚本](../scripts/try-image.sh)即可。脚本通过 [compose.image.yaml](../compose.image.yaml) 启动 Web 和 PostgreSQL 17，只在本机环回地址开放 Web 端口。打开脚本显示的地址，默认为 [127.0.0.1:15173](http://127.0.0.1:15173/)。首页有三款带数据的临时体验，「全部示例」可创建六款空白副本。[操作教程](creator-walkthrough.md#examples)
+已有仓库时，在原目录运行[启动脚本](../scripts/try-image.sh)即可。脚本通过 [compose.image.yaml](../compose.image.yaml) 启动 Web 和 PostgreSQL 17，只在本机环回地址开放 Web 端口。打开脚本显示的地址，默认为 [127.0.0.1:15173](http://127.0.0.1:15173/)。首页有三款带数据的临时体验，「空白副本」可创建六款空白副本。[操作教程](creator-walkthrough.md#examples)
 
 - 首次换端口可用 `PORT=25173 ./scripts/try-image.sh`。执行 `./scripts/try-image.sh stop` 暂停，重开时沿用原启动命令和参数。
 - 镜像实例的项目名固定为 `atoms-demo-image`。始终在原目录用脚本管理。若资源属于另一份克隆或旧的手工 Compose 部署，脚本会停止。保留数据库卷、原始 `.local/pg-password` 和用于找回项目的浏览器 Cookie。

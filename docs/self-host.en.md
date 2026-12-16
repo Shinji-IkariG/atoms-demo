@@ -18,7 +18,7 @@ cd atoms-demo &&
 ./scripts/try-image.sh
 ```
 
-Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from that directory. It uses [compose.image.yaml](../compose.image.yaml) to run Web and PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/). Try three apps with sample data or choose **All examples** (全部示例) for six empty copies. [Hands-on tutorial](creator-walkthrough.en.md#examples)
+Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from that directory. It uses [compose.image.yaml](../compose.image.yaml) to run Web and PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/). Try three apps with sample data or choose **Blank copies** (空白副本) for six empty copies. [Hands-on tutorial](creator-walkthrough.en.md#examples)
 
 - For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. Pause with `./scripts/try-image.sh stop`. Resume with the same launch command and settings.
 - Manage the fixed `atoms-demo-image` project through the launcher in the original directory. It checks ownership and will stop if a different clone or an earlier manual Compose installation owns the resources. Keep the database volume and its original `.local/pg-password`. Keep the browser cookie that identifies your projects.

@@ -32,7 +32,7 @@ cd atoms-demo &&
 Open the address printed by the [launcher](scripts/try-image.sh), usually [127.0.0.1:15173](http://127.0.0.1:15173/). [Compose](compose.image.yaml) runs `ikarishinji/atoms-demo` and PostgreSQL 17. Only the web port is published, on loopback.
 
 1. **Try sample data.** Open the brand workspace (品牌 GEO 工作台), send a repair back for rework (社区维修站) or check a batch of ceramic cups (陶杯验收簿). This temporary trial creates no project.
-2. **Keep a copy.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). Your independent copy includes the sample data and saved edits. For an empty copy, choose **All examples** (全部示例) on the home page and pick one of six apps.
+2. **Keep a copy.** Save a record in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). Your independent copy includes the sample data and saved edits. For an empty copy, choose **Blank copies** (空白副本, or 全部示例 in the first image release) on the home page and pick one of six apps.
 3. **Make a change.** Edit a heading or the code, choose **Save version** (保存版本), then check the preview. **Version history** (版本历史) lets you compare and restore versions. [Follow the editing and restore walkthrough](docs/creator-walkthrough.en.md#manual-edit).
 
 To reuse only the idea, open **Requirements and plan** (需求与方案) during a trial. Copying the prompt to the home page ends the trial without keeping its data. You can save the prompt as a draft.
