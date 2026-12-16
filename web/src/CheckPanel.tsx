@@ -37,9 +37,10 @@ export function reportLabel(report: Report | null) {
   if (!report) return '尚未检查'
   if (reopenIssue(report)) return '检查有提醒'
   if (![report.desktop, report.mobile, ...(report.previous ? [report.previous] : [])].every(good)) return '检查有提醒'
-  if (readback(report) === 'inconclusive') return '交互通过 · 重开待确认'
-  if (readback(report) === 'ok') return '交互与重开检查通过'
-  return report.desktop.step ? '交互检查通过' : '页面可见 · 交互未测'
+  if (readback(report) === 'inconclusive') return '所列步骤通过 · 重开待确认'
+  if (readback(report) === 'ok') return '所列步骤与重开通过'
+  if (report.desktop.step) return '所列步骤通过'
+  return report.previous ? '仅回归上版步骤 · 本版交互未测' : '页面可见 · 交互未测'
 }
 function scenarioText(scenario: Scenario) {
   return scenario.steps.map(({ action, selector, value }, index) =>
@@ -65,7 +66,7 @@ export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | '
   const name = version.scenario?.name
   const result = checks.pending ? '正在检查桌面和手机' : checks.error ? '检查未保存' : failed ?
     (failed.name.startsWith('沿用') ? '上版操作' : failed.name.split(' ')[0]) + ' · ' + problem(failed.item)
-    : reopenIssue(report) ? '重开检查有提醒' : !report ? '尚未检查' : name ? reportLabel(report) : '页面可见，请手动试用'
+    : reopenIssue(report) ? '重开检查有提醒' : !report ? '尚未检查' : name || report.previous ? reportLabel(report) : '页面可见，请手动试用'
   return <div className={'check-notice' + (issue ? ' issue' : '')}>
     <button type="button" onClick={open} aria-label={'打开 v' + version.number + ' 检查记录'} title={result + (name ? ' · ' + name : '')}>
       <Icon size={15} className={checks.pending ? 'spin' : ''}/>
@@ -120,6 +121,8 @@ export function CheckPanel({ version, checks, canRepair, suggest }: Props) {
         </button>
         <small>{canRepair ? '先填入对话，确认发送后才会生成新版本。' : '回到当前版本并处理待保存的改动后可用。'}</small>
       </div>}
+    {version.number > 1 && version.scenario && !version.previousScenario && version.notes &&
+      <p><b>本版说明</b>　{version.notes}</p>}
     {version.contentAI && <p><b>应用内 AI 未实测</b>。自动检查不会使用模型，历史预览也不会调用模型。请仅在该版本生效时，在其预览中手动验证应用内 AI。</p>}
     <p>自动检查只覆盖离线行为。在空白数据副本中操作。试写只在检查时有效，不会改动项目记录或调用 AI。</p>
     {checks.error && <p className="problem" role="alert">{checks.error}</p>}
