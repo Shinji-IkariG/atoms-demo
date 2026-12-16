@@ -15,7 +15,6 @@ const blueprint = {
 
 for (const [width,height] of [[320,568],[568,320],[390,700],[1280,800]] as const) {
   test(`长方案修改、稍后返回与批准 ${width}×${height}`, async ({ page, isMobile }) => {
-    test.skip(isMobile !== (width < 820))
     await page.setViewportSize({ width,height })
     const job = { id:'dc04b612-a7f5-41bc-bb21-e98e0717fc92', projectId:id, kind:'plan', status:'complete',
       instruction:project.prompt, notes:'初步方案', baseId:null, createdAt:Date.now(), events:[], blueprint }
