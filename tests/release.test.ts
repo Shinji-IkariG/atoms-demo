@@ -165,22 +165,24 @@ test("all independently scans archive substitutions and checks blob integrity", 
   }
 });
 
-test("all archives root orca.yaml and publishes a valid checksum", t => {
+test("all includes the orchestration and prebuilt image manifests with a valid checksum", t => {
   const { cwd, git, commit, archive } = fixture(t);
   mkdirSync(resolve(cwd, "scripts"));
   writeFileSync(resolve(cwd, "scripts/workspace.ts"), 'console.log("runner started")');
   writeFileSync(resolve(cwd, "orca.yaml"), "version: 1\n");
-  git("add", "scripts/workspace.ts", "orca.yaml");
+  writeFileSync(resolve(cwd, "compose.image.yaml"), "services: {}\n");
+  git("add", "scripts/workspace.ts", "orca.yaml", "compose.image.yaml");
   const head = commit();
   const result = archive(head, "all");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /runner started/);
   const out = resolve(cwd, ".local/release");
   const name = `atoms-demo-${head}.tar.gz`;
+  assert.equal(execFileSync("tar", ["-xOzf", name, "compose.image.yaml"], { cwd: out, encoding: "utf8" }), "services: {}\n");
   assert.equal(execFileSync("tar", ["-xOzf", name, "orca.yaml"], { cwd: out, encoding: "utf8" }), "version: 1\n");
   execFileSync("sha256sum", ["-c", name + ".sha256"], { cwd: out });
   assert.ok(result.stdout.includes(readFileSync(resolve(out, name + ".sha256"), "utf8")));
-  for (const path of ["other.yaml", "scripts/orca.yaml"]) {
+  for (const path of ["other.yaml", "scripts/orca.yaml", "scripts/compose.image.yaml", "compose.image.yml"]) {
     writeFileSync(resolve(cwd, path), "{}");
     git("add", path);
     const rejected = archive(commit());

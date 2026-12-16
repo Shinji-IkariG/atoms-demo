@@ -29,7 +29,7 @@ def clean(base):
 PROJECT_FILES = {
     "docs/images/home.png", "docs/images/workspace.png", "docs/images/walkthrough.gif",
     "LICENSE", ".dockerignore", ".gitignore", ".env.example", "Dockerfile",
-    "compose.yaml", "compose.local.yaml", "orca.yaml", "pnpm-lock.yaml",
+    "compose.yaml", "compose.local.yaml", "compose.image.yaml", "orca.yaml", "pnpm-lock.yaml",
     "package.json", "tsconfig.json", "server/schema.sql",
 }
 SOURCE_SUFFIXES = {
