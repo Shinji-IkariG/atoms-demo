@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS versions (
 
 ALTER TABLE versions ADD COLUMN IF NOT EXISTS scenario jsonb;
 ALTER TABLE versions ADD COLUMN IF NOT EXISTS verification jsonb;
+ALTER TABLE versions ADD COLUMN IF NOT EXISTS suggestions jsonb;
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'projects'::regclass AND conname='project_active') THEN
