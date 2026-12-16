@@ -104,13 +104,13 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     catch (e) { setError(explain(e)); return false }
     finally { done() }
   }
-  async function send(item: Instruction, p = project, fromComposer = false) {
+  async function send(item: Instruction, p = project, fromComposer = false, stagedId?: string) {
     if (running || past || changed || saving || unsaved) return false
     return action(async () => {
       const value = { ...item, baseId:p.activeId, revision:p.revision }
       const hash = JSON.stringify(value)
       const prior = recall(key, { hash:'', id:'' })
-      const requestId = prior.hash === hash ? prior.id : crypto.randomUUID()
+      const requestId = stagedId ?? (prior.hash === hash ? prior.id : crypto.randomUUID())
       remember(key, { hash, id: requestId, fromComposer })
       if (item.kind === 'build') dataQueue.expectBuild(requestId, p.activeId)
       let job: Job

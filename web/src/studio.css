@@ -110,3 +110,28 @@
 .selection-chip { display:inline-flex; gap:5px; align-items:center; background:#f0eefe; color:#5e4ac9; margin:0 0 9px 2px; border-radius:8px; padding:5px 8px; font-size:12px; max-width:95%; }
 .selection-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .selection-chip button { margin-left:3px; }
+
+.agent-name .quote { margin-left:auto; font-size:12px; color:#706d83; padding:4px 3px; }
+.agent-name .quote:hover,.job-context strong { color:var(--purple); }
+.turn p.job-context { color:#716d82; font-size:12px; margin-top:7px; }
+.steps > .failed svg { color:#b25426; }
+.steps > .stopped svg { color:#797886; }
+.reply .stage-next { font-size:12px; color:var(--purple); padding:7px; }
+.reply .stage-next:disabled { color:#888692; }
+.staged { padding:6px 12px 9px; border:1px solid #e7e4f6; border-radius:14px; background:#f8f7fe; margin-bottom:7px; }
+.staged > div { display:flex; align-items:center; justify-content:space-between; gap:7px; }
+.staged small { font-size:11px; color:#736e85; }
+.staged .icon { height:28px; width:28px; flex:none; }
+.staged .link { font-size:12px; }
+.staged-message { flex:1; min-width:0; min-height:30px; justify-content:flex-start; font-size:13px; }
+.staged-message span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.staged-dialog textarea { line-height:1.65; width:100%; padding:10px; min-height:120px; resize:vertical; margin-top:12px; border:1px solid var(--line); border-radius:9px; font-size:16px; }
+.staged-issue { color:#95520f; font-size:12px; margin-bottom:7px; }
+@media (max-width:360px) {
+  .reply .stage-next { padding-inline:3px; }
+  .staged { padding-inline:9px; }
+}
+@media (max-height:450px) {
+  .staged { padding-block:3px; }
+  .reply { max-height:62dvh; overflow:auto; }
+}

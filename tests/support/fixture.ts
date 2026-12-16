@@ -6,7 +6,7 @@ export const fixture: Generator = {
   async ready() { return true },
   async generate(input, signal, started) {
     await started()
-    await setTimeout(input.instruction === '停止测试' ? 25000 : 330, undefined, { signal })
+    await setTimeout(input.instruction === '停止测试' ? 25000 : input.instruction === '等待补充' ? 3000 : 330, undefined, { signal })
     const title = '交互测试'
     if (input.kind === 'plan') return { title, notes: '1. 输入文字并保存。\n2. 重新打开后回显。' }
     if (input.instruction === '错误测试') throw Error('test failure')

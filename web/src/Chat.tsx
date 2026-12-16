@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText, Hammer,
-  ListChecks, LoaderCircle, MousePointer2, RotateCcw, Square, X,
+  ListChecks, LoaderCircle, MousePointer2, Pencil, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
@@ -11,6 +11,7 @@ import { ModeMenu } from './ModeMenu.tsx'
 import { recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
 
+interface Staged { id:string, after:string, instruction:string }
 const clock = new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })
 const stageLabels = {
   accepted: '已接收需求', generating: 'Codex 正在生成', checking: '检查输出',
@@ -51,7 +52,7 @@ function Plan({ job, start, disabled }: {
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection'>
 type Props = {
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
-  send: (input: Instruction, fromComposer?: boolean) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
+  send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
@@ -63,10 +64,56 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
   function changeMode(next: Mode) { setMode(next); remember(modeKey, next) }
   const key = 'message-' + project.id
   const [text, setText] = useState(() => recall(key, ''))
+  const stagedKey = 'staged-' + project.id
+  const [staged, setStaged] = useState<Staged | null>(() => recall(stagedKey, null))
+  const [issue, setIssue] = useState('')
+  const [editing, setEditing] = useState('')
+  const edit = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const last = jobs.at(-1)
-  function type(next: string) { setText(next); remember(key, next || null) }
+  const mayStage = running?.kind === 'build' && mode === 'build' && !selection
+  const submitted = !!staged && jobs.some(job => job.id === staged.id)
+  function type(next: string) { setIssue(''); setText(next); remember(key, next || null) }
+  function updateStaged(value: Staged | null) {
+    if (!remember(stagedKey, value)) {
+      setIssue('浏览器无法暂存，原文已保留，请先备份文字。')
+      return false
+    }
+    setIssue('')
+    setStaged(value)
+    return true
+  }
+  useEffect(() => {
+    // An accepted job, including a replay after a lost response, only clears its own slot.
+    if (submitted) {
+      remember(stagedKey, null)
+      setStaged(null)
+      edit.current?.close()
+    }
+  }, [submitted])
+  function stage() {
+    if (!running || !text.trim() || disabled) return
+    if (staged || !mayStage) {
+      setIssue('请等本轮结束后再发送，输入内容会保留。')
+      return
+    }
+    if (updateStaged({ id:crypto.randomUUID(), after:running.id, instruction:text.trim() })) type('')
+  }
+  async function sendStaged() {
+    if (!staged || running || disabled || selection || submitted) return
+    await send({ kind:'build', instruction:staged.instruction }, false, staged.id)
+  }
+  function insert(input: string) {
+    const next = text.includes(input) ? text : [text.trimEnd(), input].filter(Boolean).join('\n\n')
+    if (next.length > MAX_PROMPT) return false
+    type(next)
+    requestAnimationFrame(() => {
+      field.current?.focus()
+      field.current?.setSelectionRange(next.length, next.length)
+    })
+    return true
+  }
   useEffect(() => {
     if (!acknowledged) return
     if (field.current?.value.trim() === acknowledged.instruction) { type(''); changeMode('build') }
@@ -74,15 +121,8 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
   }, [acknowledged?.id])
   useImperativeHandle(composer, () => ({
     suggest(input) {
-      if (text.includes(input)) {
-        requestAnimationFrame(() => field.current?.focus())
-        return true
-      }
-      const next = [text.trimEnd(), input].filter(Boolean).join('\n\n')
-      if (next.length > MAX_PROMPT) return false
-      type(next)
+      if (!insert(input)) return false
       changeMode('build')
-      requestAnimationFrame(() => field.current?.focus())
       return true
     },
   }))
@@ -94,7 +134,8 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
     if (selection) field.current?.focus({ preventScroll:true })
   }, [selection])
   async function submit() {
-    if (!text.trim() || disabled || running) return
+    if (!text.trim() || disabled) return
+    if (running) return stage()
     const sentText = text
     const ok = await send({ kind: mode, instruction:text.trim(), selection:selection?.selector }, true)
     if (ok && field.current?.value === sentText) { type(''); changeMode('build') }
@@ -103,6 +144,8 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
     <div ref={scroll} className="thread" aria-label="项目对话">
       {jobs.map(job => {
         const version = versions.find(v => v.id === job.id)
+        const base = versions.find(v => v.id === job.baseId)
+        const references = ['项目需求', base && 'v' + base.number + ' 代码', job.plan && '确认的计划', job.selection && '所选元素'].filter(Boolean).join(' · ')
         const live = job.status === 'running'
         const failed = job.status === 'failed'
         const current = active?.id === job.id
@@ -119,7 +162,11 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
               <span className="agent-logo">{job.kind === 'edit' ? <CodeXml size={15}/> : <img src="/mark.svg" alt="" width="20" height="20"/>}</span>
               <b>{job.kind === 'edit' ? '代码编辑' : 'Codex'}</b>
               <time dateTime={new Date(job.createdAt).toISOString()}>{clock.format(job.createdAt)}</time>
+              {job.kind !== 'edit' && <button className="quote" title="将这条需求追加到输入框" onClick={() => {
+                if (!insert(job.plan || job.instruction)) setIssue('添加后超过字数上限，请先精简输入内容。')
+              }}><Quote size={13}/>引用需求</button>}
             </div>
+            {live && <p className="job-context">本次参考　{references}</p>}
             {live ? <div className="job-live" role="status">
               <LoaderCircle size={16} className="spin"/>{stageLabel(job)}<Elapsed start={job.createdAt}/>
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
@@ -141,8 +188,10 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
             </button>}
             {job.kind !== 'edit' && <details className="steps">
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>
-              {job.events.map(({ stage, at }, i) => <div key={i}>
-                <Check size={13}/><span>{stage === 'generating' ? '已开始生成' : stageLabels[stage]}</span>
+              {!live && <p className="job-context">本次参考　{references}</p>}
+              {job.events.map(({ stage, at }, i) => <div key={i} className={stage}>
+                {stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
+                <span>{stage === 'generating' ? '已开始生成' : stage === 'checking' ? '开始检查输出' : stageLabels[stage]}</span>
                 <time>+{Math.max(0, (at-job.createdAt)/1000).toFixed(1)}s</time>
               </div>)}
             </details>}
@@ -151,24 +200,54 @@ export function Chat({ workspace, disabled, selection, clear, send, stop, view, 
       })}
     </div>
     <div className="reply">
+      {issue && <p className="staged-issue" role="alert">{issue}</p>}
+      {staged && !submitted && <div className="staged" aria-label="待发送需求">
+        <div>
+          <button className="staged-message" aria-label="编辑待发送需求" disabled={disabled}
+            onClick={() => { setEditing(staged.instruction); edit.current?.showModal() }}>
+            <Pencil size={13}/><span>{staged.instruction}</span>
+          </button>
+          <button className="icon" title="移除待发送需求" disabled={disabled} onClick={() => updateStaged(null)}><X size={14}/></button>
+        </div>
+        <div><small>{running ? '待发送 · 本轮结束后由你确认' : selection ? '请先移除已选元素' :
+          staged.after !== active?.id ? '待发送 · 请核对当前版本' : '待发送 · 仅本标签页'}</small>
+          {!running && <button className="link" disabled={disabled || !!selection} onClick={sendStaged}>
+            {active ? '基于 v' + active.number + ' 发送' : '作为首版发送'}
+          </button>}
+        </div>
+        <dialog className="help staged-dialog" ref={edit} aria-label="修改待发送需求">
+          <h2>修改待发送需求</h2>
+          <textarea aria-label="待发送内容" value={editing} maxLength={MAX_PROMPT} onChange={e => setEditing(e.target.value)}/>
+          <p>仅在本标签页暂存。确认发送后才会生成。</p>
+          <div className="editor-bar">
+            <button className="tool" onClick={() => edit.current?.close()}>取消</button>
+            <button className="primary" disabled={!editing.trim() || disabled} onClick={() => {
+              const next = editing.trim()
+              if (updateStaged(next === staged.instruction ? staged : { ...staged, id:crypto.randomUUID(), instruction:next })) edit.current?.close()
+            }}>保存修改</button>
+          </div>
+        </dialog>
+      </div>}
       <div className="reply-panel">
         {selection && <div className="selection-chip"><MousePointer2 size={13}/>
           <span title={selection.selector}>已选择 &lt;{selection.tag}&gt;</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
         <textarea aria-label="继续描述需求" ref={field} maxLength={MAX_PROMPT} value={text}
-          placeholder={selection ? '想怎样修改这个元素？' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
+          placeholder={selection ? '想怎样修改这个元素？' : running ? '可以先写下一条需求，稍后发送…' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
           onChange={e => type(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
         <div className="composer-bar">
           <ModeMenu value={mode} change={changeMode} disabled={!!running || disabled}/>
-          {active && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
+          {active && !running && <button title="选取预览元素" className="tool target" disabled={disabled || !!running} onClick={inspect}>
             <MousePointer2 size={15}/><span>选取元素</span></button>}
+          {mayStage && !staged && <button className="tool stage-next" disabled={!text.trim() || disabled}
+            onClick={stage} title="本轮结束后由你确认发送">加入待发送</button>}
           {running ? <button className="stop" onClick={stop}><Square size={12} fill="currentColor"/>停止</button>
             : <button className="send" title={'发送 (' + saveKey + ' + Enter)'} aria-label="发送" disabled={!text.trim() || disabled}
               onClick={submit}><ArrowUp size={19}/></button>}
         </div>
       </div>
       <div className="reply-meta">
-        {running ? '任务在服务器运行，刷新后可继续查看' : text.length > MAX_PROMPT - 500 ? text.length + ' / ' + MAX_PROMPT :
+        {running ? staged ? '任务在服务器运行，刷新后可继续查看' : mayStage ? saveKey + ' + Enter 加入待发送　·　完成后手动确认' : '任务在服务器运行，刷新后可继续查看' : text.length > MAX_PROMPT - 500 ? text.length + ' / ' + MAX_PROMPT :
           <>{saveKey} + Enter 发送　·　Enter 换行</>}
       </div>
     </div>

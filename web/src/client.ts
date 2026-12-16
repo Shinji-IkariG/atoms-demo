@@ -71,7 +71,8 @@ export function remember(key: string, value: unknown) {
   try {
     if (value == null) sessionStorage.removeItem('draft:' + key)
     else sessionStorage.setItem('draft:' + key, JSON.stringify(value))
-  } catch { /* Session storage is optional. */ }
+    return true
+  } catch { return false }
 }
 
 // A successful submit can outlive its HTTP response and the page that sent it.

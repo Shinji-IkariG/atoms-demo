@@ -181,8 +181,8 @@ export function Editor({ initial, standalone }: Props) {
             <Chat workspace={workspace} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
               checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view}
-              send={async (item, fromComposer) => {
-                const sent = await state.send(item, project, fromComposer)
+              send={async (item, fromComposer, stagedId) => {
+                const sent = await state.send(item, project, fromComposer, stagedId)
                 if (sent) { clearSelection(); setInspecting(false) }
                 return sent
               }} stop={state.stop}/>
