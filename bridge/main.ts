@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path'
 import { agentBrief } from '../shared/contracts.ts'
 import { contentBrief } from '../shared/content.ts'
 import { contentPrompt, contentSchema, parseContent } from './content.ts'
-import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT, JOB_TIMEOUT } from '../shared/limits.ts'
+import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT } from '../shared/limits.ts'
+import { generationBudget } from './review-budget.ts'
 import { createProduct } from './product.ts'
 import { runCodex } from './sdk.ts'
 
@@ -52,10 +53,11 @@ const server = createServer(async (req, res) => {
   active.add(ctrl)
   if (content) contentActive = true
   res.once('close', () => ctrl.abort())
-  const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(content ? CONTENT_TIMEOUT : JOB_TIMEOUT - 3000)])
+  const budget = content ? null : generationBudget(ctrl.signal)
+  const signal = budget?.signal ?? AbortSignal.any([ctrl.signal, AbortSignal.timeout(CONTENT_TIMEOUT)])
   const send = (value: unknown) => { if (!res.destroyed) res.write(JSON.stringify(value) + '\n') }
   try {
-    if (content) {
+    if (!budget) {
       // A stalled upload must also release its slot on timeout or shutdown.
       const stopReading = () => req.destroy()
       signal.addEventListener('abort', stopReading, { once: true })
@@ -91,24 +93,25 @@ const server = createServer(async (req, res) => {
     }
     const parsed = agentBrief.safeParse(JSON.parse(body))
     if (!parsed.success) return res.writeHead(400).end()
+    budget.check()
     const input = parsed.data
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
     res.flushHeaders()
     let started=false
     let initialPhase:string|undefined
-    const result = await createProduct(input, async (prompt,schema,effort) =>
-      runCodex(prompt, schema, signal, () => {
-        if (!started) {
+    const result = await createProduct(input, (prompt,schema,effort,phase) =>
+      budget.run(phase, turn => runCodex(prompt, schema, turn, () => {
+        if (!started && !turn.aborted) {
           started=true
           send({ type:'started' })
           if (initialPhase) send({ type:'phase',phase:initialPhase })
         }
-      }, credential, effort),
+      }, credential, effort)),
     signal, phase => {
       if (started) send({type:'phase',phase})
       else initialPhase=phase
     })
-    signal.throwIfAborted()
+    budget.check()
     recent = null
     send({ type: 'result', result })
   } catch (e) {

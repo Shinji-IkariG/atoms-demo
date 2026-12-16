@@ -12,6 +12,7 @@ import { applyRepair, repairPrompt, repairSchema } from './source-repair.ts'
 import { verifiedRepair } from './verified-repair.ts'
 import { incrementalPrompt } from './incremental.ts'
 import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
+import { ReviewBudgetExceeded } from './review-budget.ts'
 import { reviewEvidence } from './quality-review.ts'
 
 type Built = z.infer<typeof agentBuild>
@@ -76,27 +77,33 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
   try { validate(built) } catch { usable=false }
   if (usable) {
     try { assessment = await assess(brief,built,ask) }
-    catch {
+    catch (error) {
       signal.throwIfAborted()
+      if (error instanceof ReviewBudgetExceeded) return warning(built,'时间不足，独立复核未完成。请核对关键操作。')
       return warning(built,'独立复核未完成，请核对关键操作。')
     }
     if (!assessment.issues.some(x=>x.priority==='must')) return built
   } else {
     assessment={issues:[{priority:'must',gap:'代码未通过保存前的语法或能力检查。',change:'检查源文件语法、资源限制和已声明的运行时文字生成调用，保留已有功能。'}]}
   }
+  let patched:Built|undefined
   try {
     const instructions = repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
     const raw = await ask(instructions,repairSchema,'medium','repair')
     const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null) : applyRepair(built.files,raw)
-    const patched = validate({...built,files})
+    patched = validate({...built,files})
     const after = await assess(brief,patched,ask)
     const remaining = after.issues.filter(issue=>issue.priority==='must')
     if (!remaining.length) return patched
     if (usable && remaining.length>=assessment.issues.filter(x=>x.priority==='must').length)
       return warning(built,'关键流程仍需核实，自动修改未采用。')
     return warning(patched,'仍需核实部分操作，请对照验收要求。')
-  } catch {
+  } catch (error) {
     signal.throwIfAborted()
+    if (error instanceof ReviewBudgetExceeded) {
+      if (usable) return warning(built,'复核时间不足，已保留本次生成的初稿。请核对关键操作。')
+      if (patched) return warning(patched,'修订后代码已通过校验，时间不足未完成独立复核。请核对关键操作。')
+    }
     if (!usable) throw Error('Unusable product')
     return warning(built,'独立复核有待解决项，已保留修订前的候选结果。')
   }
