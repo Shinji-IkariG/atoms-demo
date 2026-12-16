@@ -6,9 +6,14 @@ const frame = (p: Page) => p.frameLocator('iframe[title="应用预览"]')
 const content = (p: Page) => frame(p).locator('output')
 const dataLabel = '复制当前已保存的应用数据'
 async function save(p:Page, value:string) {
-  await frame(p).getByLabel('待保存').fill(value)
-  const done = p.waitForResponse(r => r.request().method() === 'PUT' && /\/projects\/[^/]+\/data$/.test(r.url()))
+  // 子页 DOM 就绪时点击仍可能落在宿主 iframe 上。等遮罩消失并确认控件完整进入视口。
+  const input = frame(p).getByLabel('待保存')
+  await expect(p.locator('.frame-loading')).toBeHidden()
+  await expect(input).toBeInViewport({ ratio:1 })
+  await input.fill(value)
   const submit = frame(p).getByRole('button', { name:'保存' })
+  await expect(submit).toBeInViewport({ ratio:1 })
+  const done = p.waitForResponse(r => r.request().method() === 'PUT' && /\/projects\/[^/]+\/data$/.test(r.url()))
   if (await p.evaluate(() => navigator.maxTouchPoints > 0)) await submit.tap()
   else await submit.click()
   expect((await done).status()).toBe(200)
