@@ -3,6 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { revisionSummary } from './revision.ts'
 import './planning-now.css'
+import './activity-state.css'
 
 export function PlanningNow({ job }: { job: Job }) {
   if (job.kind !== 'plan' || job.status !== 'running') return null
@@ -39,6 +40,7 @@ function RunningPlan({ job }: { job: Job }) {
       <h3 role="status">{title}</h3>
       <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
     </div>
+    <p className="activity-return">任务已提交，可以关闭页面。请在同一浏览器的 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
     <div className="planning-now-original">
       <h3>{revision ? '本轮修改' : '原始需求'}</h3>
       <p ref={requirement} dir="auto" className={expanded ? '' : 'planning-now-short'}>{revision || job.instruction}</p>
