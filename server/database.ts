@@ -7,7 +7,7 @@ import { verifiedExamples } from './verified-examples.ts'
 import type { TrialSnapshot } from '../shared/trials.ts'
 import { copySignature } from './trials.ts'
 import { validateFiles } from './validate.ts'
-import { blueprint, isProposal } from '../shared/intent.ts'
+import { blueprint, isProposal, planText } from '../shared/intent.ts'
 import { approvedMode, checkRuntimeAI } from './approved-mode.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
@@ -129,7 +129,7 @@ export async function openStore(schema = 'public') {
     }, true)
   }
   // Only the exact latest source may supply approval. Keep it out of public job projections.
-  type Approval = { digest: string, expectedAI?: boolean }
+  type Approval = { digest: string, expectedAI?: boolean, originalAI?: true }
   type Submission = { job: Job, brief?: AgentBrief, expectedAI?: boolean }
   async function submit(owner: string, id: string, input: StartJob, mode?: Provider): Promise<Submission> {
     return txn<Submission>(async db => {
@@ -159,19 +159,30 @@ export async function openStore(schema = 'public') {
       if (input.baseId !== p.activeId || (input.revision !== undefined && input.revision !== p.revision)) throw conflict('当前版本已变更，请刷新后再次发送。')
       await ensureIdle(db, id)
       let expectedAI: boolean | undefined
+      let originalAI = false
       const digest = createHash('sha256').update(p.prompt).digest('hex')
       const origin = latest?.approval
       if (input.kind === 'build' && latest && origin?.digest === digest) {
         if (input.retryOf !== undefined) {
+          originalAI = origin.originalAI === true
           if (typeof origin.expectedAI === 'boolean') expectedAI = origin.expectedAI
         } else if (input.proposalId !== undefined && latest.instruction === input.instruction &&
             latest.selection === (input.selection ?? null)) {
           const approved = blueprint.safeParse(latest.blueprint).data
-          if (approved) expectedAI=approvedMode(approved,input.plan)
+          if (approved && input.plan) {
+            expectedAI = approvedMode(approved, input.plan)
+            // Unrecognized feedback leaves local generation open. Service still
+            // needs a revised plan or an explicit veto before dispatch.
+            if (expectedAI === undefined && approved.architecture?.ai) {
+              const body = planText(approved)
+              originalAI = input.plan === body || input.plan.startsWith(body + '\n')
+            }
+          }
         }
       }
-      checkRuntimeAI(mode, expectedAI)
+      checkRuntimeAI(mode, expectedAI ?? originalAI)
       const approval: Approval | null = input.kind === 'plan' ? { digest }
+        : originalAI ? { digest, originalAI }
         : expectedAI === undefined ? null : { digest, expectedAI }
       const inserted = await db.query<Job>(`INSERT INTO jobs(id,project_id,kind,base_id,instruction,selection,plan,status,events,created_at,approval)
         VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9,$10) ON CONFLICT (id) DO NOTHING RETURNING ` + jobs,
@@ -214,7 +225,8 @@ export async function openStore(schema = 'public') {
         blueprint = value.blueprint ?? null
         notes = value.notes
       } else notes = outcome.message
-      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5, architecture=$6
+      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5, architecture=$6,
+        approval=CASE WHEN $2='complete' AND approval ? 'originalAI' THEN NULL ELSE approval END
         WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes,
           blueprint && { ...blueprint, architecture: undefined }, blueprint?.architecture ?? null])
       if (!result.rowCount) throw conflict()
