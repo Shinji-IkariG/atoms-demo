@@ -109,5 +109,10 @@ export async function readGeneration(stream: AsyncIterable<string>, input: Agent
     }
   }
   if (buffer.trim() || !result) unavailable('生成连接已中断，需求已保留，可以重新发送。')
+  const before=input.current
+  if (before && 'files' in result && before.html===result.files.html &&
+      before.css===result.files.css && before.js===result.files.js) {
+    throw new ApiError(422,'INVALID_CODE','本次生成和当前代码完全相同，已保留原版本。请说明期望改变的操作或结果后重试。')
+  }
   return result
 }

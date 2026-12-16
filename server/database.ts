@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
 import { verifiedExamples } from './verified-examples.ts'
 import { validateFiles } from './validate.ts'
-import { blueprint, isProposal, planText } from '../shared/intent.ts'
+import { blueprint, isProposal } from '../shared/intent.ts'
+import { approvedMode } from './approved-mode.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
@@ -151,9 +152,7 @@ export async function openStore(schema = 'public') {
         } else if (input.proposalId !== undefined && latest.instruction === input.instruction &&
             latest.selection === (input.selection ?? null)) {
           const approved = blueprint.safeParse(latest.blueprint).data
-          if (approved?.architecture && !approved.questions.length && input.plan === planText(approved)) {
-            expectedAI = approved.architecture.ai !== null
-          }
+          if (approved) expectedAI=approvedMode(approved,input.plan)
         }
       }
       const approval: Approval | null = input.kind === 'plan' ? { digest }

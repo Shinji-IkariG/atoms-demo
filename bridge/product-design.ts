@@ -42,7 +42,9 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   const reviewed = await ask(reflectOnPlan(brief,draft),schemaFor('plan'),'medium','design')
   const result = agentPlan.parse(normalizeDecision({...brief,kind:'plan'},reviewed))
-  // A review pass cannot manufacture consent. Retain outstanding choices if all were dropped.
-  if (draft.blueprint?.questions.length && !result.blueprint?.questions.length) return draft
+  // A reviewer can refine the proposal, never answer or narrow a pending choice.
+  if (b?.questions.length && !b.questions.every(q =>
+    result.blueprint?.questions.some(next => next.question===q.question &&
+      q.choices.length===next.choices.length && q.choices.every(c=>next.choices.includes(c))))) return draft
   return result
 }

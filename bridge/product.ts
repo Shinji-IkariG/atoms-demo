@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '../shared/contracts.ts'
 import { normalizeDecision } from './decision.ts'
 import { designProduct, scopeShape, type Ask, type Checkpoint } from './product-design.ts'
+import { needsProductReview } from './product-depth.ts'
 import { chooseStudio, couldCompose } from './studio/selection.ts'
 import { studioBuild, isLargeEdit } from './studio/delivery.ts'
 import { readComposition } from './studio/compile.ts'
@@ -123,5 +124,5 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   const result=normalizeDecision(brief,raw)
   if (!('files' in result)) return result
   const built=agentBuild.parse(result)
-  return deep ? improve(brief,built,ask,signal) : validate(built)
+  return deep || needsProductReview(brief,built.blueprint) ? improve(brief,built,ask,signal) : validate(built)
 }

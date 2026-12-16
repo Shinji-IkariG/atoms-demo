@@ -1,4 +1,5 @@
 import type { AgentBrief } from '../shared/contracts.ts'
+import type { Blueprint } from '../shared/intent.ts'
 import { resolvedScope } from './resolved-scope.ts'
 
 // Count distinct responsibilities once, even when a plan repeats them in acceptance checks.
@@ -33,7 +34,17 @@ const staticPage = /静态(?:网页|页面|网站|页|展示)|落地页|介绍�
 const workspace = /平台|工作台|管理系统|后台|工作区|运营中心|\b(?:platform|workspaces?|back office|management system|operations hub)\b/
 const linked = /联动|互通|串联|同步更新|自动扣减|关联|\b(?:linked|connected|sync|updates?|deducts?)\b/
 const multiple = /(?:不同|多(?:个|家|位)?)(?:客户|门店|店铺|团队|部门)|\b(?:multiple|several|multi)[ -](?:clients?|customers?|stores?|teams?)\b/
-const operations = /管理|运营|处理|服务|系统|跟踪|跟进|分配|\b(?:manage|managing|run|track|assign|handle)\b/
+const operations = /管理|维护|运营|处理|服务|系统|跟踪|跟进|分配|\b(?:manage|managing|run|track|assign|handle)\b/
+
+// If an unfamiliar line of business surfaced only during design, still budget
+// an independent review of the linked responsibilities. No additional features.
+export function needsProductReview(brief:AgentBrief, design?:Blueprint|null) {
+  if (brief.current || brief.selection || !design?.architecture) return false
+  const {text,focused}=resolvedScope(brief)
+  if(focused || staticPage.test(text))return false
+  return (workspace.test(text) || linked.test(text)) &&
+    new Set(design.architecture.modules).size>=3 && design.steps.length>=3 && design.checks.length>=2
+}
 
 // A review hint only. Never infer scope from old files, selectors or a superseded request.
 export function productDepth(brief: AgentBrief): 'focused' | 'platform' {
