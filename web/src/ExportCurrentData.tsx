@@ -26,6 +26,7 @@ export function ExportCurrentData({ id, label }: { id:string, label:string }) {
     <button ref={button} className="tool" disabled={status === 'loading'} onClick={download}>
       <Download size={15}/>{status === 'loading' ? '正在导出…' : label}
     </button>
+    {label === "导出当前数据" && <p>备份只包含导出时已保存的数据。其他页面随后保存的更改会保留在应用中，但不会写入已下载的文件。</p>}
     {status === 'failed' && <small role="alert">最新数据导出失败，请重新点击导出。</small>}
   </div>
 }
