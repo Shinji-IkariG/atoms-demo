@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, projectURL, recall, remember } from './client.ts'
-import { isProposal } from '../../shared/intent.ts'
+import { isProposal } from '../../shared/intent-view.ts'
 import { IntentView } from './IntentView.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'

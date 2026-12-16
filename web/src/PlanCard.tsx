@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Hammer, ListChecks } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
-import { planText } from '../../shared/intent.ts'
+import { planText } from '../../shared/intent-view.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { recall, remember } from './client.ts'
 import './plan.css'

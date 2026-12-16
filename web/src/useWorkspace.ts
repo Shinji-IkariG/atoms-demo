@@ -1,4 +1,4 @@
-import { isProposal } from '../../shared/intent.ts'
+import { isProposal } from '../../shared/intent-view.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'

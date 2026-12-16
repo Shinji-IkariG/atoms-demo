@@ -4,7 +4,7 @@ import {
   ListChecks, LoaderCircle, MousePointer2, Pencil, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
-import { isProposal } from '../../shared/intent.ts'
+import { isProposal } from '../../shared/intent-view.ts'
 import { PlanCard, outline, usePlan } from './PlanCard.tsx'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
