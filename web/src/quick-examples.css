@@ -1,0 +1,22 @@
+.dashboard .hero:has(+ .quick-examples) { padding-bottom: 6px; }
+.quick-examples { text-align: center; margin-bottom: 14px; }
+.quick-examples > button { color: var(--purple); padding: 8px; }
+.quick-examples dialog { width: min(460px, calc(100% - 32px)); padding: 20px; text-align: left; }
+.quick-examples h2 { margin: 0; font-size: 18px; }
+.quick-examples p, .quick-choice { font-size: 13px; line-height: 1.65; }
+.quick-examples p:not(.error), .quick-choice { color: var(--sub); }
+.quick-choice {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+}
+.quick-choice strong { display: block; color: var(--ink); font-size: 15px; }
+.quick-choice svg:first-child { color: var(--purple); }
+.quick-choice:enabled:hover { border-color: var(--purple); background: #faf9ff; }

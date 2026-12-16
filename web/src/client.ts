@@ -42,6 +42,8 @@ export const api = {
   },
   create: async (input: CreateProject) =>
     (await request<{ project: Project }>('', 'POST', input)).project,
+  fromExample: async (id: string, key: 'drafts' | 'explain') =>
+    (await request<{ project: Project }>('/from-example', 'POST', { id, key })).project,
   update: async (id: string, input: UpdateProject) =>
     (await request<{ project: Project }>('/' + id, 'PATCH', input)).project,
   workspace: (id: string) => request<Workspace>('/' + id + '/workspace'),
