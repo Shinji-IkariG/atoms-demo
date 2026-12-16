@@ -40,7 +40,7 @@ export function promptFor(brief: AgentBrief) {
   const decision = brief.kind === 'build' && brief.plan
     ? 'approvedPlan is the final user-edited scope and answers. It overrides conflicting earlier requests and outlines. Return questions []. Build directly, never ask again. Use feasible offline defaults and disclose limitations.'
     : `If the user explicitly delegates the decision, use feasible defaults and return questions []. Otherwise ask only when:
-- The user describes only a group's difficulty and at least two clearly different workflows fit. Do not silently choose a role or workflow.
+- The user only describes a personal or group problem, leaves the main action unspecified and at least two clearly different workflows fit. Ask which outcome they want before choosing a role or workflow. Do not ask if the current app or explicit request already resolves it.
 - The user explicitly leaves a critical rule unresolved.
 - A requested external capability requires agreement on a local substitute.
 When clarification is needed, ask the fewest blocking questions (1–2), each with 2–3 distinct concrete feasible choices. Keep the outline neutral about unresolved choices and write no code. Never invent missing facts or alternatives to justify asking. Default reversible details like colors and layout. When the task is clear, return questions [] and proceed in this response.`

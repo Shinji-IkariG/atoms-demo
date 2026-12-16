@@ -46,7 +46,7 @@ test('decide whether to clarify before proposing features in either mode', () =>
   for (const kind of ['build', 'plan'] as const) {
     const prompt = promptFor({ ...input, kind })
     assert.match(prompt, /Decide blueprint.questions first.*before assuming a solution/)
-    assert.match(prompt, /at least two clearly different workflows/)
+    assert.match(prompt, /personal or group problem.*main action unspecified.*at least two clearly different workflows/)
     assert.match(prompt, /critical rule unresolved/)
     assert.match(prompt, /agreement on a local substitute/)
     assert.match(prompt, /explicitly delegates the decision.*questions \[\]/)
