@@ -6,7 +6,7 @@ import { api, explain, ProjectError, projectURL } from './client.ts'
 import './trial.css'
 
 type Props = { manual:boolean, example:PreviewKey, title:string, exit:()=>void, draft:string, append:(text:string)=>void }
-type Decision = 'close' | 'copy' | 'brief'
+type Decision = 'close' | 'copy' | 'brief' | 'transfer'
 
 // Only the trial presentation changes. Keep the approved JavaScript untouched.
 // Copying uses the server's original files without these temporary hints.
@@ -182,6 +182,10 @@ function TrialSession({manual,example,title,exit,draft,append,reopen}:Props & {r
       setPending(false)
     }
   }
+  function transfer(prompt:string) {
+    exit()
+    append(prompt)
+  }
   const locked = !!decision
   const duplicate=!!preview && draft.includes(preview.prompt)
   const fits=!!preview && (duplicate || draft.length + (draft && !draft.endsWith('\n') ? 1 : 0) + preview.prompt.length <= MAX_PROMPT)
@@ -221,9 +225,17 @@ function TrialSession({manual,example,title,exit,draft,append,reopen}:Props & {r
           '只将需求填入首页，你可以先改写。不会复制数据或发起生成。'}</p>
         <div>
           <button ref={cancel} className="tool" onClick={dismiss}>返回体验</button>
-          <button className="primary" disabled={!fits} onClick={()=>{exit();append(preview.prompt)}}>
+          <button className="primary" disabled={!fits} onClick={()=>changed ? setDecision('transfer') : transfer(preview.prompt)}>
             {duplicate?'回到已有需求':draft?'追加到首页草稿':'填入首页'}
           </button>
+        </div>
+      </section> : decision==='transfer' && preview ? <section role="alertdialog" aria-labelledby="trial-transfer" aria-describedby="trial-loss">
+        <h2 id="trial-transfer">{duplicate?'结束体验并回到已有需求？':'结束体验并填入首页？'}</h2>
+        <p id="trial-loss">回到首页会丢弃本次体验的记录和输入。{duplicate?'首页已有这段需求，不会重复添加。':'只带入需求文字，不会发起生成。'}</p>
+        <div className="trial-transfer-actions">
+          <button ref={cancel} className="tool" onClick={dismiss}>继续体验</button>
+          {!failure && ready && <button className="primary" onClick={()=>setDecision('copy')}>{outdated?'处理版本冲突':'保存为项目'}</button>}
+          <button className="tool" onClick={()=>transfer(preview.prompt)}>{duplicate?'放弃并返回首页':'放弃并填入首页'}</button>
         </div>
       </section> : decision==='copy' && outdated ? <section role="alertdialog" aria-labelledby="trial-upgrade">
         <h2 id="trial-upgrade">示例版本已更新或记录不匹配</h2>
