@@ -74,7 +74,7 @@ export function exportPage(title: string, version: Version) {
         }
       }
     };`,
-    'frame.contentWindow.postMessage({type:"mount",files:bundle.files,values,offline:true,contentAI:false},"*",[port2])},{once:true});',
+    'frame.contentWindow.postMessage({type:"mount",files:bundle.files,values,contentAI:false,offline:true},"*",[port2])},{once:true});',
     'frame.srcdoc=bundle.frame;',
     '</script></body></html>',
   ].join('\n')
