@@ -40,6 +40,8 @@
 .save-error { flex-wrap:wrap; gap:4px 12px; }
 .save-error .link { flex:none; white-space:nowrap; }
 @media (max-width:760px) {
+  .save-error { row-gap:8px; }
+  .save-error .link { min-height:44px; padding-inline:10px; }
   .save-error span { flex:1 1 calc(100% - 32px); }
 }
 .code-area { display:flex; flex-direction:column; }
