@@ -20,3 +20,13 @@ test('legacy results and invalid optional ideas keep valid application source', 
   }
   assert.ok(!agentBuild.safeParse({ ...base, files:{}, suggestions:[idea] }).success)
 })
+test('suggestions degrade as a group and fit UTF-16 inputs after trimming', () => {
+  const max = { label:'🎵'.repeat(12), instruction:'🎵'.repeat(120) }
+  assert.deepEqual(agentBuild.parse({...base, suggestions:[]}).suggestions, [])
+  const result = agentBuild.parse({...base, suggestions:[idea,max]})
+  assert.deepEqual(result.suggestions?.[1], max)
+  for (const invalid of [{...max, label:max.label+'!'}, {...max, instruction:max.instruction+'!'},
+    {...max, label:'\uD800'}]) {
+    assert.equal(agentBuild.parse({...base, suggestions:[max,invalid]}).suggestions, null)
+  }
+})

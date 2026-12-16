@@ -54,6 +54,7 @@ for (const [version, mode, state, expected] of [
   [BRIDGE_PROTOCOL, 'local', 'limit', 'limit'],
   ['1', 'local', 'ready', 'incompatible'],
   ['2', 'local', 'ready', 'incompatible'],
+  ['3', 'local', 'ready', 'incompatible'],
   [BRIDGE_PROTOCOL, 'service', 'ready', 'incompatible'],
   [BRIDGE_PROTOCOL, 'local', 'unknown', 'incompatible'],
 ] as const) {
@@ -98,6 +99,7 @@ for (const [status, version, body, message] of [
   [429, BRIDGE_PROTOCOL, '', /已有两个任务/],
   [426, BRIDGE_PROTOCOL, '', /版本或模式/],
   [200, '1', started + result, /版本已变更/],
+  [200, '3', started + result, /版本已变更/],
   [200, BRIDGE_PROTOCOL, result.slice(0, -1), /连接已中断/],
   [200, BRIDGE_PROTOCOL, result + '{"type":', /连接已中断/],
   [200, BRIDGE_PROTOCOL, 'invalid\n', /格式不完整/],

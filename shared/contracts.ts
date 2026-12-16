@@ -48,8 +48,9 @@ export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true
 })
 export const agentPlan = z.strictObject({ title, notes: prompt })
 export const nextStep = z.strictObject({
-  label: text.trim().min(1).max(24),
-  instruction: text.trim().min(1).max(240),
+  // Match the editor’s UTF-16 length limits even with astral characters.
+  label: text.trim().min(1).refine(value => value.length <= 24),
+  instruction: text.trim().min(1).refine(value => value.length <= 240),
 })
 // Optional, per-version suggestions never invalidate a usable generated application.
 export type NextStep = z.infer<typeof nextStep>
