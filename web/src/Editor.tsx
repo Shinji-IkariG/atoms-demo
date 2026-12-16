@@ -24,6 +24,7 @@ import { ElementStyle } from './ElementStyle.tsx'
 import { Preview } from './Preview.tsx'
 import type { Selection } from './Preview.tsx'
 import { exportData, exportPage } from './export.ts'
+import { ExportCurrentData } from './ExportCurrentData.tsx'
 import { CheckNotice, CheckPanel, reportLabel } from './CheckPanel.tsx'
 import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
@@ -408,8 +409,7 @@ export function Editor({ initial, standalone }: Props) {
           {tab === 'intent' && version && brief &&
             <IntentView key={version.id} projectId={id} version={version} brief={brief} manual={manual} suggest={!manual && canReview ? suggest : undefined} {...{ job:versionJob, jobs:workspace.jobs }}/>}
           {tab === 'data' && <div className="data-panel">
-            <div className="section-bar"><h2>应用数据</h2><button className="tool" onClick={() => exportData(title,workspace.data.values)}>
-              <Download size={15}/>导出 JSON</button></div>
+            <div className="section-bar"><h2>应用数据</h2><ExportCurrentData key={id} id={id} label="导出 JSON"/></div>
             <p>同一项目的各个版本共用数据。这里显示应用主动保存的内容。</p>
             {Object.keys(workspace.data.values).length ? <pre>{JSON.stringify(workspace.data.values,null,2)}</pre> :
               <div className="data-empty"><Database size={24}/>还没有已保存的数据</div>}
@@ -428,7 +428,7 @@ export function Editor({ initial, standalone }: Props) {
     <dialog ref={restore} className="help" aria-label="恢复版本">
       <h2>恢复版本 {past?.number}？</h2>
       <p>恢复后仍可回看其他版本。应用数据保持最新，旧代码可能无法识别新的字段。建议先备份数据。</p>
-      <button className="tool" onClick={() => exportData(title,workspace.data.values)}><Download size={15}/>导出当前数据</button>
+      <ExportCurrentData key={id} id={id} label="导出当前数据"/>
       <div className="editor-bar">
         <button className="tool" onClick={() => restore.current?.close()}>取消</button>
         <button className="primary" onClick={() => { restore.current?.close(); void state.restore() }}><RotateCcw size={15}/>确认恢复</button>
