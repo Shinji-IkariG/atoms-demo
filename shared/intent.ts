@@ -9,8 +9,19 @@ const question = z.strictObject({
   choices: z.array(sentence(96)).min(2).max(3)
     .refine(choices => new Set(choices).size === choices.length),
 })
+export const architecture = z.strictObject({
+  audience: sentence(120),
+  modules: z.array(sentence(140)).min(1).max(4),
+  flow: sentence(240),
+  ai: z.strictObject({
+    purpose: sentence(140), input: sentence(160), output: sentence(160),
+  }).nullable(),
+  recovery: sentence(160),
+})
+export type Architecture = z.infer<typeof architecture>
 export const blueprint = z.strictObject({
   goal: sentence(180),
+  architecture: architecture.optional(),
   steps: z.array(sentence(140)).min(1).max(4),
   storage: sentence(160),
   checks: z.array(sentence(160)).min(1).max(3),

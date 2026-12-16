@@ -105,6 +105,7 @@ export type Job = Omit<StartJob, 'kind' | 'plan' | 'selection' | 'revision'> & {
   createdAt: number
 }
 export interface VersionInfo {
+  contentAI?: boolean
   verification: Report | null
   id: string
   number: number
@@ -119,6 +120,7 @@ export interface Version extends VersionInfo {
 }
 export type AppState = Pick<SaveState, 'values' | 'revision'>
 export interface Workspace {
+  contentEnabled?: boolean
   project: Project
   jobs: Job[]
   versions: VersionInfo[]
@@ -127,6 +129,7 @@ export interface Workspace {
 }
 export type ProblemCode =
   | 'INVALID_REQUEST' | 'NOT_FOUND' | 'CONFLICT' | 'TOO_LARGE'
+  | 'AI_DISABLED' | 'RATE_LIMIT' | 'TIMEOUT'
   | 'BAD_ORIGIN' | 'SESSION_REQUIRED' | 'UNAVAILABLE' | 'INVALID_CODE'
 export interface Problem { code: ProblemCode, message: string }
 

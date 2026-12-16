@@ -34,7 +34,7 @@ async function fixture(t: TestContext) {
   return { ...db, owner, id, submit, complete }
 }
 
-test('protocol 5 accepts explicit clarification only before confirmation', async t => {
+test('current protocol accepts explicit clarification only before confirmation', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'd-'))
   const path = join(dir, 's')
   let result: AgentResult = clarify

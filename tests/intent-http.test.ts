@@ -8,10 +8,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { provider } from '../server/provider.ts'
 import { agentBrief, buildResponse, type Job, type StartJob, type Workspace } from '../shared/contracts.ts'
+import { BRIDGE_PROTOCOL } from '../shared/limits.ts'
 import { isProposal } from '../shared/intent.ts'
 import { setup } from './support/db.ts'
 
-test('protocol 5: clarify once, confirm, revise and protect the restored version', { timeout: 15000 }, async t => {
+test('current protocol: clarify once, confirm, revise and protect the restored version', { timeout: 15000 }, async t => {
   const prompt = '帮我弄个点一下就能记的东西呗'
   const blueprint = {
     goal: '记录喝水杯数', steps: ['点一次加一杯'], storage: '本地保存',
@@ -38,12 +39,12 @@ test('protocol 5: clarify once, confirm, revise and protect the restored version
   const dir = await mkdtemp(join(tmpdir(), 'i-'))
   const socket = join(dir, 's')
   const bridge = createServer(async (req, res) => {
-    res.setHeader('x-atoms-protocol', '5')
+    res.setHeader('x-atoms-protocol', BRIDGE_PROTOCOL)
     if (req.method === 'GET' && req.url === '/ready') {
       res.setHeader('x-atoms-availability', 'ready').end('local')
       return
     }
-    if (req.method !== 'POST' || req.url !== '/generate' || req.headers['x-atoms-protocol'] !== '5') {
+    if (req.method !== 'POST' || req.url !== '/generate' || req.headers['x-atoms-protocol'] !== BRIDGE_PROTOCOL) {
       res.writeHead(426).end()
       return
     }
