@@ -4,7 +4,8 @@ test('逐条取舍后自由编辑，核对并提交当前正文', async ({ page,
   if (isMobile) await page.setViewportSize({ width:320, height:640 })
   const id = '11111111-1111-4111-8111-111111111111'
   const project = { id, title:'清单', prompt:'清单', revision:1, activeId:null, createdAt:1, updatedAt:2 }
-  const blueprint = { goal:'清单', steps:['添加','删除'], checks:['可添加','可删除'], storage:'本地', limits:[],
+  const blueprint = { goal:'可删除清单', steps:['添加','删除'], checks:['可添加','可删除'], storage:'本地', limits:[],
+    architecture:{ audience:'用户', modules:['删除'], flow:'自动删除', recovery:'重试删除', ai:null },
     questions:[{ question:'排序', choices:['时间','名称'] }] }
   const job = { id:'a', kind:'plan', status:'complete', instruction:'清单', notes:'计划', baseId:null, createdAt:1, events:[], blueprint }
   await page.route('**/workspace', route => route.fulfill({ json:{
@@ -21,7 +22,7 @@ test('逐条取舍后自由编辑，核对并提交当前正文', async ({ page,
   await page.getByLabel('验收步骤1', { exact:true }).fill('回车添加')
   await page.reload()
   const editor = page.getByLabel('编辑计划')
-  await expect(editor).toHaveValue('清单\n1. 快速添加\n数据 · 本地\n验收 · 回车添加')
+  await expect(editor).toHaveValue('仅以以下范围为准，未保留的要求已取消，改写项替代原要求。\n1. 快速添加\n验收 · 回车添加')
   await page.getByText('大屏编辑', { exact:true }).click()
   await page.getByLabel('大屏正文').fill('手写计划')
   await page.getByText('完成编辑').click()

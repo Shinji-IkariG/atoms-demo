@@ -8,3 +8,11 @@
   cursor: not-allowed;
   opacity: 0.5;
 }
+
+.code-foot { flex-wrap:wrap; }
+.code-foot .source-bundle { white-space:nowrap; color:var(--purple); padding:4px 7px; border-radius:8px; }
+.code-foot .source-bundle:hover { background:#ece9fa; }
+@media (max-width:540px) {
+  .code-foot:has(.source-bundle + .tool) > span { flex:1 0 100%; }
+  .code-foot .source-bundle { margin-right:auto; gap:4px; }
+}

@@ -8,7 +8,8 @@ import { html } from '@codemirror/lang-html'
 import { css } from '@codemirror/lang-css'
 import { javascript } from '@codemirror/lang-javascript'
 import { Check, Copy, RotateCcw, Save } from 'lucide-react'
-import type { SourceFiles } from '../../shared/contracts.ts'
+import { SourceBundle } from './SourceBundle.tsx'
+import type { SourceFiles, Version } from '../../shared/contracts.ts'
 import QuickDesign from './QuickDesign.tsx'
 
 const files = [
@@ -17,7 +18,7 @@ const files = [
   { key: 'js', label: 'main.js', name: 'JS', language: javascript },
 ] as const
 type Props = {
-  source: SourceFiles, dirty: boolean, readonly: boolean, disabled: boolean,
+  title:string, version:Version, source: SourceFiles, dirty: boolean, readonly: boolean, disabled: boolean,
   onChange: (files: SourceFiles) => void, onReset: () => void, onSave: () => void,
 }
 export default function Code(props: Props) {
@@ -83,6 +84,7 @@ export default function Code(props: Props) {
     {designing ? <QuickDesign {...props} onPendingText={setPendingText}/> : <div ref={host} className="code-body"/>}
     <div className="code-foot">
       <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
+      <SourceBundle title={props.title} version={props.version} draft={props.dirty ? props.source : undefined}/>
       {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.readonly} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
       {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || pendingText || !props.dirty}>
         <Save size={15}/>保存版本</button>}
