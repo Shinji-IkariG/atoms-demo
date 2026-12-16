@@ -1,5 +1,5 @@
 function insights(s) {
-  if (!s.brand) return
+  if (!s.cfg.insights || !s.brand) return
   const { el, field, btn } = s
   const brandId = s.brand.id
   const today = s.today()
@@ -73,6 +73,19 @@ function insights(s) {
       }
     })
   }
+  function composeFrom(record) {
+    if (!s.live()) return
+    const brief = [
+      record.question,
+      '回答来源：' + record.source + '（' + record.date + '）',
+      '手工记录：' + (record.mentioned ? '已提及' : '未提及') + s.brand.name,
+      record.note && '引用备注（待核对）：' + record.note
+    ].filter(Boolean).join('\n')
+    s.go('compose', {
+      format: s.cfg.formats[0].id, brief,
+      title: record.question.replace(/\s+/g, ' '), text: ''
+    })
+  }
   function card(record) {
     return el('article', { class: 'card stack' },
       el('div', { class: 'row' },
@@ -83,15 +96,13 @@ function insights(s) {
       record.note ? el('div', { class: 'evidence' }, '引用备注\n' + record.note)
         : el('span', { class: 'muted' }, '无引用备注'),
       el('div', { class: 'row' },
-        btn('带入创作', () => s.go('compose', {
-          format: s.cfg.formats[0].id, brief: record.question, title: '', text: ''
-        })),
+        btn('带入创作', () => composeFrom(record)),
         btn('删除记录', () => remove(record), 'danger')))
   }
   const search = el('input', { type: 'search', onInput: render })
   const summary = el('div', { class: 'grid', role: 'status' })
   const list = el('div', { class: 'stack' })
-  const records = [...s.signals].sort((a, b) => b.date.localeCompare(a.date))
+  const records = s.signals.filter(item => item.brandId === brandId).sort((a, b) => b.date.localeCompare(a.date))
   function metric(label, value) {
     return el('div', { class: 'card stack' },
       el('span', { class: 'muted' }, label), el('strong', { class: 'stat' }, value))

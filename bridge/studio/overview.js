@@ -21,17 +21,18 @@ function overview(s) {
   }
 
   const today = s.today()
-  const docs = [...s.docs].sort((a, b) => b.updated - a.updated)
+  const belongs = item => item.brandId === brand.id
+  const docs = s.docs.filter(belongs).sort((a, b) => b.updated - a.updated)
   const drafts = docs.filter(d => d.status === 'draft')
   const approved = docs.filter(d => d.status === 'approved')
-  const tasks = cfg.calendar ? s.tasks : []
+  const tasks = cfg.calendar ? s.tasks.filter(belongs) : []
   const pending = tasks.filter(t => t.status === 'planned').sort((a, b) => a.at.localeCompare(b.at))
   const day = t => t.at.slice(0, 10)
   const overdue = pending.filter(t => day(t) < today)
   const due = pending.filter(t => day(t) === today)
   const upcoming = pending.filter(t => day(t) > today)
   const unscheduled = approved.find(d => !tasks.some(t => t.docId === d.id))
-  const openTask = t => s.go('calendar', { taskId: t.id })
+  const openTask = t => s.go('calendar', { date: day(t), highlight: t.id })
   const edit = d => s.go('compose', { docId: d.id })
   const title = item => item.title || '未命名稿件'
   const start = f => s.go('compose', { format: f.id })
