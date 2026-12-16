@@ -77,7 +77,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   useEffect(() => { document.title = project.title + ' · Atoms Demo' }, [project.title])
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => {
-      if (changed || document.querySelector('.studio .canvas iframe[data-form-draft="true"]')) e.preventDefault()
+      if (changed || document.querySelector(':is(.studio .canvas, .standalone) iframe[data-form-draft="true"]')) e.preventDefault()
     }
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
