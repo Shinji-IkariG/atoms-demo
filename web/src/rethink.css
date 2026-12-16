@@ -1,0 +1,17 @@
+.rethink-open { font-size:12px; min-height:32px; }
+.card .rethink-open { position:absolute; right:52px; top:17px; padding:0 6px; }
+.agent .rethink-open { margin:4px 12px 0 0; }
+.help.rethink { width:min(510px,calc(100% - 28px)); max-height:calc(100dvh - 30px); padding:18px 20px 20px; overflow-wrap:anywhere; }
+.rethink h2 { display:flex; align-items:center; gap:8px; }
+.help.rethink p { font-size:13px; line-height:1.65; margin-top:10px; }
+.help.rethink p[role=alert] { color:#a53132; }
+.rethink .switcher { margin-top:14px; display:flex; width:fit-content; flex-wrap:wrap; }
+.rethink .switcher button { font-size:13px; padding:7px 10px; }
+.rethink label { display:block; margin-top:14px; }
+.rethink textarea { display:block; width:100%; border:1px solid var(--line); border-radius:10px; margin-top:6px; padding:10px; font-size:16px; line-height:1.5; max-height:36dvh; resize:vertical; }
+.rethink small { display:block; text-align:right; color:var(--sub); margin-top:3px; }
+.rethink .editor-bar { gap:8px; }
+@media(max-width:380px) {
+  .help.rethink { padding:14px; }
+  .rethink .switcher button { padding:7px; }
+}

@@ -227,7 +227,7 @@ function Dashboard() {
           </div>
           {styles && <Styles choose={t => pick(t.id)} selected={themeId} all={all}/>}
         </div>}
-        {(!home || !styles) && <Library favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update}/>}
+        {(!home || !styles) && <Library favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update} refresh={state.retry}/>}
       </> : <Status {...state}/>}
     </main>
   </div>
