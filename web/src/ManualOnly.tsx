@@ -12,6 +12,6 @@ export function ManualOnly({ checked, disabled, update }: {
         onChange={event => update({ manualOnly:event.target.checked })}/>
       只用本地逻辑，不启用应用内 AI
     </label>
-    <span id={hint}>仅限制应用内 AI。批准仍消耗生成用量，重拟后请重新确认。</span>
+    <span id={hint}>构建仍用 Codex 额度。重拟后请重新勾选。</span>
   </div>
 }

@@ -165,7 +165,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
     {reduced ? <p>范围已调整，原目标、设计、数据说明和限制未自动保留。请重新核对数据保存、AI 发送范围、能力限制和答案，建议重新拟定计划。</p> : structured && <>
       <p><strong>{brief.goal}</strong></p>
       <p>数据保存 · {brief.storage}</p>
-      {brief.architecture && <p>{brief.architecture.ai
+      {brief.architecture && <p>{draft.manualOnly ? '已选择只用本地逻辑，本轮不启用应用内 AI。' : brief.architecture.ai
         ? (unavailable ? '原方案中的应用内 AI 当前不可用 · ' : '按新输入生成 · ') + brief.architecture.ai.purpose + '（发送：' + brief.architecture.ai.input + '，返回：' + brief.architecture.ai.output + '）'
         : '按本地规则处理，无需每次生成。'}</p>}
     </>}
@@ -232,7 +232,7 @@ export function PlanCard({ state, disabled, conflict, start, replan, bringDraft 
         onChange={e => update({ merged:e.target.value })}/>
     </label>}
     {unavailable ? <p>重拟和构建可能产生模型调用费用。<strong>{brief?.architecture?.ai && '原方案依赖应用内 AI。'}成品当前无法调用应用内 AI。</strong>{needsRevision ? '请先补充手动输入等修改要求，再点' : '可补充手动输入的要求，再点'}「重新拟定」。</p>
-      : brief?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
+      : !draft.manualOnly && brief?.architecture && <p>确认构建只授权生成应用。如果成品需要使用应用内 AI，每次使用前都会另行确认。两者分别计入个人 Codex 用量。</p>}
     {!missing && draft.plan.trim() && !draft.extra.trim() && <details className="plan-review">
       <summary>核对提交内容 · {final.length} / {MAX_PROMPT}</summary>
       <p>{final}</p>

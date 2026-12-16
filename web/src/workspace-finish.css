@@ -201,5 +201,4 @@ main.studio {
   .studio .delivery .check-link,.studio .delivery-actions { padding-inline:10px; }
   .studio .delivery-actions { gap:0 10px; }
   .studio .follow-work { gap:7px; }
-  .studio .follow-work strong { flex:0 1 auto; }
 }

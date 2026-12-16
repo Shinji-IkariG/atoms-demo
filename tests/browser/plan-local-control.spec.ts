@@ -41,6 +41,7 @@ test('本地选择跨入口保留，计入长度并随重拟和批准提交', as
     await expect(review.getByText('按反馈重拟')).toBeEnabled()
     await page.reload()
     await expect(toggle).toBeChecked()
+    await expect(review.locator('footer')).toContainText('本轮关闭应用内 AI · 重拟和构建仍用 Codex 额度')
     await review.getByText('稍后').click()
     await expect(choice).toBeChecked()
     const editor = card.getByLabel('编辑计划')

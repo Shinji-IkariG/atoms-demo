@@ -103,7 +103,7 @@ export function Chat({ reconnecting, plan, workspace, onIdea, disabled, selectio
   const { proposal, pendingPlan } = plan
   const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
   const text = pendingPlan ? plan.cardDraft.extra : message
-  const placeholder = pendingPlan ? '补充计划细节…'
+  const placeholder = pendingPlan ? (message.trim() ? '可点「带入草稿」继续编辑，或另写补充…' : '补充计划细节…')
     : selection ? '想怎样修改这个元素？'
     : running && staged ? '继续写另一条草稿…'
     : running?.kind === 'plan' ? '还有哪些计划细节要补充？'

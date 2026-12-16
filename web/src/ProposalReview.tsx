@@ -174,7 +174,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
             goTo(modal.current?.querySelector<HTMLFieldSetElement>('fieldset[data-blank=true]'))}>
             待答 {pending} 题 <ArrowDown size={14} aria-hidden="true"/>
           </button> : total > 0 && <span className="review-complete"><Check size={15} aria-hidden="true"/>已答 {total} 题</span>}
-          <span>{unavailable ? '重拟和构建可能产生模型调用费用' : '重拟和构建均使用个人 Codex 额度'}</span>
+          <span>{unavailable ? '重拟和构建可能产生模型调用费用' : draft.manualOnly ? '本轮关闭应用内 AI · 重拟和构建仍用 Codex 额度' : '重拟和构建均使用个人 Codex 额度'}</span>
           {unavailable && !brief?.architecture?.ai && <span>成品当前无法调用应用内 AI</span>}
         </div>
         <button className="review-later" onClick={close}>稍后</button>
