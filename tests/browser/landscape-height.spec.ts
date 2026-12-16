@@ -1,4 +1,4 @@
-import { compose, expect, test } from './session.ts'
+import { compose, expect, previewPainted, test } from './session.ts'
 
 test('独立预览返回后可以切换对话、代码和全屏', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width:568, height:320 })
@@ -32,9 +32,14 @@ test('独立预览返回后可以切换对话、代码和全屏', async ({ page,
     await expect(editor.getByTitle('退出全屏')).toBeInViewport()
     await editor.getByTitle('退出全屏').click()
     if (isMobile) {
-      await button('对话').click()
+      await expect(editor.getByTitle('全屏工作区')).toBeInViewport()
+      await previewPainted(editor)
+      await button('对话').tap()
+      await expect(button('对话')).toHaveAttribute('aria-pressed','true')
       await expect(editor.getByLabel('继续描述需求')).toBeInViewport()
-      await button('工作区').click()
+      await button('工作区').tap()
+      await expect(button('工作区')).toHaveAttribute('aria-pressed','true')
+      await previewPainted(editor)
     }
     await button('代码').click()
     await expect(editor.getByLabel('源代码')).toBeInViewport()
