@@ -1,7 +1,8 @@
 function compose(s) {
   const { cfg, brand, params, el, btn, field } = s
   const doc = s.docs.find(d => d.id === params.docId)
-  if (params.docId && !doc) {
+  const parent = !doc && params.parentId && s.docs.find(d => d.id === params.parentId)
+  if ((params.docId && !doc) || (params.parentId && !parent)) {
     s.main.append(s.empty('找不到这份稿件', '请检查当前所属' + cfg.entity,
       btn('返回内容库', () => s.go('library'))))
     return
@@ -15,7 +16,7 @@ function compose(s) {
       el('div', { class: 'row' },
         btn('返回内容库', () => s.go('library', { docId: doc.id })),
         cfg.formats.map(f => btn('另存为' + f.label, () => s.go('compose', {
-          format: f.id, title: doc.title, brief: doc.brief, text: doc.text
+          format: f.id, parentId: doc.id
         }))))))
     return
   }
@@ -51,10 +52,11 @@ function compose(s) {
       ['互动设计', '提问或评论引导']
     ]
   }
-  const seed = doc || params
+  // All derivation paths use the immediate source in the current workspace.
+  const seed = doc || (parent ? { ...parent, ...params } : params)
   const initial = cfg.formats.find(f=>f.id===seed.format) || cfg.formats[0]
   const key = JSON.stringify([brand.id, doc ? [doc.id, doc.updated] :
-    [params.format, params.title, params.brief, params.text,params.signalId,params.topicId,params.parentId]])
+    [seed.format, seed.title, seed.brief, seed.text, seed.signalId, seed.topicId, params.parentId]])
   // Session memory only. Never put unfinished work in the saved library.
   const drafts = compose.drafts || (compose.drafts = new Map())
   const restored = drafts.get(key)
@@ -153,9 +155,26 @@ function compose(s) {
           changed()
         }))) || null)
   }
+  function derive(next) {
+    const stamp = revision
+    function openCopy() {
+      if (!s.live() || busy || stamp !== revision) return
+      // The source draft stays in session memory even if the new copy fails to save.
+      s.markDirty(false)
+      s.go('compose', {
+        parentId: doc.id, format: next.id, title: data.title,
+        brief: drafts.has(key) ? brief() : doc.brief, text: data.text
+      })
+    }
+    if (drafts.has(key)) {
+      s.confirm('将尚未保存的标题、要求和正文带入「' + next.label +
+        '」新稿？原稿不变。本次未保存的修改仍可在原稿编辑页找回。', openCopy)
+    } else openCopy()
+  }
   function drawFormat() {
     formats.replaceChildren(...cfg.formats.map(f => btn(f.label, () => {
       if (busy || format.id === f.id) return
+      if (doc) return derive(f)
       format = f
       data.format = f.id
       drawFormat()
@@ -171,7 +190,7 @@ function compose(s) {
       format, source, revision: () => revision,
       busy(yes) {
         busy = yes
-        s.markDirty(yes || drafts.has(key))
+        s.markDirty(yes || !!parent || drafts.has(key))
         for (const button of formats.children) button.disabled = yes
       },
       accept(text) {
@@ -194,9 +213,9 @@ function compose(s) {
       return s.notify('请填写正文后再审定', 'error')
     }
     const record = { ...doc, id: doc ? doc.id : s.uid(), brandId: brand.id,
-      ...(!doc && s.docs.some(d=>d.id===params.parentId) ? {parentId:params.parentId} : {}),
-      ...(!doc && s.db.topics.some(t=>t.id===params.topicId && t.brandId===brand.id) ? {topicId:params.topicId} : {}),
-      ...(!doc && s.signals.some(t=>t.id===params.signalId) ? {signalId:params.signalId} : {}),
+      ...(parent ? {parentId:parent.id} : {}),
+      ...(!doc && s.db.topics.some(t=>t.id===seed.topicId && t.brandId===brand.id) ? {topicId:seed.topicId} : {}),
+      ...(!doc && s.signals.some(t=>t.id===seed.signalId) ? {signalId:seed.signalId} : {}),
       format: format.id, title: data.title.trim(), brief: brief(),
       text: data.text, status, updated: Date.now() }
     const docs = doc ? s.db.docs.map(d => d.id === doc.id && d.brandId === brand.id
@@ -210,10 +229,13 @@ function compose(s) {
   }
   drawFormat()
   update(true)
-  if (restored) s.markDirty(true)
+  if (restored || parent) s.markDirty(true)
   s.main.append(
     el('section', { class: 'panel stack' },
-      el('div', { class: 'eyebrow' }, brand.name, doc ? ' · 编辑稿件' : ' · 新建稿件'),
+      el('div', { class: 'eyebrow' }, brand.name, doc ? ' · 编辑稿件' : parent ? ' · 衍生新稿' : ' · 新建稿件'),
+      doc && cfg.formats.length > 1 && el('small', { class: 'muted' },
+        '选择其他格式会带入当前内容另写新稿，原稿' + (cfg.calendar ? '和已有排期' : '') + '不变。'),
+      parent && el('div', { class: 'notice' }, '源自《' + parent.title + '》。保存草稿或审定后将新增一篇关联稿件，原稿不变。'),
       !!restored && el('div', { class: 'notice' }, '已恢复本次会话的未保存修改。'),
       formats, field('稿件标题', title)),
     el('div', { class: 'compose-grid' },
