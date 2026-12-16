@@ -25,9 +25,9 @@ The image runs in manual mode. Try one of three apps with sample data under **Tr
 - To override the default port on first use, choose a free port, for example `PORT=25173 ./scripts/try-image.sh`. If the port is busy, follow the prompt to select another. The launcher never changes ports automatically. Pause with `./scripts/try-image.sh stop`. Resume with the same launch command and settings.
 - If Docker is unreachable, check `docker context ls`, `DOCKER_CONTEXT` and `DOCKER_HOST`. Once you confirm the target is a local Unix socket, run `docker info` as the same non-root user.
 - Manage the fixed `atoms-demo-image` project through the launcher in the original directory. It checks ownership and will stop if a different clone or an earlier manual Compose installation owns the resources. Keep the database volume and its original `.local/pg-password`. Keep the browser cookie that identifies your projects.
-- Before changing ports or tags on an existing instance, back up the database and password. Run `./scripts/try-image.sh down` to remove the containers and network while keeping the volume, then start with the new settings. [Image guide](./dockerhub.md) · [Troubleshooting in Chinese](./try-image.md)
+- Before changing ports, back up the database and password. Run `./scripts/try-image.sh down` to remove the containers and network while keeping the volume. Start with the new port and original tag. [Image guide](./dockerhub.md) · [Troubleshooting in Chinese](./try-image.md)
 
-[Back up PostgreSQL and rehearse an isolated restore](image-recovery.en.md) before changing the image or moving the installation.
+[Back up PostgreSQL and rehearse an isolated restore](image-recovery.en.md) before changing the image or moving the installation. For a Web image change, follow the [upgrade and rollback guide](image-upgrade.en.md) to check the versions and original volume.
 
 The remaining sections cover a separate Linux source installation. Use a different checkout and database.
 
@@ -64,11 +64,15 @@ export OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
 BRIDGE_AUTH=service pnpm agent
 ```
 
+The bridge reads its environment from the launching shell. It does not automatically load the repository's `.env`. If `OPENAI_API_KEY_FILE` specifies a path, the bridge reads that file at startup, trims surrounding whitespace and overrides any inherited `OPENAI_API_KEY`. An unreadable or empty file stops startup. The environment key is used only when no path is set.
+
 The API key path uses [API billing](https://developers.openai.com/api/docs/quickstart) and requires access to a compatible model. You can set `CODEX_MODEL` on the bridge process to choose a model available to you. Prompts, plans and relevant source code may be sent to the provider. To switch modes, let active tasks finish, stop the old bridge, start the other one, then run the matching web command. The app never switches billing methods automatically.
 
 ## Native PostgreSQL
 
-Use this section for source builds only. If you already have a dedicated PostgreSQL 17 database, give its application role permission to create tables in the public schema. Supply the connection details in **terminal 2**. Example settings for an existing installation follow. Replace the path and database settings as needed. Unset any inherited `PGPASSWORD` because it takes precedence over the password file.
+Use this section for source builds only. If you already have a dedicated PostgreSQL 17 database, give its application role permission to create tables in the public schema. Supply the connection details in **terminal 2**.
+
+The native web process loads the repository's `.env` at startup. The connection pool uses a nonempty `PGPASSWORD` first. Otherwise it reads the file specified by `PG_PASSWORD_FILE`, defaulting to `.local/pg-password`. To use the file, check that `.env` does not set `PGPASSWORD` and unset any inherited value in your shell. Adapt these settings for an existing database.
 
 ```sh
 unset PGPASSWORD
@@ -89,7 +93,7 @@ CREATE DATABASE atoms OWNER atoms;
 SQL
 ```
 
-The native server uses the defaults in this case. Keep `.local/pgdata` and `.local/pg-password` private. Never replace that password on a running installation.
+The native server uses the defaults in this case. Keep `.local/pgdata` and `.local/pg-password` private. Editing the file alone leaves the database role password unchanged. During a planned rotation, pause traffic, update both the role password and the credential file, restart Web and check connectivity. Recover a lost file from a secure backup first.
 
 ## Terminal 2 from source
 
@@ -140,7 +144,7 @@ For a build from source, open the [workspace](http://127.0.0.1:5173/) and check 
 
 Check the selected mode, bridge socket and port if the service is offline or incompatible. A passing check verifies connectivity only. Model access and quota remain untested. First try saving a draft. When ready to use your own credits, choose **Preview plan** (先看方案).
 
-- In API key mode, if `availability` shows `login`, check the `OPENAI_API_KEY_FILE` path, read permissions and API key authorization. You do not need `codex login`. The bridge reads the key only at startup. After key rotation, wait for tasks to finish and press Ctrl+C in terminal 1. Update the exported path if it changed, then rerun `BRIDGE_AUTH=service pnpm agent`.
+- In API key mode, if `availability` shows `login`, check the `OPENAI_API_KEY_FILE` path, read permissions and API key authorization. You do not need `codex login`. Before rotating the key, pause submissions and wait for active jobs to finish. Stop the bridge with Ctrl+C in terminal 1. Update the private file, export the new path if it changed, then rerun `BRIDGE_AUTH=service pnpm agent`. Restarting Web alone leaves the bridge on the old key.
 - For `limit`, check usage and rate limits for the selected mode. The bridge retains an authentication or rate-limit warning for up to 60 seconds. Returning to `ready` does not verify quota or retry the job. Retry manually after addressing the cause.
 
 **Source.** Finish pending tasks and stop the web process with Ctrl+C. Restart with the same settings. Only if you created the private cluster above, use [pg_ctl](https://www.postgresql.org/docs/17/app-pg-ctl.html) to stop and later restart that cluster from the same directory.

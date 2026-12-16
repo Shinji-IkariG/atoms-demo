@@ -35,11 +35,11 @@ cd atoms-demo &&
 
 1. **先试一款。** 在「体验应用」里，可以去「社区维修站」退回一张工单，在「陶杯验收簿」核对读数，或打开「品牌 GEO 工作台」查看两周的提及率。试用期间不会创建项目。
 2. **保留记录，或从空白开始。** 在应用里保存一条记录，再点「保存为项目」→「创建并打开」，副本会带上示例数据和已保存的修改。想自己录入数据，回首页点「空白副本（6）」，再选一款应用。
-3. **动手改一版。** 修改标题或代码，点「保存版本」，回预览核对结果。在「版本历史」里对比改动或恢复旧版。[跟练一次编辑、保存和恢复](docs/creator-walkthrough.md#manual-edit)
+3. **动手改一版。** 在刚保存的维修站项目里点「修改文本与主题」（手机上显示「修改」），改标题后点「暂存文字」，选「松石绿」，再点「保存版本」。刷新页面，核对 v2、新标题和原来的工单。[跟练一次编辑、保存和恢复](docs/creator-walkthrough.md#manual-edit)
 
 只想借用需求时，点「需求与方案」。把需求填回首页会结束体验，只带回需求文字。你可以改写后点「存为草稿」。
 
-执行 `./scripts/try-image.sh stop` 暂停。下次回到同一目录，用原来的参数运行 `./scripts/try-image.sh`。数据库卷关联原目录，请保留该卷和原始 `.local/pg-password`。首次启动想换端口，可用 `PORT=25173 ./scripts/try-image.sh`。[镜像说明](docs/dockerhub.md) · [升级与排错](docs/try-image.md) · [从源码启动手动模式](docs/self-host.md#不接入-ai)
+执行 `./scripts/try-image.sh stop` 暂停。下次回到同一目录，用原来的参数运行 `./scripts/try-image.sh`。数据库卷关联原目录，请保留该卷和原始 `.local/pg-password`。首次启动想换端口，可用 `PORT=25173 ./scripts/try-image.sh`。[镜像说明](docs/dockerhub.md) · [启动与排错](docs/try-image.md) · [备份恢复](docs/image-recovery.md) · [升级与回退](docs/image-upgrade.md) · [从源码启动手动模式](docs/self-host.md#不接入-ai)
 
 ## 从一句话开始
 

@@ -1,3 +1,4 @@
+import { waitForAppSurface } from './app-surface.ts'
 import type { Page } from '@playwright/test'
 import { compose, expect, previewPainted, test } from './session.ts'
 
@@ -144,6 +145,8 @@ test('后台首次挂载、移动切换与缓存恢复，撤权和全屏取消�
     await page.getByRole('button',{name:'工作区',exact:true}).click()
     await expect.poll(access).toBe(true)
   }
+  await previewPainted(page)
+  await waitForAppSurface(button)
   await button.click()
   await expect(confirm).toBeVisible()
   await button.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})))
@@ -155,7 +158,12 @@ test('后台首次挂载、移动切换与缓存恢复，撤权和全屏取消�
   await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})) })
   await restored
   await expect.poll(access).toBe(true)
-  if (!isMobile) await page.getByTitle('全屏工作区').click()
+  if (!isMobile) {
+    await page.getByTitle('全屏工作区').click()
+    await expect(page.getByTitle('退出全屏')).toBeInViewport()
+  }
+  await previewPainted(page)
+  await waitForAppSurface(button)
   await button.click()
   await expect(confirm).toBeVisible()
   await expect(dialog.getByText('取消')).toBeFocused()

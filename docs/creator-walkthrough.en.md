@@ -23,6 +23,12 @@ The [prebuilt image](self-host.en.md#image-install) and [manual mode](self-host.
 | Pottery inspection (陶杯验收簿) | Enter a cup ID and capacity, correct the value, review the verdict and confirm before saving. |
 | Editorial calendar (发稿清单) | Add two entries on the same date, search by title and refresh to check the records. |
 
+### What a saved version changes
+
+Code versions share one set of project records. The screenshot shows an empty editorial calendar populated with three fictional entries. After editing `style.css` to make the desktop form more compact and saving version 2, reopening the project still shows the three titles and dates.
+
+![Version 2 of the calendar in manual mode. The layout changed and all three entries are still sorted by date.](images/manual-version.png)
+
 <a id="manual-edit"></a>
 
 ## Edit a title and restore a version
