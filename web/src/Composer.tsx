@@ -35,7 +35,8 @@ export function Composer({ ready, connected, theme, remove }: Props) {
   }, [theme])
   function switchMode(kind: Mode) { setMode(kind); remember('mode', kind) }
   function change(prompt: string) {
-    const next = { prompt, id: '' }
+    // Idempotency follows the normalized request, not how many keystrokes it took.
+    const next = { ...draft, prompt }
     setDraft(next)
     remember('new', prompt ? next : null)
     setError('')
@@ -86,7 +87,13 @@ export function Composer({ ready, connected, theme, remove }: Props) {
       setDraft(next)
       remember('new', next)
       const p = await api.create({ id, prompt: value })
-      if (kind !== 'draft') await api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision })
+      if (kind !== 'draft') {
+        try { await api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision }) }
+        catch (error) {
+          const state = await api.workspace(id).catch(() => null)
+          if (!state?.jobs.some(j => j.id === requestId)) throw error
+        }
+      }
       remember('new', null)
       remember('theme', null)
       remember('mode', null)

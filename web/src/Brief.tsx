@@ -15,7 +15,8 @@ type Props = {
 }
 export function Brief({ project: base, onSave, launch, running }: Props) {
   const [local, setLocal] = useState(() => recall(base.id, fields(base)))
-  const copyID = useRef('')
+  const copyKey = 'copy-' + base.id
+  const copy = useRef(recall(copyKey, { signature:'', id:'' }))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
@@ -29,7 +30,6 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
   }, [base.title])
 
   function change(input: Partial<Pick<Project, 'title' | 'prompt'>>) {
-    copyID.current = ''
     const next = { ...local, ...input }
     if (!dirty) next.revision = base.revision
     setLocal(next)
@@ -43,8 +43,11 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
     setPending(true)
     try {
       if (stale) {
-        copyID.current ||= crypto.randomUUID()
-        const other = await api.create({ id: copyID.current, prompt: local.prompt, title: local.title })
+        const signature = JSON.stringify([local.title.trim(), local.prompt.trim()])
+        if (copy.current.signature !== signature) copy.current = { signature, id:crypto.randomUUID() }
+        remember(copyKey, copy.current)
+        const other = await api.create({ id:copy.current.id, prompt:local.prompt, title:local.title })
+        remember(copyKey, null)
         remember(base.id, null)
         location.replace(projectURL(other.id))
         return
@@ -65,6 +68,7 @@ export function Brief({ project: base, onSave, launch, running }: Props) {
   function discard() {
     if (!confirm('放弃这次未保存的更改，重新载入已保存的需求？')) return
     remember(base.id, null)
+    remember(copyKey, null)
     location.reload()
   }
 
