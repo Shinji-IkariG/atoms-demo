@@ -16,7 +16,8 @@ export function ApprovedCriteria({manual,scope,number,items,suggest}:Props) {
   })
   const [saved,setSaved]=useState(true)
   const [inserted,setInserted]=useState(false)
-  const missing=items.filter((_,i)=>marks[i]==='未达到')
+  const missing=items.flatMap((item,i)=>marks[i]==='未达到' ? [`原方案第 ${i+1} 项：${item}`] : [])
+  const passed=marks.flatMap((mark,i)=>mark==='已达到' ? [i+1] : [])
   function change(i:number, value:string) {
     const choice=states.find(item=>item===value)
     if(!choice)return
@@ -39,10 +40,11 @@ export function ApprovedCriteria({manual,scope,number,items,suggest}:Props) {
     {!saved && <p role="alert">无法保存标记，离开后可能丢失。</p>}
     {missing.length>0 && (suggest ? <>
       <button type="button" className="tool" onClick={()=>{
-        const ok=suggest(requestFix(number,missing))
+        const preserve=passed.length ? `\n请保持原方案第 ${passed.join('、')} 项已通过的流程不变。` : ''
+        const ok=suggest(requestFix(number,missing)+preserve)
         setInserted(ok!==false)
       }}>将 {missing.length} 项差距带到对话</button>
-      <p role="status">{inserted ? '已带入输入框，尚未发送。可以补充实际操作和结果。' : '只会填入对话草稿，确认发送后才开始修改。'}</p>
+      <p role="status">{inserted ? '已带入输入框，尚未发送。可以补充实际操作和结果。' : '只追加未达到项到草稿，并提醒保留已有数据和其他流程。确认发送后才开始修改。'}</p>
     </> : manual ? <p>请对照未达到的项目手动修改，保存新版后再核对。</p> : <p>请在当前生效版本完成或退出正在进行的操作，再从此处发起追改。</p>)}
   </section>
 }
