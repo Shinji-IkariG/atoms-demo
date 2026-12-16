@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { agentPlan, type AgentBrief, type BuildPhase } from '../shared/contracts.ts'
 import { normalizeDecision } from './decision.ts'
 import { productDepth } from './product-depth.ts'
@@ -93,10 +94,10 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   // The reviewer has a fresh thread, the original user scope, and the draft. No access to saved records.
   const linked = shape === 'linked'
   const guidance = linked
-    ? 'In first-release checks show one action changing both sides. For transfers show equal loss and gain, total unchanged. For bookings show occupancy and reject double booking. On failure verify neither side changed.\n'
+    ? 'First-release checks: one action changing both sides. For transfers show equal loss and gain, total unchanged. For bookings show occupancy and reject double booking. On failure verify neither side changed.\n'
     : ''
   let reviewed:string
-  try { reviewed = await ask(guidance + reflectOnPlan(brief,draft,linked),schemaFor('plan'),'medium','design') }
+  try { reviewed = await ask(guidance + 'Keep latest explicit numeric edits.\n' + reflectOnPlan(brief,draft,linked),schemaFor('plan'),'medium','design') }
   catch (error) {
     if (!(error instanceof ReviewBudgetExceeded)) throw error
     return {...draft, notes:noticeFirst(incompleteDesign,draft.notes)}
@@ -105,6 +106,12 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
   // A reviewer can refine the proposal, never answer or narrow a pending choice.
   if (b?.questions.length && !b.questions.every(q =>
     result.blueprint?.questions.some(next => next.question===q.question &&
-      q.choices.length===next.choices.length && q.choices.every(c=>next.choices.includes(c))))) return draft
+      q.choices.length===next.choices.length && q.choices.every(c=>next.choices.includes(c))))) {
+    // If restoring the questions reproduces the draft, no other edits were lost.
+    if (result.blueprint?.questions.length === 0 &&
+      isDeepStrictEqual({...result, blueprint:{...result.blueprint, questions:b.questions}}, draft)) return draft
+    const notice = '复核遗漏或改动了待答问题，未采纳复核结果。请核对原方案与最新修改。'
+    return {...draft, notes:noticeFirst(notice, draft.notes)}
+  }
   return fidelity?.retainDraft(result.blueprint) ? draft : result
 }
