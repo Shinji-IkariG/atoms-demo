@@ -149,3 +149,9 @@
   .proposal-review footer .review-later { margin-right:auto; padding-inline:5px; }
   .proposal-review footer .review-guidance .review-jump,.review-complete { min-height:32px; }
 }
+@media(max-width:640px) and (max-height:500px) {
+  .proposal-review header,.proposal-review footer { padding-block:4px; }
+  .review-scroll { padding-block:6px; }
+  /* Leave room for the dialog margins, header, two footer rows and source toggle. */
+  .review-source textarea { max-height:max(4em, calc(100dvh - 220px)); }
+}
