@@ -243,6 +243,8 @@ function calendar(s) {
           : row(btn('上个月', () => move(-1), 'secondary', { disabled: prefix === '0001-01-' }),
             btn('今天', () => open(s.today())),
             btn('下个月', () => move(1), 'secondary', { disabled: prefix === '9999-12-' })),
+        weekly && note('按排期统计 · 共 ' + ordered.length + ' 项，待办 ' + pending.length + ' 项，已完成 ' +
+          ordered.filter(t => t.status === 'done').length + ' 项'),
         days, note('日期下方显示待办数，✓ 表示当天全部完成。')),
       stack(row(el('h2', {}, date), approved.length ? btn('新建排期', add, 'primary') : null),
         !approved.length && s.empty('需要已审定稿件', '审定后即可新建排期。', library()),
@@ -251,11 +253,17 @@ function calendar(s) {
       pending.length ? pending.map(t => row(status(t),
         btn(plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
         btn('改期', () => go({ taskId: t.id })))) : note('暂无待办。')))
-  const records = ordered.filter(t => recorded(t) || t.status === 'done').reverse()
-  if (records.length) s.main.append(stack(el('h2', {}, (weekly ? '本周执行记录 · ' : '执行记录 · ') + records.length),
-    records.map(t => row(status(t),
+  // A result survives rescheduling and reopening. Completion alone has no execution date.
+  const recordDate = t => recorded(t) && localTime(t.execution.at) ? t.execution.at : t.at
+  const records = weekly
+    ? tasks.filter(t => (recorded(t) || t.status === 'done') && week.includes(recordDate(t).slice(0, 10)))
+      .sort((a, b) => recordDate(b).localeCompare(recordDate(a)))
+    : ordered.filter(t => recorded(t) || t.status === 'done').reverse()
+  if (weekly || records.length) s.main.append(stack(el('h2', {}, (weekly ? '本周执行记录 · ' : '执行记录 · ') + records.length),
+    weekly && note('按实际执行时间倒序，缺少有效执行时间时按排期日期。'),
+    records.length ? records.map(t => row(status(t),
       btn('查看记录 · ' + plan(t) + ' · ' + t.title, () => open(t.at.slice(0, 10), t.id)),
-      note(recorded(t) ? '执行时间 · ' + when(t.execution.at) : '未填写执行结果')))))
+      note(recorded(t) ? '执行时间 · ' + when(t.execution.at) : '未填写执行结果'))) : note('本周暂无执行记录。')))
   if (focus) {
     const target = s.main.querySelector('.highlighted')
     target.focus({ preventScroll: true })
