@@ -1,0 +1,51 @@
+import type { z } from 'zod'
+import type { AgentBrief, agentBuild } from '../shared/contracts.ts'
+import type { Scenario } from '../shared/checks.ts'
+import { reopenPlan } from '../shared/reopen.ts'
+import { featureCoverage } from './feature-coverage.ts'
+import { structureEvidence } from './structure-audit.ts'
+
+function scenarioHints(scenario: Scenario) {
+  const actions: number[] = []
+  const assertions: number[] = []
+  const sameInput: number[] = []
+  const inputs = new Map<string, string>()
+  for (const [index, step] of scenario.steps.entries()) {
+    const { action, selector, value } = step
+    if (action === 'fill' || action === 'select' || action === 'click') {
+      actions.push(index + 1)
+      if (action !== 'click') inputs.set(selector, value)
+    } else {
+      assertions.push(index + 1)
+      if (action === 'value' && inputs.get(selector) === value) sameInput.push(index + 1)
+    }
+  }
+  return {
+    actions, assertions, sameInput,
+    reopen: reopenPlan(scenario) ? 'planned' : scenario.reopen ? 'ineligible' : 'absent',
+    guidance: '步骤从 1 起。核对断言是否区分操作前后及正确记录，尤其检查同输入回显、固定提示和仅可见断言。',
+  }
+}
+
+export function reviewEvidence(brief: AgentBrief, candidate: z.infer<typeof agentBuild>): object {
+  const { blueprint, files, scenario } = candidate
+  const design = blueprint?.architecture
+  return {
+    scope: '仅静态线索。蓝图与场景是声明和计划，无浏览器或真实模型观察记录，不得声称已测试或通过。缺少线索也不证明失败。',
+    structure: structureEvidence(files),
+    coverage: blueprint ? featureCoverage(brief, blueprint) : null,
+    blueprint: blueprint ? {
+      modules: design?.modules.length ?? null,
+      steps: blueprint.steps.length,
+      checks: blueprint.checks.length,
+      aiDeclared: design ? !!design.ai : null,
+    } : null,
+    scenario: scenario ? scenarioHints(scenario) : null,
+    review: [
+      '以批准范围逐项追踪到可达操作、数据变化和业务验收点。单一任务按自身结果核对，不按模块数或关键词要求平台。',
+      '结合初始 HTML、动态模板、条件渲染和事件委托追踪视图切换。控件计数、占位嫌疑和死代码均不能判定功能有无。',
+      '若需跨区协作，跟踪两条同名记录的归属、不同产物、独立后续操作及关联视图更新。按需核对保存与重开，勿把状态标签当成实际执行。',
+      '按需求比对能力声明与调用路径。核对逐次确认、失败保留输入和手工恢复，不接受伪造结果或未经同意的替代。',
+    ],
+  }
+}
