@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import './versions-context.css'
 import { VersionChanges } from './VersionChanges.tsx'
 import { Check, CopyPlus, History, LoaderCircle, X } from 'lucide-react'
@@ -93,7 +93,7 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
   const matches = versions.filter(v => !term || String(v.number) === term.replace(/^(v|版本)\s*/, '') ||
     v.notes.toLowerCase().includes(term))
   const [locked, lock] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = modal.current!
     dialog.showModal()
     return () => dialog.close()
@@ -117,7 +117,14 @@ export function Versions({ workspace, versionId, blocked, view, close }: Props) 
           {!matches.length && <p role="status">未找到匹配版本。<button className="link" onClick={() => setQuery('')}>显示全部</button></p>}
         </div>}
         <ul>{matches.map(v => <li key={v.id}>
-          <button className="history-entry" onClick={() => view(v)} aria-current={v.id === versionId || undefined}>
+          <button className="history-entry" onClick={() => view(v)} aria-current={v.id === versionId || undefined}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+              event.preventDefault()
+              const row = event.currentTarget.parentElement!
+              const next = event.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling
+              next?.querySelector<HTMLButtonElement>('.history-entry')?.focus()
+            }}>
             <span><b>版本 {v.number}</b>{v.id === workspace.active?.id && <small><Check size={13}/>当前</small>}
               {v.id !== active?.id && <small>{v.id === versionId ? '回看中' : '预览'}</small>}
               <time>{clock.format(v.createdAt)}</time></span>
