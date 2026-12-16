@@ -1,5 +1,16 @@
 import { planText, type Blueprint } from '../shared/intent.ts'
 
+// Match the entire feedback, including an optional manual replacement.
+// A quoted, conditional or feature-specific instruction must stay unbound.
+function explicitlyDisablesAI(note: string): boolean {
+  const parts = note.trim().replace(/[。.!！]$/, '').split(/[，,；;。]/)
+  const action = parts[0]?.trim() ?? ''
+  if (!/^请?(?:取消|关闭|关掉|禁用|去掉|移除|不用|不再使用)\s*(?:(?:所有|全部)\s*)?(?:(?:应用内|运行时)\s*)?AI(?:\s*(?:功能|能力))?$/i.test(action)) return false
+  if (parts.length === 1) return true
+  return parts.length === 2 &&
+    /^(?:全部|全都|一律|仅|只)?(?:改为|改成|改用|改)?(?:手写|手工|手动)(?:录入|输入|填写|撰写)?$/.test(parts[1]!.trim())
+}
+
 // Bind a known plan across choices that do not concern the AI capability. A
 // rewritten plan, a custom answer, or substantive feedback is a new decision.
 // This is a consistency check only. Runtime sends always require fresh consent.
@@ -16,8 +27,9 @@ export function approvedMode(proposal:Blueprint, approved?:string):boolean|undef
     if (/ai|智能|生成文案|模型|自动撰写|文本生成|手写|手工撰写|手工创作|本地模板/i.test(line))return
   }
   if(!lines.length)return mode
-  // Don't interpret an arbitrary free-text edit as permission to add/remove AI.
+  // Feedback can veto AI, never grant it.
   const note=lines[0]?.match(/^请优先采纳我的反馈：(.+)$/)?.[1]
+  if(lines.length===1 && note && explicitlyDisablesAI(note))return false
   if(lines.length===1 && note && /配色|暖色|冷色|布局|字体|字号|主题色|圆角|色调|背景色|间距/.test(note) &&
-      !/ai|模型|智能|文本|手动|改为本地|生成|起草|移除|关掉|取消|不再|关闭|手写|纯本地|删除|不要|禁用|去掉|增加|加上/i.test(note))return mode
+      !/ai|模型|智能|文本|手工|手动|改为本地|生成|起草|移除|关掉|取消|不再|关闭|手写|纯本地|删除|不要|禁用|去掉|增加|加上/i.test(note))return mode
 }
