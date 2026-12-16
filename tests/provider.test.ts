@@ -70,7 +70,7 @@ for (const [version, mode, state, expected] of [
   })
 }
 
-test('POST /generate sends v2 brief and preserves split UTF-8 across started', { timeout: 5000 }, async t => {
+test('POST /generate sends current brief and preserves split UTF-8 across started', { timeout: 5000 }, async t => {
   let request
   let response!: ServerResponse
   const bytes = Buffer.from(started + result)
