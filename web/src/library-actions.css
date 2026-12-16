@@ -163,3 +163,11 @@
 @media(max-width:510px) {
   .project-collection .filters .search { width:100%; height:44px; }
 }
+
+.project-collection .project-number {
+  flex:none;
+  color:var(--purple);
+  font-size:13px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Rethink } from './Rethink.tsx'
 import {
   AppWindow, ArrowRight, ArrowUpRight, CircleAlert, CirclePause, FilePenLine,
@@ -40,6 +40,23 @@ function excerpt({ title, prompt }: Project) {
   return text
 }
 
+// Number the full collection so filtering and recent edits keep the same labels.
+function duplicateNumbers(projects: Project[]) {
+  const groups = new Map<string, Project[]>()
+  for (const project of projects) {
+    const group = groups.get(project.title)
+    if (group) group.push(project)
+    else groups.set(project.title, [project])
+  }
+  const numbers = new Map<string, number>()
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    group.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    group.forEach((project, index) => numbers.set(project.id, index + 1))
+  }
+  return numbers
+}
+
 type Props = { manual:boolean | undefined, favorites: boolean, setFavorites: (value: boolean) => void, projects: Project[], home: boolean, refresh: () => void, onChange: (project: Project) => void }
 export function Library({ manual, projects, home, favorites, setFavorites, onChange, refresh }: Props) {
   const [rethink, setRethink] = useState<Project>()
@@ -50,6 +67,7 @@ export function Library({ manual, projects, home, favorites, setFavorites, onCha
   }
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
+  const numbers = useMemo(() => duplicateNumbers(projects), [projects])
   const normalized = home ? '' : query.trim().toLowerCase()
   const matches = normalized ? projects.filter(p =>
     [p.title, p.prompt].some(value => value.toLowerCase().includes(normalized)),
@@ -91,14 +109,17 @@ export function Library({ manual, projects, home, favorites, setFavorites, onCha
       {results.map(p => {
         const { tone, icon:Icon, status, action } = entry(p, !!manual)
         const version = p.activeId && p.activeNumber ? '当前 v' + p.activeNumber : ''
+        const number = numbers.get(p.id)
+        const label = number ? p.title + ' #' + number : p.title
         const summary = excerpt(p)
         const url = projectURL(p.id)
         return <li className="card" data-tone={tone} key={p.id}>
-          <a href={url} className="project-main" aria-label={'打开项目 ' + p.title + '，' + action}
+          <a href={url} className="project-main" aria-label={'打开项目 ' + label + '，' + action}
             onClick={() => { if (!home) remember('library', { id:p.id, favorites, query }) }}>
             <div className="project-heading">
               <span className="project-symbol"><Icon size={19} aria-hidden="true"/></span>
-              <h3 title={p.title}>{p.title}</h3>
+              <h3 title={label}>{p.title}</h3>
+              {number && <span className="project-number">#{number}</span>}
             </div>
             {summary && <p>{summary}</p>}
             <span className="caption">
@@ -111,7 +132,7 @@ export function Library({ manual, projects, home, favorites, setFavorites, onCha
           </a>
           {p.activeId && <div className="project-tools">
             <a className="project-preview" href={url + '/preview'} target="_blank" rel="noopener noreferrer"
-              aria-label={'预览应用 ' + p.title} title="在新标签页预览当前版本">
+              aria-label={'预览应用 ' + label} title="在新标签页预览当前版本">
               预览<ArrowUpRight size={15} aria-hidden="true"/>
             </a>
             <button type="button" className="rethink-open" aria-haspopup="dialog" disabled={manual === undefined}
