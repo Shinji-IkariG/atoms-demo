@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { promptFor } from '../bridge/prompt.ts'
+import { MAX_AI_INPUT, MAX_AI_INSTRUCTION, MAX_AI_OUTPUT } from '../shared/limits.ts'
 
 const brief = { kind: 'plan', original: '预算', instruction: '计算总计', current: null } as const
 
@@ -29,8 +30,25 @@ test('replanning keeps source and selection while prioritizing new feedback', ()
   const instruction = '改成平均值，保留两位小数'
   const prompt = promptFor({ ...brief, current, instruction, selection: '#sum' })
   assert.match(prompt, /latest explicit feedback and free-text revisions override earlier assumptions/)
+  assert.match(prompt, /Reflect explicit answers in the final scope without asking again/)
+  assert.match(prompt, /still-relevant unanswered questions open in blueprint.questions.*Never treat silence or a suggested option as consent/)
+  assert.match(prompt, /Drop questions and requirements outside the revised scope/)
   assert.match(prompt, /target selectedElement.*previousFiles as authoritative/)
   assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)!), {
     projectGoal: brief.original, previousFiles: current, selectedElement: '#sum', request: instruction,
   })
+})
+
+test('planning checks per-request capacity without adding routine questions', () => {
+  const instruction = '一次发 8000 字给 AI 分析'
+  const prompt = promptFor({ ...brief, instruction })
+  assert.ok(prompt.includes(
+    `runtime AI limits per request (UTF-16 units): visible input ${MAX_AI_INPUT}, task instruction ${MAX_AI_INSTRUCTION}, output ${MAX_AI_OUTPUT}`,
+  ))
+  assert.match(prompt, /clear capacity conflict.*ask before changing scope.*confirmed chunks.*smaller scope.*manual entry/)
+  assert.match(prompt, /Never promise the oversized operation or silently truncate/)
+  assert.match(promptFor(brief), /omit these numbers and ask no capacity questions/)
+  for (const plan of [undefined, '手动输入分析结果']) {
+    assert.doesNotMatch(promptFor({ ...brief, kind: 'build', instruction, plan }), /capacity conflict|capacity questions/)
+  }
 })
