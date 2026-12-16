@@ -15,7 +15,7 @@ import { criticPrompt, criticSchema, parseCritique } from './product-critic.ts'
 import { ReviewBudgetExceeded } from './review-budget.ts'
 import { noticeFirst } from '../shared/review-notice.ts'
 import { flagReview } from './review-hint.ts'
-import { reviewEvidence } from './quality-review.ts'
+import { followupRules, reviewEvidence } from './quality-review.ts'
 
 type Built = z.infer<typeof agentBuild>
 type Assessment = ReturnType<typeof parseCritique>
@@ -64,9 +64,14 @@ function warning(candidate:Built,note:string):Built {
   return {...candidate, notes:text}
 }
 
-async function assess(brief:AgentBrief,built:Built,ask:Ask):Promise<Assessment> {
+async function assess(brief:AgentBrief,built:Built,ask:Ask, followup?:{
+  before:Built['files'], blockers:Assessment['issues']
+}):Promise<Assessment> {
   const evidence = reviewEvidence(brief,built)
-  const raw = await ask(criticPrompt(brief,built,evidence),criticSchema,'medium','review')
+  const prompt = followup
+    ? followupRules + '\n' + criticPrompt(brief,built,{...evidence,followup})
+    : criticPrompt(brief,built,evidence)
+  const raw = await ask(prompt,criticSchema,'medium','review')
   return parseCritique(raw)
 }
 
@@ -97,11 +102,19 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
     const raw = await ask(instructions,repairSchema,'medium','repair')
     const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null,brief.previousScenario) : applyRepair(built.files,raw)
     patched = validate({...built,files})
-    const after = await assess(brief,patched,ask)
+    const blockers = assessment.issues.filter(issue=>issue.priority==='must')
+    const after = await assess(brief,patched,ask,usable ? {before:built.files,blockers} : undefined)
     const remaining = after.issues.filter(issue=>issue.priority==='must')
+    if (usable) {
+      // Only a strict subset of confirmed, unchanged blockers permits a partial repair.
+      const original = new Set(blockers.map(issue=>JSON.stringify(issue)))
+      const subset = remaining.every(issue=>original.delete(JSON.stringify(issue)))
+      const downgraded = after.issues.some(issue=>issue.priority==='should' &&
+        blockers.some(old=>old.checkpoint===issue.checkpoint && old.risk===issue.risk))
+      if (!subset || !original.size || downgraded)
+        return flagReview(built,'关键流程仍需核实，自动修改未采用。',assessment.issues)
+    }
     if (!remaining.length) return patched
-    if (usable && remaining.length>=assessment.issues.filter(x=>x.priority==='must').length)
-      return flagReview(built,'关键流程仍需核实，自动修改未采用。',assessment.issues)
     return flagReview(patched,'本版已修订，仍有操作待核实。',remaining)
   } catch (error) {
     signal.throwIfAborted()
