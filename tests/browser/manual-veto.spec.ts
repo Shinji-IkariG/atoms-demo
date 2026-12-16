@@ -23,10 +23,19 @@ for (const { note, veto } of [
 ]) {
   test('批准前反馈的应用内 AI 边界 · ' + note, async ({ page }) => {
     const db = await isolated()
+    const generations:string[] = []
+    let contentCalls = 0
+    let contentRequests = 0
     // Keep the same AI-capable artifact across cases so only server enforcement can reject it.
     const stop = await serve(db.store, {
       ...fixture,
+      mode:'local',
+      async generateContent() {
+        contentCalls++
+        return '摘要'
+      },
       async generate(input, _signal, started) {
+        generations.push(input.kind)
         await started()
         const result = { title:'摘录', notes:'整理摘录', blueprint:proposal }
         if (input.kind === 'plan') return result
@@ -40,6 +49,7 @@ for (const { note, veto } of [
       const home = 'http://127.0.0.1:' + stop.port
       const posts:StartJob[] = []
       page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/content')) contentRequests++
         if (request.method() === 'POST' && request.url().endsWith('/jobs')) posts.push(request.postDataJSON())
       })
       await page.goto(home)
@@ -59,6 +69,9 @@ for (const { note, veto } of [
       await expect.poll(async () => (await workspace()).jobs[1]?.status).toBe(veto ? 'failed' : 'complete')
       const { jobs, versions, active } = await workspace()
       const plan = planText(proposal) + '\n排序方式：按日期\n请优先采纳我的反馈：' + note
+      expect(generations).toEqual(['plan','build'])
+      expect(contentRequests).toBe(0)
+      expect(contentCalls).toBe(0)
       expect(jobs.map(job => job.kind)).toEqual(['plan','build'])
       expect(jobs[1]?.plan).toBe(plan)
       expect(posts.filter(post => post.kind === 'build')).toEqual([
