@@ -22,6 +22,7 @@ export function UseGuide(props: Props) {
   const design = brief?.architecture
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
+  const limitsLabel = manual && version.contentAI ? '原版限制（AI 功能未启用）' : undefined
   const designSteps = brief && <>
     <strong>{brief.goal}</strong>
     <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>
@@ -58,7 +59,10 @@ export function UseGuide(props: Props) {
           <small>以上为能力说明，自动检查不验证真实 AI 调用。</small>
         </section>
         {design && <p>失败时 · {design.recovery}</p>}
-        {!!brief?.limits.length && <ul>{brief.limits.map((line,i) => <li key={i}>{line}</li>)}</ul>}
+        {!!brief?.limits.length && <>
+          {limitsLabel && <strong>{limitsLabel}</strong>}
+          <ul aria-label={limitsLabel}>{brief.limits.map((line,i) => <li key={i}>{line}</li>)}</ul>
+        </>}
       </div>}
     </dialog>
   </>
