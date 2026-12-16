@@ -45,6 +45,8 @@ export function manualOnlyGuidance(brief: AgentBrief) {
   return 'The approved plan overrides earlier AI requests and previous code. Require blueprint.architecture.ai=null. Remove all appAI calls. Provide a working local form for manual writing and editing. Never simulate or claim a model call.'
 }
 
+const writeFeedback = 'For writes, synchronous appStore.set true confirms only the current view. Say “已更新本页” or equivalent. Never claim server confirmation or fake network retries. The host reports online save status.'
+
 export function promptFor(brief: AgentBrief) {
   const { platform, lens } = promptGuidance(brief, productDepth(brief) === 'platform')
   const guidance = platform ? [
@@ -90,7 +92,7 @@ Cover relevant ranges, units, rounding, blank vs zero, error correction and clea
 ${environment}
 ${guidance}
 Only documented storage and confirmed text generation are available. No browsing, publishing, other external actions or fake network success.
-storage: state what persists vs temporary. Skip storage for display-only pages. Only window.appStore.get and window.appStore.set with short keys, read before updates, committed JSON below 95 KB total UTF-8. Handle rejected or throwing writes. Online project data is shared across versions. Offline HTML exports start empty and save separately in the local browser. Before the first save make online project scope and cross-version sharing visible, distinct from offline copies. Never use localStorage, sessionStorage, parent, top, messaging, fetch or external resources.
+storage: state what persists vs temporary. Skip storage for display-only pages. Only window.appStore.get and window.appStore.set with short keys, read before updates, committed JSON below 95 KB total UTF-8. ${writeFeedback} Retain input and prior records on rejection or throw. Online project data is shared across versions. Offline HTML exports start empty and save separately in the local browser. Before the first save make online project scope and cross-version sharing visible, distinct from offline copies. Never use localStorage, sessionStorage, parent, top, messaging, fetch or external resources.
 ${input}`
   }
 
@@ -110,7 +112,7 @@ Show the exact task instruction (max ${MAX_AI_INSTRUCTION}) and current visible 
 For extraction or classification request a compact field format in text. Validate it locally. Leave unsupported or ambiguous fields blank and flag for review. Never guess or coerce missing values to zero. Keep manual entry available even if parsing fails.
 For runtime AI drafts use the same editable fields for manual and generated drafts. Recompute locally from current human edits without another model call. Block dependent results and saving until required values are valid. Only explicit save commits reviewed values to appStore when persistence is requested. Never autosave drafts.
 For these drafts, show workspace cancellation and restore manual controls. On source change invalidate the draft and derived results immediately. Track revisions and ignore late responses after replacement, edits or cancellation. Leave accepted records intact. Give applicable controls and outputs (source, generate, status, editable fields, result, save and saved list) unique stable IDs across layouts. Exercise the manual path without generation.`}
-For every write, stage changes separately and check appStore.set inside try/catch. Only on true update committed state, clear inputs or show success. On false or exception, clear stale success, show a visible save error, preserve editable input and prior records, and allow retry. On false explain the capacity limit and suggest reducing data.
+For every write, stage changes separately and check appStore.set inside try/catch. Only on true update committed state, clear inputs or show success scoped to this page. ${writeFeedback} On false or exception, clear stale success, show a visible save error, preserve editable input and prior records, and allow retry. On false explain the capacity limit and suggest reducing data.
 ${platform ? 'Fully implement every approved workflow and its links. Prefer concise reusable functions. Do not shrink an application to one generator or pretend that labeling tabs implements a product.' : 'Keep the implementation focused (normally under 14,000 characters combined) while meeting the request.'} Reuse existing working code, labels, data keys and behavior unless asked to change them. Use the selected element as the specific target if supplied. Follow the approved plan when provided.`
   return `${opening}
 Only after deciding questions, choose modules. Always supply blueprint.architecture with audience (who uses it), modules (1–7 concrete responsibilities), flow (input through processing to observable result), ai and recovery (how to continue after failure). Mark unresolved modules as pending. Keep the design consistent with the actual implementation.
