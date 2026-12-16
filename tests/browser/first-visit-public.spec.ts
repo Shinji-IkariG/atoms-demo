@@ -4,7 +4,7 @@ import { expect, previewPainted } from './session.ts'
 test('首次访问从使用帮助找到示例，保存后查看说明、定位代码并从项目列表重开', async ({ page, manualURL, isMobile }) => {
   await page.goto(manualURL)
   await expect(page.getByRole('status').filter({ hasText:'AI 生成未启用' })).toBeVisible()
-  await expect(button(page,'创建草稿')).toBeDisabled()
+  await expect(button(page,'存为草稿（创建草稿）')).toBeDisabled()
   await expect(page.getByRole('button',{ name:/先看方案|开始构建|生成计划/ })).toHaveCount(0)
   if (isMobile) await button(page,'打开菜单').click()
   await button(page,'使用帮助').click()

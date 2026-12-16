@@ -4,7 +4,7 @@ import { button, preview, test } from './manual-session.ts'
 
 async function example(page:Page,url:string,title='发稿清单') {
   await page.goto(url)
-  await button(page,'试用已生成应用').click()
+  await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
   await page.getByRole('dialog').getByRole('button',{name:new RegExp(title)}).click()
   await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}$/)
   await expect(preview(page).locator('body')).toContainText(title)
@@ -27,7 +27,7 @@ test('手动草稿能改需求和进入体验，不展示构建、审批和对�
   await page.goto(manualURL)
   await compose(page).fill('一份报名表')
   await expect(page.locator('.connection-warning')).toContainText('AI 生成未启用')
-  await button(page,'创建草稿').click()
+  await button(page,'存为草稿（创建草稿）').click()
   const brief=page.getByRole('textbox',{name:'需求描述'})
   await expect(brief).toHaveValue('一份报名表')
   await expect(page.locator('.draft-build')).toHaveCount(0)

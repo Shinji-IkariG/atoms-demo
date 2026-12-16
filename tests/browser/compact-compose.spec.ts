@@ -4,7 +4,7 @@ test('长中文需求保留草稿文字、独立操作区和方案快捷键', as
   await page.emulateMedia({ colorScheme:'dark' })
   await page.goto('/')
   const button = (name:string) => page.getByRole('button', { name, exact:true })
-  const draft = button('创建草稿')
+  const draft = button('存为草稿（创建草稿）')
   const build = button('开始构建')
   const plan = button('先看方案')
   const prompt = '记录每天的家庭支出，按月份汇总。'.repeat(60) + 'x'.repeat(200)

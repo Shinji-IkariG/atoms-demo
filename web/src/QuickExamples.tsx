@@ -18,6 +18,7 @@ const examples = [
   { key:'cups', title:'陶杯验收簿', icon:Coffee, description:'AI 提取杯号和容量，手动修正后在本地判定是否合格。勾选已核对后才能保存。' },
   { key:'index', title:'发稿清单', icon:ClipboardList, description:'按日期排序、按标题搜索。全程使用本地逻辑，无需模型，不消耗 AI 用量。' },
 ] as const
+const blankLabel = `空白副本（${examples.length}）`
 type Key = typeof examples[number]['key']
 
 const manualDescriptions: Partial<Record<Key, string>> = {
@@ -66,8 +67,8 @@ export function QuickExamples({manual,disabled,draft,append}:Props) {
     <div className="section-bar">
       <h2 id="trial-heading">体验应用</h2>
       <span id="trial-summary">{trials.length} 个含示例数据</span>
-      <button className="text-link" aria-label="试用已生成应用" aria-describedby="blank-entry" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-        <LayoutGrid size={15}/><span id="blank-entry">空白副本（{examples.length}）</span><ChevronRight size={15}/>
+      <button className="text-link" aria-label={blankLabel + '，试用已生成应用'} aria-description="选择应用，创建不含示例数据的副本" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        <LayoutGrid size={15}/><span>{blankLabel}</span><ChevronRight size={15}/>
       </button>
     </div>
     <div className="trial-cards">

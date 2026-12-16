@@ -6,7 +6,7 @@ test('同名示例按创建顺序区分，收藏筛选和重载保留对应关�
   const urls: string[] = []
   for (let i = 0; i < 2; i++) {
     await page.goto(manualURL)
-    await button(page, '试用已生成应用').click()
+    await page.getByRole('button', { name:/^空白副本（\d+），试用已生成应用$/ }).click()
     await page.getByRole('dialog').getByRole('button', { name:/发稿清单/ }).click()
     await expect(page).toHaveURL(/\/projects\/[a-f0-9-]{36}$/)
     urls.push(page.url())

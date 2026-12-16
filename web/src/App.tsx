@@ -52,7 +52,8 @@ function examplesFor(health?: Health) {
   if (health?.provider === 'disabled' && health.trials === true) return 'manual'
 }
 
-function Help({ manual }: { manual: boolean }) {
+function Help({ samples }: { samples: ReturnType<typeof examplesFor> }) {
+  const manual = samples === 'manual'
   const mode = useContext(GenerationContext)
   const ref = useRef<HTMLDialogElement>(null)
   return <>
@@ -68,7 +69,6 @@ function Help({ manual }: { manual: boolean }) {
       {manual ? <>
         <p>当前工作区未启用 AI 生成。「存为草稿」可以保存需求，示例应用可以手动操作。</p>
         <p>打开首页的体验卡，可以试用示例数据。点「需求与方案」把原需求填入首页，或点「保存为项目」保留体验中已保存的记录。</p>
-        <p>点「全部示例」直接创建空白副本。你可以修改代码、试用并保存记录。「说明书问答」仅在当前页面保留内容。</p>
       </> : <>
         <p>按 <kbd>Enter</kbd> 换行，按 <kbd>{saveKey}</kbd> + <kbd>Enter</kbd> 触发首页主按钮。「存为草稿」只保存需求，不调用 AI。</p>
         <p>首页默认选中「构建」。点「先看方案」可查看和修改方案，也可一键「批准并构建」。切换到「计划」后，点「生成计划」可逐项编辑、回答问题，确认后再构建。</p>
@@ -84,6 +84,7 @@ function Help({ manual }: { manual: boolean }) {
           <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
         </> : <p>生成服务未就绪，请先确认服务状态和计费方式。</p>}
       </>}
+      {samples && <p>点首页的「空白副本」，再选择应用，创建不含示例数据的可编辑副本。「说明书问答」仅在当前页面保留内容。</p>}
       <p>请勿输入密钥或隐私信息。项目保存在服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
     </dialog>
   </>
@@ -134,7 +135,7 @@ function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean,
         </a>)}
       </nav>}
       <div className="side-bottom">
-        <Help manual={examplesFor(health) === 'manual'}/>
+        <Help samples={examplesFor(health)}/>
         <button type="button" className="workspace" title="重新检查生成服务" onClick={refresh}>
           <Zap size={17}/><span>{health?.provider === 'service' ? 'API' : 'Codex'} <small>· {healthName(health)}</small></span>
           <CircleDot size={13} className={health?.generation ? 'online' : ''}/>
