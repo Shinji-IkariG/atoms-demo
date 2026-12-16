@@ -18,15 +18,18 @@ cd atoms-demo &&
 ./scripts/try-image.sh
 ```
 
-已有仓库时，在原目录运行[启动脚本](../scripts/try-image.sh)即可。脚本通过 [compose.image.yaml](../compose.image.yaml) 启动 Web 和 PostgreSQL 17，只在本机环回地址开放 Web 端口。打开脚本显示的地址，默认为 [127.0.0.1:15173](http://127.0.0.1:15173/)。首页有三款带数据的临时体验，「空白副本」可创建六款空白副本。[操作教程](creator-walkthrough.md#examples)
+已有仓库时，在原目录运行[启动脚本](../scripts/try-image.sh)即可。脚本通过 [compose.image.yaml](../compose.image.yaml) 启动 Web 和 PostgreSQL 17，只在本机环回地址开放 Web 端口。打开脚本显示的地址，默认为 [127.0.0.1:15173](http://127.0.0.1:15173/)。
 
-- 首次换端口可用 `PORT=25173 ./scripts/try-image.sh`。执行 `./scripts/try-image.sh stop` 暂停，重开时沿用原启动命令和参数。
+镜像版使用手动模式。首页「体验应用」提供三款带示例数据的应用。想创建不含示例数据的项目，点「空白副本（6）」再选一款。首版镜像中的同一入口叫「全部示例」。[操作教程](creator-walkthrough.md#examples)
+
+- 首次启动可指定空闲端口，例如 `PORT=25173 ./scripts/try-image.sh`。端口占用时按提示另选，脚本不会自动换端口。执行 `./scripts/try-image.sh stop` 暂停，重开时沿用原启动命令和参数。
+- 若无法连接 Docker，先核对 `docker context ls`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。确认目标是本机 Unix 套接字后，用当前普通用户运行 `docker info`。
 - 镜像实例的项目名固定为 `atoms-demo-image`。始终在原目录用脚本管理。若资源属于另一份克隆或旧的手工 Compose 部署，脚本会停止。保留数据库卷、原始 `.local/pg-password` 和用于找回项目的浏览器 Cookie。
 - 已有实例要改端口或镜像标签，先备份数据库及原密码，再执行 `./scripts/try-image.sh down` 移除容器和网络、保留卷，最后用新参数启动。[镜像说明](./dockerhub.md) · [升级与排错](./try-image.md)
 
-以下章节用于从源码部署独立的 Linux 实例，请使用另一份仓库目录和数据库。
-
 升级或迁移镜像版前，请[备份数据库，并在独立新卷中演练恢复](image-recovery.md)。
+
+以下章节用于从源码部署独立的 Linux 实例，请使用另一份仓库目录和数据库。
 
 ## 准备环境
 
@@ -44,7 +47,7 @@ pnpm install --frozen-lockfile
 
 以下命令二选一。启动后保持终端运行。两种方式都通过宿主机上的 Codex SDK 和 CLI 工作。连接服务监听 `.local/bridge/agent.sock`。使用同一普通用户运行连接服务和 Web，保持套接字目录私有（`0700`），套接字权限为 `0600`。密钥只留在宿主机。
 
-**本机 Codex 登录**支持拟定方案、构建、修改、内置作品和应用内 AI。已登录可跳过第一行。
+**本机 Codex 登录**（`local`）支持拟定方案、构建、修改和内置示例。临时体验关闭应用内 AI。支持 AI 的项目在每次生成内容前都会请求确认。已登录可跳过第一行。
 
 ```sh
 codex login
@@ -52,7 +55,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API Key** 支持拟定方案、构建和修改，无需登录 ChatGPT。此模式不提供内置示例或应用内 AI。若成品需要根据新输入生成文字，请在构建前选择本机 Codex 登录，或把方案改为手动录入。
+**OpenAI API Key**（`service`）支持拟定方案、构建和修改，无需登录 ChatGPT。此模式不提供首页体验卡、空白副本入口或应用内 AI，即使设置 `ATOMS_TRIALS=1` 也不会开启。若成品需要根据新输入生成文字，请在构建前选择本机 Codex 登录，或把方案改为手动录入。
 
 用密钥管理工具或仓库外的私有文件保存[自己的密钥](https://platform.openai.com/api-keys)，替换下面的文件路径。仅允许运行连接服务的用户读取。不要把密钥值写进命令行、Git、`.env` 或镜像。
 
@@ -124,7 +127,7 @@ export PORT=5173 PG_LOCAL_PORT=55432
 - **Docker**。按[容器配置](#终端二用-docker-构建)导出环境变量，执行 `pnpm workspace:up`。默认配置会准备 PostgreSQL，并启用手动体验。
 - **本机 PostgreSQL**。[准备数据库](#本机-postgresql)并执行 `pnpm build`，再运行 `GENERATION_MODE=disabled ATOMS_TRIALS=1 pnpm start`。单独使用 `GENERATION_MODE=disabled` 且未设置 `ATOMS_TRIALS` 时，仍可保存需求草稿，首页不展示示例。
 
-执行 `node scripts/doctor.ts --basic` 检查基础服务。手动体验开启时，[健康状态](http://127.0.0.1:5173/api/health)应包含 `provider: "disabled"`、`generation: false` 和 `trials: true`。首页「存为草稿」仅保存需求。要体验成品，打开任一体验卡，点「需求与方案」查看原需求，或在应用中保存记录后点「保存为项目」。[跟练编辑、保存和复核](creator-walkthrough.md#manual-edit)。
+执行 `node scripts/doctor.ts --basic` 检查基础服务。另用实际端口查看[健康状态](http://127.0.0.1:5173/api/health)。手动体验开启时应包含 `provider: "disabled"`、`generation: false` 和 `trials: true`。首页「存为草稿」仅保存需求。打开任一体验卡，点「需求与方案」查看原需求。要保留体验结果，先在应用中保存记录，再点「保存为项目」→「创建并打开」。[跟练编辑、保存和复核](creator-walkthrough.md#manual-edit)
 
 ## 检查和重启
 

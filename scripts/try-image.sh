@@ -17,9 +17,15 @@ export PORT=${PORT:-15173} ATOMS_IMAGE_TAG=${ATOMS_IMAGE_TAG:-latest}
 [[ $PORT =~ ^[1-9][0-9]{3,4}$ ]] && (( PORT >= 1024 && PORT <= 65535 )) || fail 'PORT 应为 1024 至 65535。'
 [[ $ATOMS_IMAGE_TAG =~ ^(latest|sha-[0-9a-f]{12})$ ]] || fail '仅支持 latest 或 sha- 加 12 位小写十六进制提交号。'
 web_image=ikarishinji/atoms-demo:$ATOMS_IMAGE_TAG
-endpoint=$(docker context inspect --format '{{(index .Endpoints "docker").Host}}')
-[[ $endpoint == unix://* && ${DOCKER_HOST:-unix://} == unix://* ]] || fail '请使用本机 Docker socket。'
-docker compose version >/dev/null
+command -v docker >/dev/null || fail '找不到 docker 命令。请安装 Docker Desktop 或 Docker CLI，并确认 docker 在 PATH 中。'
+[[ -z ${DOCKER_HOST:-} || ${DOCKER_HOST:-} == unix:///?* ]] ||
+  fail 'DOCKER_HOST 未指向本机 Unix 套接字。请在使用本机 Docker 的终端核对 DOCKER_HOST 后重试。'
+endpoint=$(docker context inspect --format '{{(index .Endpoints "docker").Host}}' 2>/dev/null) ||
+  fail '无法读取 Docker 上下文。请用 docker context ls 核对当前上下文和 DOCKER_CONTEXT。'
+[[ $endpoint == unix:///?* ]] || fail '当前 Docker 上下文未使用本机 Unix 套接字。请用 docker context ls 确认本机上下文。'
+docker compose version >/dev/null 2>&1 || fail '无法使用 docker compose。请安装支持 up --wait 的 Compose v2 插件。'
+docker version --format '{{.Server.Version}}' >/dev/null 2>&1 ||
+  fail '无法连接本机 Docker。请启动 Docker Desktop 或 Docker Engine，确认当前普通用户可运行 docker info。'
 
 # Keep provenance on the volume even after down removes both containers.
 compose() {
@@ -110,11 +116,17 @@ if [[ $has_network == true ]]; then
 fi
 password_path=.local/pg-password
 [[ ! -L $password_path ]] || fail '密码文件不能为链接。'
-if [[ $action == start && $running == false ]]; then
-  if { command -v lsof >/dev/null && lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN >/dev/null; } ||
-     { command -v ss >/dev/null && [[ -n $(ss -H -ltn "sport = :$PORT") ]]; }; then
-    fail "端口 $PORT 已占用。请换用 PORT=25173 scripts/try-image.sh。"
-  fi
+port_busy() {
+  { command -v lsof >/dev/null && lsof -nP -t -iTCP:"$1" -sTCP:LISTEN >/dev/null; } ||
+    { command -v ss >/dev/null && [[ -n $(ss -H -ltn "sport = :$1") ]]; }
+}
+if [[ $action == start && $running == false ]] && port_busy "$PORT"; then
+  [[ -z $web ]] || fail "端口 $PORT 已占用。请等原端口空闲后重启。已有容器换端口前需备份并在原目录执行 ./scripts/try-image.sh down。"
+  for candidate in 25173 35173; do
+    [[ $candidate != "$PORT" ]] && ! port_busy "$candidate" || continue
+    fail "端口 $PORT 已占用。可尝试 ATOMS_IMAGE_TAG=$ATOMS_IMAGE_TAG PORT=$candidate ./scripts/try-image.sh。"
+  done
+  fail "端口 $PORT 已占用。请将 PORT 设为其他空闲端口（1024 至 65535），再用原参数启动。"
 fi
 if [[ ! -e $password_path ]]; then
   [[ $has_resources == false && -z $ids ]] || fail '已有项目缺少原 .local/pg-password，请从备份恢复原文件。'

@@ -18,15 +18,18 @@ cd atoms-demo &&
 ./scripts/try-image.sh
 ```
 
-Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from that directory. It uses [compose.image.yaml](../compose.image.yaml) to run Web and PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/). Try three apps with sample data or choose **Blank copies** (空白副本) for six empty copies. [Hands-on tutorial](creator-walkthrough.en.md#examples)
+Already cloned the repository? Run the [launcher](../scripts/try-image.sh) from that directory. It uses [compose.image.yaml](../compose.image.yaml) to run Web and PostgreSQL 17. Only the web port is published, on loopback. Open the printed address, normally [127.0.0.1:15173](http://127.0.0.1:15173/).
 
-- For a different port on first use, run `PORT=25173 ./scripts/try-image.sh`. Pause with `./scripts/try-image.sh stop`. Resume with the same launch command and settings.
+The image runs in manual mode. Try one of three apps with sample data under **Try apps** (体验应用). To create a project without sample data, choose **空白副本（6）** (Blank copies) and pick one app. The first image release labels this button 全部示例. [Hands-on tutorial](creator-walkthrough.en.md#examples)
+
+- To override the default port on first use, choose a free port, for example `PORT=25173 ./scripts/try-image.sh`. If the port is busy, follow the prompt to select another. The launcher never changes ports automatically. Pause with `./scripts/try-image.sh stop`. Resume with the same launch command and settings.
+- If Docker is unreachable, check `docker context ls`, `DOCKER_CONTEXT` and `DOCKER_HOST`. Once you confirm the target is a local Unix socket, run `docker info` as the same non-root user.
 - Manage the fixed `atoms-demo-image` project through the launcher in the original directory. It checks ownership and will stop if a different clone or an earlier manual Compose installation owns the resources. Keep the database volume and its original `.local/pg-password`. Keep the browser cookie that identifies your projects.
 - Before changing ports or tags on an existing instance, back up the database and password. Run `./scripts/try-image.sh down` to remove the containers and network while keeping the volume, then start with the new settings. [Image guide](./dockerhub.md) · [Troubleshooting in Chinese](./try-image.md)
 
-The remaining sections cover a separate Linux source installation. Use a different checkout and database.
-
 [Back up PostgreSQL and rehearse an isolated restore](image-recovery.en.md) before changing the image or moving the installation.
+
+The remaining sections cover a separate Linux source installation. Use a different checkout and database.
 
 ## Prerequisites
 
@@ -44,7 +47,7 @@ Use PostgreSQL 17 for a native deployment, or Docker and Compose v2 for the cont
 
 Start one bridge and keep it running. It listens on `.local/bridge/agent.sock`. Run the bridge and Web under the same non-root user. Keep the socket directory private (`0700`) and the socket at `0600`. Both modes use the Codex SDK and the host CLI. No API key goes into the browser or the image.
 
-**Local login** supports planning, building, editing, built-in examples and in-app AI. Skip login if you already have a working session.
+**Local login** (`local`) supports planning, building, editing and built-in examples. Temporary trials have in-app AI disabled. Projects that support in-app AI ask for confirmation before each content request. Skip login if you already have a working session.
 
 ```sh
 codex login
@@ -52,7 +55,7 @@ codex login status
 BRIDGE_AUTH=local pnpm agent
 ```
 
-**OpenAI API key** supports planning, building and editing without a ChatGPT login. Built-in examples and in-app AI are unavailable in this mode. If the app needs to generate text from new input, choose local Codex login before building or revise the plan to use manual entry.
+**OpenAI API key** (`service`) supports planning, building and editing without a ChatGPT login. Sample trials, the blank copy menu and in-app AI remain unavailable even with `ATOMS_TRIALS=1`. If the app needs to generate text from new input, choose local Codex login before building or revise the plan to use manual entry.
 
 Get an [API key](https://platform.openai.com/api-keys), use a secret manager or owner-only file outside the checkout, and substitute the actual path below. Only the bridge needs access. Keep the key out of shell arguments, Git, `.env` and Docker builds.
 
@@ -124,7 +127,7 @@ For repository builds, [install dependencies](#prerequisites) and skip the CLI a
 - **Docker**. Set the [container variables](#terminal-2-with-docker), then run `pnpm workspace:up`. The default configuration prepares PostgreSQL and enables manual trials.
 - **Native PostgreSQL**. [Prepare the database](#native-postgresql), run `pnpm build`, then `GENERATION_MODE=disabled ATOMS_TRIALS=1 pnpm start`. With `GENERATION_MODE=disabled` and `ATOMS_TRIALS` unset, you can still save prompts as drafts but the home page has no examples.
 
-Run `node scripts/doctor.ts --basic` to check the basic service. For manual trials, [health](http://127.0.0.1:5173/api/health) should include `provider: "disabled"`, `generation: false` and `trials: true`. **Save draft** (存为草稿) saves only the prompt. Open a trial card, review **Requirements and plan** (需求与方案) or save some records and choose **Save as project** (保存为项目). [Practice editing, saving and checking](creator-walkthrough.en.md#manual-edit).
+Run `node scripts/doctor.ts --basic` to check the basic service. Also check [health](http://127.0.0.1:5173/api/health) on your actual port. For manual trials it should include `provider: "disabled"`, `generation: false` and `trials: true`. **Save draft** (存为草稿) saves only the prompt. Open a trial card and choose **Requirements and plan** (需求与方案) to see the original prompt. To keep the results, save your records in the app, then choose **Save as project** (保存为项目) → **Create and open** (创建并打开). [Practice editing, saving and checking](creator-walkthrough.en.md#manual-edit)
 
 ## Check and restart
 

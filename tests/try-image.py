@@ -41,9 +41,17 @@ def docker(args):
         print(" ".join(args), file=log)
 
     if args[:2] == ["context", "inspect"]:
+        if fault == "context":
+            sys.exit("mock context detail")
         return print("ssh://host.invalid" if fault == "remote" else "unix:///mock/socket")
     if args[:2] == ["compose", "version"]:
+        if fault == "compose":
+            sys.exit("mock compose detail")
         return print("Docker Compose version v2")
+    if args[0] == "version":
+        if fault == "daemon":
+            sys.exit("mock daemon detail")
+        return print("mock engine version")
     if args[0] == "stop":
         assert args[1:] and all(containers.get(cid) == owner for cid in args[1:])
         if "web" in args:
@@ -160,10 +168,12 @@ class Launcher(unittest.TestCase):
         # No fallback PATH. Only local utilities and our substitutes can run.
         for name in ("id", "dirname", "mkdir", "rmdir", "od", "stat", "tr", "grep", "awk", "sed", "cat", "chmod"):
             (tools / name).symlink_to(shutil.which(name, path="/usr/bin:/bin"))
+        # Both lsof and ss receive the requested port after the last colon of $3.
+        listener = 'case " $BUSY " in *" ${3##*:} "*) echo LISTEN;; *) [ "$FAULT" = occupied ] && echo LISTEN;; esac'
         scripts = {
             "docker": 'exec "$MOCK_PY" -I "$MOCK_SCRIPT" --docker "$@"',
-            "lsof": '[ "$FAULT" = occupied ]',
-            "ss": 'if [ "$FAULT" = occupied ]; then echo LISTEN; fi',
+            "lsof": listener,
+            "ss": listener,
         }
         for name, script in scripts.items():
             (tools / name).write_text("#!/bin/sh\n" + script + "\n")
@@ -198,7 +208,7 @@ class Launcher(unittest.TestCase):
         with self.subTest(action=args, scenario=env.get("FAULT")):
             self.assertEqual(writes, expected)
             self.assertEqual(result.returncode == 0, ok)
-        return result.stdout
+        return result.stdout if ok else result.stderr
 
     def test_compose_boundary(self):
         content = (self.repo / "compose.image.yaml").read_text()
@@ -236,6 +246,42 @@ class Launcher(unittest.TestCase):
                     dict(FAULT="images"), dict(FAULT="inventory"), dict(FAULT="occupied")):
             self.launch(**env)
         self.assertFalse(self.pw.exists())
+
+    def test_local_docker_diagnostics(self):
+        err = self.launch(DOCKER_HOST="ssh://host.invalid")
+        self.assertIn("DOCKER_HOST", err)
+        self.assertNotIn("host.invalid", err)
+        self.assertEqual((self.tmp / "calls").read_text(), "")
+        for fault, message in (("context", "DOCKER_CONTEXT"), ("remote", "本机 Unix 套接字"),
+                               ("compose", "Compose v2"), ("daemon", "docker info")):
+            with self.subTest(fault=fault):
+                err = self.launch(FAULT=fault)
+                self.assertIn(message, err)
+                self.assertNotRegex(err, r"host\.invalid|mock .* detail")
+                self.assertNotIn("config --images", (self.tmp / "calls").read_text())
+        (self.tmp / "bin/docker").unlink()
+        self.assertIn("找不到 docker 命令", self.launch())
+        self.assertFalse(self.pw.parent.exists())
+
+    def test_port_hints(self):
+        tag = "sha-0123456789ab"
+        (self.tmp / "bin/ss").unlink()
+        self.assertIn("PORT=25173 ./scripts/try-image.sh", self.launch(BUSY="15173"))
+        (self.tmp / "bin/lsof").rename(self.tmp / "bin/ss")
+        for port in ("15173", "25173"):
+            err = self.launch(PORT=port, ATOMS_IMAGE_TAG=tag, BUSY="15173 25173")
+            self.assertIn(f"端口 {port} 已占用", err)
+            self.assertIn(f"ATOMS_IMAGE_TAG={tag} PORT=35173 ./scripts/try-image.sh", err)
+        err = self.launch(PORT="35173", BUSY="25173 35173")
+        self.assertIn("其他空闲端口", err)
+        self.assertNotIn("PORT=", err)
+        self.assertFalse(self.pw.exists())
+        self.launch(ok=True, DOCKER_HOST="unix:///mock/socket", PORT="25173")
+        self.launch("stop", ok=True)
+        err = self.launch(PORT="25173", BUSY="25173")
+        self.assertIn("备份", err)
+        self.assertIn("try-image.sh down", err)
+        self.assertNotIn("PORT=", err)
 
     def test_password_protection(self):
         self.pw.parent.mkdir()
