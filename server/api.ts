@@ -83,6 +83,13 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     if (!project) throw missing()
     res.json({ project })
   })
+  const fromExample = z.strictObject({ id: z.uuid(), key: z.enum(['drafts', 'explain']) })
+  router.post('/projects/from-example', async (req, res) => {
+    if (runner.generator.mode !== 'local') throw missing()
+    const { id, key } = body(fromExample, req.body)
+    const { project, created } = await store.fromExample(res.locals.owner, id, key)
+    res.status(created ? 201 : 200).json({ project })
+  })
   router.post('/projects', async (req, res) => {
     const input = body(createProject, req.body)
     const project = await store.create(res.locals.owner, input)

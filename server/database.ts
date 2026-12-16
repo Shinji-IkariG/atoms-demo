@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
+import { verifiedExamples } from './verified-examples.ts'
+import { validateFiles } from './validate.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
 import type { PoolClient } from 'pg'
-import { agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
+import { agentBuild, createProject, agentPlan, buildResponse, initialTitle } from '../shared/contracts.ts'
 import type {
   AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
   StartJob, UpdateProject, Version, VersionInfo, Workspace,
@@ -84,6 +86,18 @@ export async function openStore(schema = 'public') {
       result.suggestions == null ? null : JSON.stringify(result.suggestions), contentAI])
     await db.query(`UPDATE projects SET active_id=$2, title=$3, updated_at=GREATEST(updated_at+1,$4),
       revision=revision+1 WHERE id=$1`, [p.id, jobId, title, now])
+  }
+  async function reserveCopy(db: PoolClient, owner: string, id: string, title: string, prompt: string, signature: object) {
+    const copy = (await db.query<Project>(`INSERT INTO projects(owner,id,title,prompt,created_at,updated_at,fork_request)
+      VALUES ($1,$2,$3,$4,$5,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
+    [owner, id, title, prompt, Date.now(), signature])).rows[0]
+    if (!copy) {
+      const existing = (await db.query<Project>(`SELECT ${projects} FROM projects
+        WHERE owner=$1 AND id=$2 AND fork_request=$3::jsonb`, [owner, id, signature])).rows[0]
+      if (!existing) throw conflict()
+      return { project: existing, created: false }
+    }
+    return { project: copy, created: true }
   }
   async function workspace(owner: string, id: string): Promise<Workspace> {
     return txn(async db => {
@@ -231,6 +245,25 @@ export async function openStore(schema = 'public') {
         VALUES($1,$2,$3,$4,$5,$5) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
       [owner, input.id, input.title ?? initialTitle(input.prompt), input.prompt, Date.now()])).rows[0]
     },
+    async fromExample(owner: string, id: string, key: keyof typeof verifiedExamples) {
+      const sample = verifiedExamples[key]
+      const { prompt } = createProject.parse({ id, prompt: sample.prompt })
+      const result = agentBuild.parse(sample.result)
+      validateFiles(result.files, result.blueprint?.architecture)
+      const blueprint = result.blueprint
+      if (!blueprint?.architecture?.ai || !result.scenario || !result.suggestions?.length) throw new Error('Invalid example')
+      return txn(async db => {
+        const destination = await reserveCopy(db, owner, id, result.title, prompt, { example: key })
+        if (!destination.created) return destination
+        const jobId = randomUUID()
+        const notes = '从已生成示例创建副本'
+        await db.query(`INSERT INTO jobs(id,project_id,kind,instruction,status,events,notes,created_at,blueprint,architecture)
+          VALUES ($1,$2,'edit',$3,'complete',$4,$3,$5,$6,$7)`,
+        [jobId, id, notes, event('complete'), Date.now(), { ...blueprint, architecture: undefined }, blueprint.architecture])
+        await saveVersion(db, destination.project, jobId, { ...result, notes })
+        return { project: await project(db, owner, id, false), created: true }
+      })
+    },
     async fork(owner: string, id: string, versionId: string, input: ForkProject) {
       return txn(async db => {
         const source = await project(db, owner, id)
@@ -241,15 +274,9 @@ export async function openStore(schema = 'public') {
         const { title, revision, dataRevision } = input
         const signature = { sourceId: source.id, versionId: version.id, title, revision, dataRevision }
         // Reserve the destination before checking revisions so retries survive later source edits.
-        const copy = (await db.query<Project>(`INSERT INTO projects(owner,id,title,prompt,created_at,updated_at,fork_request)
-          VALUES ($1,$2,$3,$4,$5,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
-        [owner, input.id, title, source.prompt, Date.now(), signature])).rows[0]
-        if (!copy) {
-          const existing = (await db.query<Project>(`SELECT ${projects} FROM projects
-            WHERE owner=$1 AND id=$2 AND fork_request=$3::jsonb`, [owner, input.id, signature])).rows[0]
-          if (!existing) throw conflict()
-          return { project: existing, created: false }
-        }
+        const destination = await reserveCopy(db, owner, input.id, title, source.prompt, signature)
+        if (!destination.created) return destination
+        const copy = destination.project
         if (source.revision !== revision) throw conflict()
         if (dataRevision !== null) {
           const data = (await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])).rows[0]
