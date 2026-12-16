@@ -1,0 +1,14 @@
+.st-media{min-width:0;overflow-wrap:anywhere}
+.st-media .reading{max-width:38em;margin:auto;line-height:1.9}
+.st-media .reading h4{border-inline-start:3px solid;padding-left:.7em;margin:1.5em 0 .5em}
+.st-media .reading p{margin:.65em 0;white-space:pre-wrap}
+.st-media .sheet{display:flex;flex-direction:column;gap:1.3em;min-height:20rem;padding:clamp(16px,5%,36px);border-radius:18px;color:#183934;background:radial-gradient(circle at 94% 0,#f7bc65 0 14%,transparent 14.3%),linear-gradient(145deg,#fff6de,#cbe4da)}
+.st-media .alternate{background:radial-gradient(circle at 8% 100%,#fff4 0 26%,transparent 26.3%),linear-gradient(135deg,#234541,#145969);color:white}
+.st-media .sheet h3{font:700 1.65em/1.4 serif;color:inherit;margin:0}
+.st-media .sheet .row{padding-right:22%;letter-spacing:.08em}
+.st-media .copy{margin-top:auto;line-height:1.8;white-space:pre-wrap}
+.st-media .copy strong{font-size:1.2em}
+.st-media .cinema{color:#fff;background:linear-gradient(155deg,#434464,#101726 78%);min-height:16rem}
+.st-media .cinema .copy{text-align:center}
+.st-media input[type=range],.st-media progress{width:100%;min-width:0;padding:0;accent-color:#399e93}
+.st-media progress{height:5px}
