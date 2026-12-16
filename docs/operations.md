@@ -12,6 +12,20 @@
 
 普通源码包和主仓库默认使用 atoms-demo。项目名以 shell 导出值或默认值为准，只加载本目录普通 .env 文件。不要沿用其他树的 shell 环境或指定 COMPOSE_ENV_FILES、COMPOSE_FILE。三个入口都要求 Web 的有效 UID:GID 与当前普通用户一致。关联工作树（.git 是文件）须在 shell 导出独立的 COMPOSE_PROJECT_NAME。并行实例还要分别设置空闲的 PORT、PG_LOCAL_PORT，所有终端保持一致。优先使用前台 `pnpm agent`。单实例可用 `sh scripts/start-agent.sh`，它检查固定用户单元的工作目录、bridge/codex-exec.sh 执行位和 Codex 登录，只准备套接字目录。其他目录占用单元时请保留原进程。
 
+## 只读就绪检查
+
+在源码根目录使用 Node 24。按本树实际端口导出 PORT（默认 5173），如使用自定义前台套接字，设置 BRIDGE_SOCKET（默认 .local/bridge/agent.sock）。命令不会加载 .env。
+
+| 命令 | 通过条件 |
+| --- | --- |
+| `node scripts/doctor.ts --bridge-only` | 建栈前仅查本机 Unix 套接字 GET /ready。要求 HTTP 200、正文严格为 local、x-atoms-protocol 与 shared/limits.ts 一致、x-atoms-availability 为 ready。 |
+| `node scripts/doctor.ts` | 同时要求上述 bridge 检查和 127.0.0.1 上 GET /api/health 返回 HTTP 200、status 为 ok、provider 为 local、availability 为 ready、generation 为 true。 |
+| `node scripts/doctor.ts --basic` | 仅查基础 Web，要求 HTTP 200、status 为 ok、provider 和 availability 均为 disabled、generation 为 false。 |
+
+每项最多等待 2.5 秒，响应体上限 4096 字节，不跟随重定向。退出码 0 表示所选检查通过，1 表示未就绪，2 表示参数或端口错误。Web 不可达时核对本树端口和容器启动状态。HTTP 200 仍可能表示忙碌、登录失效、额度受限或协议不兼容。检查只反映当前服务声明，不验证实际模型调用或未来可用额度。
+
+固定单元始终使用本目录默认套接字。同目录单元已运行时只执行 bridge 就绪检查。协议不匹配时先确认无在途任务，再按升级流程配套更新。单元未运行但套接字路径已存在时拒绝启动，请核实前台进程或残留文件，不要自动删除。串行启动，避免与前台进程同时抢占套接字。
+
 ## 原地升级
 
 1. 暂停新请求，等待生成完成，备份数据库并妥善保留原目录、项目名、卷和配套的 .local/pg-password。本地生成模式按 README 升级宿主 bridge，再运行对应的受保护入口，检查 Web 健康和 bridge 就绪状态。
