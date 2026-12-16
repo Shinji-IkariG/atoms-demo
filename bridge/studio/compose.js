@@ -52,9 +52,9 @@ function compose(s) {
     ]
   }
   const seed = doc || params
-  const initial = s.fmt(seed.format || cfg.formats[0].id)
+  const initial = cfg.formats.find(f=>f.id===seed.format) || cfg.formats[0]
   const key = JSON.stringify([brand.id, doc ? [doc.id, doc.updated] :
-    [params.format, params.title, params.brief, params.text]])
+    [params.format, params.title, params.brief, params.text,params.signalId,params.topicId,params.parentId]])
   // Session memory only. Never put unfinished work in the saved library.
   const drafts = compose.drafts || (compose.drafts = new Map())
   const restored = drafts.get(key)
@@ -194,6 +194,9 @@ function compose(s) {
       return s.notify('请填写正文后再审定', 'error')
     }
     const record = { ...doc, id: doc ? doc.id : s.uid(), brandId: brand.id,
+      ...(!doc && s.docs.some(d=>d.id===params.parentId) ? {parentId:params.parentId} : {}),
+      ...(!doc && s.db.topics.some(t=>t.id===params.topicId && t.brandId===brand.id) ? {topicId:params.topicId} : {}),
+      ...(!doc && s.signals.some(t=>t.id===params.signalId) ? {signalId:params.signalId} : {}),
       format: format.id, title: data.title.trim(), brief: brief(),
       text: data.text, status, updated: Date.now() }
     const docs = doc ? s.db.docs.map(d => d.id === doc.id && d.brandId === brand.id

@@ -47,7 +47,7 @@ function library(s) {
     const hint = muted(active?.hint || '原格式已停用。请选择当前格式另存为新稿。');
     const createDraft = btn(active ? '创建新稿' : '另存为新稿', () => {
       if (current(target.value)) s.go('compose', {
-        format: target.value, title: doc.title, brief: doc.brief, text: doc.text
+        format: target.value, title: doc.title, brief: doc.brief, text: doc.text, parentId:doc.id, topicId:doc.topicId
       });
     }, 'secondary', { disabled: !active });
     target.addEventListener('change', () => {
@@ -56,9 +56,19 @@ function library(s) {
       createDraft.disabled = !selected;
     });
     const docId = doc.id;
+    const from = docs.find(d=>d.id===doc.parentId);
+    const topic = cfg.topicsDesk && s.db.topics.find(t=>t.brandId===brand.id && t.id===doc.topicId);
+    const children = docs.filter(d=>d.parentId===docId);
     main.append(box('stack lib-detail',
       box('row', btn('返回内容库', back), el('span', { class: 'eyebrow' }, brand.name)),
       box('panel stack', meta(doc), el('h2', {}, heading(doc)),
+        (topic || from || children.length>0) && box('row',
+          topic && btn('选题 · '+topic.question,()=>s.go('topics',{topicId:topic.id})),
+          from && btn('来源 · '+label(from.format),()=>s.go('library',{docId:from.id})),
+          children.map(child=>btn('衍生稿 · '+label(child.format)+' · '+heading(child),()=>s.go('library',{docId:child.id})))),
+        active && doc.format==='script' && current('video') && btn('从脚本制作分镜',()=>s.go('compose',{
+          format:'video',title:doc.title+' · 分镜',brief:doc.brief,text:doc.text,parentId:doc.id,topicId:doc.topicId
+        })) ,
         doc.brief.trim() && box('stack', el('strong', {}, '创作要求'), box('lib-text', doc.brief)),
         box('row',
           active && btn('打开编辑', () => s.go('compose', { docId }), 'primary'),

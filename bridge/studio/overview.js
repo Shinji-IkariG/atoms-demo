@@ -107,6 +107,8 @@ function overview(s) {
       el('div', { class: 'ov-next stack' }, heading('下一步'), nextStep())
     ),
     panel(heading('新建稿件'),
+      cfg.topicsDesk && row(btn('从选题库开始',()=>s.go('topics')),
+        note(s.db.topics.filter(t=>t.brandId===brand.id).length+' 个选题可用')),
       el('div', { class: 'ov-formats' }, cfg.formats.map(f =>
         el('div', { class: 'stack' }, btn('写' + f.label, () => start(f)), note(f.hint)))),
       cfg.topics.length ? row(note('选题参考'), cfg.topics.map(topic =>

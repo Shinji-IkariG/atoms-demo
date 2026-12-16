@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { sourceFiles, type SourceFiles } from '../../shared/contracts.ts'
 import { parseStudio, type StudioConfig } from './spec.ts'
+import type { Selection } from './selection.ts'
 
 // This list is entirely host-owned. Model input controls data, never module paths.
-const modules = ['overview','brands','compose','library','calendar','insights','assist','media'] as const
+const modules = ['overview','brands','topics','compose','library','calendar','insights','assist','media'] as const
 const read = (name:string) => readFileSync(new URL(name, import.meta.url), 'utf8')
 const parts = new Map(modules.map(k => [k, { js:read(k+'.js'), css:read(k+'.css') }]))
 const mount = read('mount.js')
@@ -11,12 +12,13 @@ const theme = read('theme.css')
 const signature = '/* editorial components v1 */\n;(()=>{\n"use strict"\nconst config = '
 const escapeText = (s:string) => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 
-function shell(cfg:StudioConfig) {
+function shell(cfg:StudioConfig, topicsDesk:boolean) {
   const name = escapeText(cfg.title)
   const entity = escapeText(cfg.entity)
   const pages = [
     ['overview','概览','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
     ['brands',entity+'档案','M4 21V5h11v16M15 10h5v11M2 21h20M8 9h3M8 13h3M8 17h3'],
+    ...(topicsDesk ? [['topics','选题库','M4 4h16v12H9l-5 4zM8 8h8M8 12h5']] : []),
     ['compose','创作中心','M4 15v5h5L21 8l-5-5zM13 6l5 5M4 20l5-1'],
     ['library','内容库','M4 4h5v16H4zM12 6l5-2 4 15-5 1zM4 15h5'],
     ...(cfg.calendar ? [['calendar','营销日历','M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M7 14h2M12 14h2M7 17h2']] : []),
@@ -40,24 +42,30 @@ function shell(cfg:StudioConfig) {
   ].join('\n')
 }
 
-export function compileStudio(input:StudioConfig): SourceFiles {
+export function compileStudio(input:StudioConfig, topicsDesk=false): SourceFiles {
   const cfg = parseStudio(input)
-  const selected = modules.filter(k=> k==='assist' ? cfg.ai : k==='calendar' ? cfg.calendar :
+  const selected = modules.filter(k=> k==='topics' ? topicsDesk : k==='assist' ? cfg.ai : k==='calendar' ? cfg.calendar :
     k==='insights' ? cfg.insights : true)
   const routes = selected.filter(k=>k!=='assist' && k!=='media')
-  const js = [signature+JSON.stringify(cfg)+';',mount,...selected.map(k=>parts.get(k)!.js),
-    'studioMount(config, {'+routes.join(',')+'}, media, '+(cfg.ai?'assist':'null')+')','})()'].join('\n')
+  const js = [signature+JSON.stringify({studio:cfg,topicsDesk})+';',mount,...selected.map(k=>parts.get(k)!.js),
+    'studioMount({...config.studio,topicsDesk:config.topicsDesk}, {'+routes.join(',')+'}, media, '+(cfg.ai?'assist':'null')+')','})()'].join('\n')
   const css = [theme,':root {--accent:'+cfg.accent+'}', ...selected.map(k=>parts.get(k)!.css)].join('\n')
-  return sourceFiles.parse({html:shell(cfg), css, js})
+  return sourceFiles.parse({html:shell(cfg,topicsDesk), css, js})
 }
 
 // Never regenerate over a hand-edited app. Only recognize an exact, reproducible composition.
-export function readStudio(files: SourceFiles | null | undefined): StudioConfig | null {
+export function readComposition(files: SourceFiles | null | undefined): Selection | null {
   if(!files?.js.startsWith(signature)) return null
   try {
     const line = files.js.slice(signature.length).split(';\n',1)[0]!
-    const cfg = parseStudio(JSON.parse(line))
-    const canonical = compileStudio(cfg)
-    return canonical.html===files.html && canonical.css===files.css && canonical.js===files.js ? cfg : null
+    const {studio,topicsDesk} = JSON.parse(line)
+    if (typeof topicsDesk!=='boolean') return null
+    const cfg = parseStudio(studio)
+    const canonical = compileStudio(cfg,topicsDesk)
+    return canonical.html===files.html && canonical.css===files.css && canonical.js===files.js ? {studio:cfg,topicsDesk} : null
   } catch { return null }
+}
+
+export function readStudio(files:SourceFiles|null|undefined) {
+  return readComposition(files)?.studio ?? null
 }

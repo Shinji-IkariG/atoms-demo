@@ -2,12 +2,12 @@ function studioMount(cfg, routes, preview, assistant) {
   const $ = selector => document.querySelector(selector)
   const base = $('#studio'), picker = $('#studio-context'), status = $('#st-status')
   const key = 'editorialWorkspace1'
-  let db = {brands:[],docs:[],tasks:[],signals:[],active:''}
+  let db = {brands:[],docs:[],tasks:[],signals:[],topics:[],active:''}
   let invalid = false
   try {
     const snapshot = window.appStore.get(key, null)
     if (snapshot !== null) {
-      if (!snapshot || !['brands','docs','tasks','signals'].every(k =>
+      if (!snapshot || !['brands','docs','tasks','signals',...('topics' in snapshot?['topics']:[])].every(k =>
         Array.isArray(snapshot[k]) && snapshot[k].every(x => x && typeof x.id === 'string'))) throw Error()
       db = {...db,...snapshot}
     }
@@ -108,7 +108,7 @@ function studioMount(cfg, routes, preview, assistant) {
     const s = {cfg, main, brand, page:target, params, get db(){return db},
       get docs(){return db.docs.filter(mine)}, get tasks(){return db.tasks.filter(mine)},
       get signals(){return db.signals.filter(mine)}, live, el,btn,field,empty,uid,today,share,confirm,
-      fmt:id=>cfg.formats.find(item=>item.id===id) || cfg.formats[0],
+      fmt:id=>cfg.formats.find(item=>item.id===id) || (id ? {id,label:'已停用格式 · '+id,hint:''} : cfg.formats[0]),
       onLeave:fn=>live() && cleanup.push(fn),
       markDirty:value=>{ if(live()) dirty = !!value },
       commit:(next,msg)=>live() && commit(next,msg), notify:(text,kind)=>live() && notify(text,kind),

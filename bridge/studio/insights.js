@@ -82,7 +82,7 @@ function insights(s) {
       record.note && '引用备注（待核对）：' + record.note
     ].filter(Boolean).join('\n')
     s.go('compose', {
-      format: s.cfg.formats[0].id, brief,
+      format: s.cfg.formats[0].id, brief, signalId:record.id,
       title: record.question.replace(/\s+/g, ' '), text: ''
     })
   }
