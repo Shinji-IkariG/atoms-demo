@@ -132,6 +132,28 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
   }
 }
 
+const effectGuide = 'Report changesLinkedRecords as true only when one requested action must also change another independent record, balance, occupancy or waitlist and failure must leave both sides unchanged. Use false for a single record edit, derived displays, read-only exports or clarification. Report the required effect even if implementation is incomplete. Do not add features.'
+
+async function composeBuild(brief:AgentBrief, ask:Ask, deep:boolean) {
+  const base = schemaFor('build')
+  const prompt = promptFor(brief)
+  const effort = deep ? 'medium' : 'low'
+  if (brief.current || brief.selection) {
+    return {raw:await ask(prompt,base,effort,'compose'), changesLinkedRecords:false}
+  }
+  const schema = {
+    ...base, required:[...base.required,'changesLinkedRecords'],
+    properties:{...base.properties, changesLinkedRecords:{type:'boolean'}},
+  }
+  const raw = await ask(effectGuide + '\n' + prompt,schema,effort,'compose')
+  try {
+    const {changesLinkedRecords,...decision} = JSON.parse(raw)
+    return {raw:JSON.stringify(decision), changesLinkedRecords:changesLinkedRecords === true}
+  } catch {
+    throw Error('Invalid model response')
+  }
+}
+
 export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSignal, notify:Checkpoint=()=>{}):Promise<AgentResult> {
   let calls=0
   const remaining=()=>5-calls
@@ -176,12 +198,12 @@ export async function createProduct(brief:AgentBrief, turn:Ask, signal:AbortSign
   // An approved multi-format workflow still needs implementation and review
   // when the studio cannot express it, even if its description is brief.
   const deep=tryStudio || scopeShape(brief) || (!brief.selection && needsEditorialWorkflow(brief))
-  const raw=await ask(promptFor(brief),schemaFor(brief.kind),deep?'medium':'low','compose')
+  const {raw,changesLinkedRecords}=await composeBuild(brief,ask,deep)
   const result=normalizeDecision(brief,raw)
   if (!('files' in result)) return result
   const built=agentBuild.parse(result)
   const pause=executionPause(brief,built.blueprint)
   if (pause) return pause
-  const review = deep || needsProductReview(brief,built.blueprint) || needsRevisionReview(brief)
+  const review = deep || needsProductReview(brief,built.blueprint) || needsRevisionReview(brief) || changesLinkedRecords
   return review ? improve(brief,built,ask,signal,remaining) : validate(built)
 }
