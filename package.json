@@ -17,8 +17,9 @@
     "check": "pnpm typecheck && pnpm test && pnpm test:e2e",
     "setup:local": "node scripts/prepare.ts",
     "agent": "node bridge/main.ts",
-    "db:up": "node scripts/prepare.ts && docker compose -f compose.yaml -f compose.local.yaml up -d --wait db",
-    "local:up": "node scripts/prepare.ts && docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait",
+    "db:up": "node scripts/compose.ts db",
+    "workspace:up": "node scripts/compose.ts workspace",
+    "local:up": "node scripts/compose.ts local",
     "migrate:legacy": "node scripts/migrate.ts"
   },
   "dependencies": {
