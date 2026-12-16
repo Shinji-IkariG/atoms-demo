@@ -18,6 +18,7 @@
     "setup:local": "node scripts/prepare.ts",
     "agent": "node bridge/main.ts",
     "db:up": "node scripts/compose.ts db",
+    "workspace:up": "node scripts/compose.ts workspace",
     "local:up": "node scripts/compose.ts local",
     "migrate:legacy": "node scripts/migrate.ts"
   },
