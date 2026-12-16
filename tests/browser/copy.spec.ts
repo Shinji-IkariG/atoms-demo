@@ -7,9 +7,12 @@ const content = (p: Page) => frame(p).locator('output')
 const dataLabel = '复制当前已保存的应用数据'
 async function save(p:Page, value:string) {
   await frame(p).getByLabel('待保存').fill(value)
-  const done = p.waitForResponse('**/projects/*/data')
-  await frame(p).getByRole('button', { name:'保存' }).click()
-  await done
+  const done = p.waitForResponse(r => r.request().method() === 'PUT' && /\/projects\/[^/]+\/data$/.test(r.url()))
+  const submit = frame(p).getByRole('button', { name:'保存' })
+  if (await p.evaluate(() => navigator.maxTouchPoints > 0)) await submit.tap()
+  else await submit.click()
+  expect((await done).status()).toBe(200)
+  await expect(content(p)).toHaveText(value)
   await expect(p.getByText('数据已保存')).toBeVisible()
 }
 async function begin(page: Page) {
@@ -46,6 +49,8 @@ test('复制历史版只带选中代码，默认空数据，原版仍可修改',
   await expect(content(child)).toBeEmpty()
   await expect(button(child,'版本历史')).toContainText('v1')
   await save(child,'单独的内容')
+  await child.reload()
+  await expect(content(child)).toHaveText('单独的内容')
   await child.close()
   await page.getByTitle('关闭版本历史').click()
   await page.reload()
@@ -98,4 +103,29 @@ test('复制数据冲突时阻止旧快照创建后续项目', async ({page}) =>
   await page.reload()
   await expect(content(page)).toHaveText('其他保存')
   expect((await (await page.request.get('/api/projects')).json()).projects).toHaveLength(1)
+})
+
+test('自动检查出现提醒时预览和保存按钮保持原位', async ({page}) => {
+  const gate = Promise.withResolvers<void>()
+  await page.route('**/versions/*/verification', async route => {
+    await gate.promise
+    await route.continue()
+  })
+  await page.goto('/')
+  await compose(page).fill('断言失败')
+  await button(page,'开始构建').click()
+  const notice = page.locator('.check-notice')
+  const preview = frame(page).owner()
+  const submit = frame(page).getByRole('button', { name:'保存' })
+  const boxes = () => Promise.all([notice.boundingBox(), preview.boundingBox(), submit.boundingBox()])
+  await expect(submit).toBeVisible()
+  await expect(notice).toContainText('正在检查')
+  const before = await boxes()
+  try {
+    await save(page,'检查中保存')
+  } finally {
+    gate.resolve()
+  }
+  await expect(notice).toContainText('实际结果与预期不符')
+  expect(await boxes()).toEqual(before)
 })
