@@ -1,3 +1,4 @@
+import { channelMismatch } from './studio/channel-requirement.ts'
 import type { Blueprint } from '../shared/intent.ts'
 import type { AgentBrief } from '../shared/contracts.ts'
 import { MAX_AI_INPUT, MAX_AI_INSTRUCTION, MAX_AI_OUTPUT } from '../shared/limits.ts'
@@ -71,6 +72,19 @@ function missingGate(parts: string[], evidence: string[]) {
   return false
 }
 
+// A revision can describe the resulting permissions without repeating the
+// instruction to preserve everything else. Require the edited grant itself.
+function reflectedGrant(parts: string[], audience: string) {
+  return parts.some(part => {
+    const grant = /^允许([^,。]{1,16}?)(查看|修改|编辑|删除|新增)(.+)$/.exec(part)
+    if (!grant) return false
+    return audience.split(/[,。;!]/).some(line => {
+      const [roles, action] = line.split(/(?:都|均)?(?:可以|可|能)/)
+      return roles?.split(/和|与|、|及/).includes(grant[1]!) && action === grant[2]! + grant[3]!
+    })
+  })
+}
+
 // Match within one step or check. A value on a different record, or a
 // verbatim copy in the goal, is weak evidence for an acceptance condition.
 export function dropsRequirement(instruction: string, effective: string, draft: Blueprint) {
@@ -78,6 +92,9 @@ export function dropsRequirement(instruction: string, effective: string, draft: 
   const lines = [...draft.steps, ...draft.checks, draft.storage, a?.flow, a?.recovery, ...(a?.modules ?? [])]
     .map(line => (line ?? '').normalize('NFKC').toLowerCase())
   const evidence = lines.map(line => line.replace(/\s/g, ''))
+  const audience = (a?.audience ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, '')
+  const scope = [draft.goal, ...draft.limits].flatMap(line =>
+    line.normalize('NFKC').toLowerCase().replace(/\s/g, '').split(/[,。;!\n]/))
   const counted = lines.map(line => new Set(counts(line)))
   for (const sentence of instruction.split(/[。;!\n]/)) {
     const acceptance = acceptanceLabel.test(sentence)
@@ -95,6 +112,12 @@ export function dropsRequirement(instruction: string, effective: string, draft: 
       const guarded = !bound && restriction.test(raw)
       const threshold = values.length && /限|超过|低于|大于|小于|达到|每|满|[<>]/.test(clause)
       if (!guarded && !acceptance && !bound && !threshold && !/重复|冲突/.test(clause)) continue
+      // Scope and role declarations cannot establish operational checks.
+      if (guarded && !acceptance && !values.length && !/重复|冲突/.test(clause)) {
+        if (/权限|查看|修改|编辑|删除|新增|访问|只读/.test(clause) && audience.split(/[,。;!]/).includes(clause)) continue
+        if (/^(?:其他|其余)权限(?:保持)?不变$/.test(clause) && reflectedGrant(parts, audience)) continue
+        if (/^(?:发布)?渠道:?仅限/.test(clause) && scope.includes(clause) && channelMismatch(raw, [])) continue
+      }
       const anchors = Array.from(clause.matchAll(/(?=(\p{Script=Han}{2}))/gu), match => match[1]!)
       const objects = counts(raw)
       if (!evidence.some((line, index) => {
