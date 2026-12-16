@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { onSaveKey, saveKey } from './ui.ts'
-import { ArrowUp, FilePlus2, LayoutTemplate, ListChecks, LoaderCircle, Palette, Paperclip, UsersRound, X } from 'lucide-react'
+import { ArrowUp, FilePlus2, LayoutTemplate, ListChecks, LoaderCircle, Palette, Paperclip, Sparkles, UsersRound, X } from 'lucide-react'
 import type { Mode } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { api, explain, projectURL, recall, remember } from './client.ts'
 import { ModeMenu } from './ModeMenu.tsx'
 import type { Theme } from './Styles.tsx'
+import { QuickExamples } from './QuickExamples.tsx'
 import { IdeaStarters } from './IdeaStarters.tsx'
 import './propose.css'
 
@@ -31,9 +32,9 @@ type Draft = {
   prompt: string, id: string, requestId?: string, kind?: Mode, sent?: string
 }
 type Props = {
-  ready: boolean, connected: boolean, service:string, theme?: Theme, remove: () => void
+  ready: boolean, samples:boolean, connected: boolean, service:string, theme?: Theme, remove: () => void
 }
-export function Composer({ ready, connected, service, theme, remove }: Props) {
+export function Composer({ ready, samples, connected, service, theme, remove }: Props) {
   const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
   const [mode, setMode] = useState<Mode>(() => recall('mode', 'build'))
   const [pending, setPending] = useState<Mode | 'draft'>()
@@ -128,8 +129,9 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
     }
   }
 
-  return <section className="hero" aria-labelledby="hero-title">
-    <img className="art" src="/workbench.svg" width="256" height="117" alt=""/>
+  return <>
+  <section className="hero" aria-labelledby="hero-title">
+    <img className="art" src="/orbit.svg" width="210" height="86" alt=""/>
     <h1 id="hero-title">今天想做什么应用？</h1>
     <form className="composer" onSubmit={e => create('plan', e)} onKeyDown={e => onSaveKey(e, () => create('plan'))}>
       <div className="input-panel" onDragOver={e => e.preventDefault()} onDrop={e => {
@@ -141,7 +143,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <button type="button" aria-label="移除风格" onClick={remove}><X size={15}/></button>
         </div>}
         <textarea ref={field} aria-label="描述你的想法" id="new" rows={3} maxLength={MAX_PROMPT}
-          placeholder={mode === 'build' ? '描述你的想法，先一起确定方案…' : '告诉我目标，我会先拟一份可修改的计划…'}
+          placeholder={mode === 'build' ? '描述你的想法，谁会用它，想解决什么问题？' : '告诉我目标，我会先拟一份可修改的计划…'}
           value={draft.prompt} onChange={e => change(e.target.value)} readOnly={!!pending}/>
         <div className="composer-bar">
           <input ref={file} type="file" accept=".txt,.md" hidden onChange={e => importFile(e.target.files?.[0])}/>
@@ -150,7 +152,7 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           <ModeMenu home value={mode} change={switchMode} disabled={!!pending}/>
           <div className="create">
             <button className="tool as-draft" type="button" disabled={disabled} onClick={() => create('draft')} aria-label="创建草稿" title="仅保存草稿，不调用 AI">
-              {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={15}/>}存为草稿</button>
+              {pending === 'draft' ? <LoaderCircle className="spin" size={15}/> : <FilePlus2 size={16}/>}<span>存为草稿</span></button>
             <button type="button" className="tool direct-build" aria-label="开始构建" title="直接构建，关键操作不明确时可能先提问"
               disabled={disabled || !connected} onClick={() => create('build')}>
               {pending === 'build' && <LoaderCircle className="spin" size={15}/>}直接构建
@@ -163,21 +165,23 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
       </div>
       {value.length >= MAX_PROMPT - 500 && <div className="small">{value.length} / {MAX_PROMPT}</div>}
       {!pending && ready && connected && <p className="small proposal-note">
-        <kbd>{saveKey} + Enter</kbd> {label}，{mode === 'build' ? '批准后才构建' : '逐项编辑并确认后再构建'}。直接构建时，AI 可能先提问。
+        <span>{mode === 'build' ? '先看方案，确认后再生成应用' : '先编辑计划并回答问题，确认后再构建'}</span>
+        <kbd>{saveKey} + Enter</kbd>
       </p>}
       {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
       {error && <p role="alert" className="error">{error}{created && draft.id && <> <a href={projectURL(draft.id)}>打开已保存的项目查看进度</a></>}</p>}
       {!pending && !ready && <p className="small proposal-note" role="status">工作区尚未就绪，可以先填写需求。</p>}
       {!pending && ready && !connected && <p className="connection-warning" role="status">生成服务{service}。可以先存为草稿，稍后再生成。</p>}
-      <div className="guides" role="group" aria-label="补充需求">
-        {guides.map(({ label, prefix, icon: Icon }) =>
+      <div className={'guides' + (value ? '' : ' starters')} role="group" aria-label="补充需求">
+        {!value ? <IdeaStarters disabled={!!pending} onPick={prompt=>append(prompt,true)}/> : guides.map(({ label, prefix, icon: Icon }) =>
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>
             <Icon size={15}/>{label}
           </button>)}
         <button type="button" disabled={!!pending} aria-pressed={mode === 'plan'}
-          onClick={() => { switchMode('plan'); field.current?.focus() }}>帮我理清需求</button>
+          onClick={() => { switchMode('plan'); field.current?.focus() }}><Sparkles size={14}/>帮我理清需求</button>
       </div>
     </form>
-    {!draft.prompt.trim() && <IdeaStarters disabled={!!pending} onPick={prompt=>append(prompt,true)}/>}
   </section>
+  {ready && samples && <QuickExamples disabled={!!pending} draft={draft.prompt} append={prompt=>append(prompt,true)}/>}
+  </>
 }
