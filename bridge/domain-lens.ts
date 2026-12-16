@@ -37,6 +37,16 @@ export function domainLens(brief: AgentBrief): string {
   return promptGuidance(brief, true).lens
 }
 
+function changesAllocation(text: string) {
+  // Keep the action near its resource so unrelated modules do not combine.
+  return text.split(/[。！？；;，,.!?\n]|(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/).some(part => {
+    const reservation = /预约|预订|候补|占位|名额|席位|共享资源|排他时段|\b(?:bookings?|appointments?|reservations?|wait[ -]?lists?|shared resources?|time slots?)\b/.test(part)
+    const move = /换位|挪位|改期|改签|调换|换座|换时段|改约|移到|挪到|转移|互换|\b(?:move|swap|reschedule|reassign|transfer)\b/.test(part)
+    const hold = /(?:冻结|锁定|预占|占用|预留|锁住)\S{0,8}(?:库存|存货|名额|席位)|(?:库存|存货|名额|席位)(?:被|需|先|已|自动)?(?:冻结|锁定|预占|预留|锁住)|\b(?:freeze|lock|reserve|hold) (?:\w+ ){0,3}(?:inventory|stock|seats?|slots?)\b/.test(part)
+    return (reservation && move) || hold
+  })
+}
+
 function fullLens(text: string) {
   const hints: string[] = []
   if (hasWorkflow(text)) hints.push(workflowHint)
@@ -59,6 +69,9 @@ function fullLens(text: string) {
   if ((queue || booking) && (queue && booking || /登记|报名|名额|时段|满员|取消|排号|加入|管理|register|sign[ -]?up|join|slots?|capacity/.test(text))) {
     if (booking) hints.push('预约按资源与时段校验名额，确认才占用，取消只释放一次。验证满额时不会超订。')
     if (queue) hints.push('候补登记按同一对象和登记凭证防重复，匿名时不收集身份信息，保留顺序与退出状态。若涉及名额，空缺按规则递补，候补与正式确认分开，验证退出者被跳过。')
+  }
+  if (changesAllocation(text)) {
+    hints.push('共享资源换位或冻结时，保存前按资源、时段或数量复核冲突与可用余量，冻结量不再可分配。新占用与旧占用的释放一并提交，失败保留原占用，撤销按原记录回退。验证并发争抢不超额、重试不重复释放。')
   }
   if (/客户|商机|销售线索|\b(?:crm|leads?|customers?|clients?)\b/.test(text)
     && /跟进|回访|联系记录|销售阶段|follow[ -]?up|pipeline/.test(text)) {
