@@ -31,7 +31,10 @@ async function mount(page: Page, flags: Record<string, boolean | undefined>) {
         document.querySelector('div').textContent = String(appAI.available)
         document.querySelector('form').onsubmit = run
         document.querySelector('#direct').onclick = run
-        document.querySelector('#later').onclick = () => setTimeout(run, 20)
+        document.querySelector('#later').onclick = () => setTimeout(async () => {
+          await run()
+          output.dataset.delayed = 'finished'
+        }, 20)
         run()
         setTimeout(() => document.querySelector('button').click(), 10)
       `,
@@ -43,6 +46,13 @@ async function mount(page: Page, flags: Record<string, boolean | undefined>) {
   const app = page.frameLocator('iframe[src="/sandbox"]')
   await expect(app.locator('output')).not.toBeEmpty()
   await previewPainted(page)
+  // A mocked clock can advance both animation frames before Chromium paints
+  // the cross-origin surface. Wait for real hit-testing without clicking.
+  const target = app.locator('#direct')
+  await expect.poll(async () => {
+    await target.hover()
+    return target.evaluate(el => el.matches(':hover'))
+  }).toBe(true)
   return app
 }
 const send = (page: Page, data: unknown) => page.evaluate(data => window.mockPort.postMessage(data), data)
@@ -110,6 +120,8 @@ test('直接点按可以申请，延迟调用被拒绝，等宿主超时后释�
   const output = app.locator('output')
   await app.locator('#later').click()
   await page.clock.fastForward(100)
+  await expect(output).toHaveAttribute('data-delayed', 'finished')
+  await expect(output).toContainText('请点击或按回车提交')
   expect(await requests(page)).toEqual([])
   await button.click()
   await expect.poll(() => requests(page)).toHaveLength(1)
