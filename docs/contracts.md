@@ -21,6 +21,17 @@
 
 HTTP 错误体为 `{ code, message }`。400 INVALID_REQUEST 表示请求格式或字段错误，401 SESSION_REQUIRED 表示需先建立工作区，403 BAD_ORIGIN 表示来源不允许，404 NOT_FOUND 覆盖非法路径 UUID 和不可见资源，409 CONFLICT 包括版本或修订冲突，413 TOO_LARGE 为请求体过大，422 INVALID_CODE 表示编辑的代码未过检查，503 UNAVAILABLE 包括服务不可用或生成关闭。
 
+## 在首页临时试用
+
+接口仅供本机模式使用，沿用同源、Cookie 会话及禁止缓存的限制。类型见 [trials.ts](../shared/trials.ts)。原有不带试用记录的副本请求保持兼容。
+
+| 请求 | 语义 |
+|---|---|
+| GET /projects/examples/:key/preview | 仅限 editorial、repair、cups。可附浏览器本地日期 day，格式 YYYY-MM-DD。返回内置源码、源码指纹、需求、步骤、检查点和独立虚构记录，不读取用户项目 |
+| POST /projects/from-example | 传 id 与 key 创建空副本。另传 trial 时须包含 revision 和 values。仅接受当前应用指纹，数据沿用工作区 100 KB JSON 上限。服务端从内置样例取代码，在同一事务创建首版及记录 |
+
+预览框没有同源权限或应用内生成授权。体验过程中表单和存储消息只进入当前内存。保存副本时的请求标识、来源和数据摘要用于幂等判断。相同请求重放返回 200，不同内容复用该标识返回 409。网页无权在复制请求中指定或替换应用源码。取消、关闭及从需求预填都不会保存试用数据。
+
 ## 应用内文本请求
 
 `POST /api/projects/:id/versions/:versionId/content` 使用独立的[内容契约](../shared/content.ts)。工作台提交新 UUID `id`、项目 `revision`、`confirmed:true`、`instruction` 和 `input`，单次等待 JSON `{id,text}`。指令、输入和输出分别最多 600、4000、6000 个 UTF-16 单元，保留空白，拒绝纯空白。重复 ID 在保留期内返回 409，不重放结果。能力关闭为 403，版本或修订冲突为 409，忙碌或限流为 429，服务不可用为 503，超时为 504。
