@@ -246,6 +246,26 @@ async function initialize(e) {
   const matchesSelector = Function.call.bind(Element.prototype.matches)
   const root = document.documentElement
   const bodyOf = getter(Document.prototype, 'body')
+  // Record structure before the generated script runs. Never send text nodes or values.
+  const originals = new WeakMap()
+  const original = originals.get.bind(originals)
+  const firstChild = getter(Node.prototype,'firstChild')
+  const lastChild = getter(Node.prototype,'lastChild')
+  const editedText = new WeakSet()
+  const mark = editedText.add.bind(editedText)
+  const wasEdited = editedText.has.bind(editedText)
+  function staticSource(el) {
+    const source = original(el)
+    if (!source?.text || firstChild(el) !== source.text || lastChild(el) !== source.text || wasEdited(source.text)) return false
+    // A reordered list may still produce the same selector for a different row.
+    for (let node = el; node && node !== root; node = parentOf(node)) {
+      for (let sibling = node; sibling; sibling = previous(sibling)) {
+        const saved = original(sibling)
+        if (!saved || saved.parent !== parentOf(sibling) || saved.previous !== previous(sibling)) return false
+      }
+    }
+    return true
+  }
   function target(event) {
     const node = eventTarget(event)
     if (node === root || node === document || node === window) return bodyOf(document)
@@ -427,7 +447,7 @@ async function initialize(e) {
       const selector = el && path(el)
       if (!selector) return send({type:'escape'})
       const tag = tagOf(el)
-      send({type:'selected', selector, tag:tag === '*' ? 'element' : tag})
+      send({type:'selected', selector, tag:tag === '*' ? 'element' : tag, staticText:staticSource(el)})
     } else if (e.target instanceof Element) {
       const link = e.target.closest('a')
       if (link && !link.getAttribute('href')?.startsWith('#')) e.preventDefault()
@@ -442,6 +462,16 @@ async function initialize(e) {
   style.textContent = files.css
   document.head.append(style)
   document.body.innerHTML = files.html
+  if (!checking && !e.data.historical) {
+    for (const el of document.querySelectorAll('body, body *')) {
+      const child = firstChild(el)
+      originals.set(el, { parent:parentOf(el), previous:previous(el),
+        text:child?.nodeType === Node.TEXT_NODE && lastChild(el) === child ? child : null })
+    }
+    new MutationObserver(records => {
+      for (const record of records) mark(record.target)
+    }).observe(bodyOf(document), { subtree:true, characterData:true })
+  }
   const script = document.createElement('script')
   script.textContent = files.js
   document.body.append(script)

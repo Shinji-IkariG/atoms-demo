@@ -100,11 +100,11 @@ export function Editor({ initial, standalone }: Props) {
   const editableTarget = active && selection && !past && !running && !changed && !textDraft && !pendingPlan &&
     (selection.selector === 'body' || selection.selector.startsWith('body > ')) ? selection : null
   function stageSelected(field:'css'|'html', value:string) {
-    if (!active || !editableTarget || !canPick) return
+    if (!active || !editableTarget || !canPick) return false
     const files = { ...active.files, [field]:field === 'css' ? active.files.css + '\n' + value + '\n' : value }
     if (files.html.length + files.css.length + files.js.length > MAX_SOURCE) {
       state.setError('暂存后的代码超出容量，请先精简内容。')
-      return
+      return false
     }
     state.setEdits(files)
     setEditTarget(field)
@@ -114,6 +114,7 @@ export function Editor({ initial, standalone }: Props) {
     setMobilePreview(true)
     setDesign(false)
     setTab('code')
+    return true
   }
   const inspecting = picking && canPick && tab === 'preview'
   useEffect(() => {
@@ -272,10 +273,10 @@ export function Editor({ initial, standalone }: Props) {
             </div>
             {textDraft && !past && <button className="tool design-entry" onClick={openDesign}>文字尚未暂存，返回修改</button>}
             {active && editableTarget && <section className="picked-tools" aria-label="修改选中元素">
-              <Suspense fallback={null}>
+              {editableTarget.staticText && <Suspense fallback={null}>
                 <LiteralEdit key={active.id + editableTarget.selector} html={active.files.html} selection={editableTarget}
                   disabled={!canPick || !!stylePreview} onEditing={setEditingText} onApply={html => stageSelected('html', html)}/>
-              </Suspense>
+              </Suspense>}
               <ElementStyle selection={editableTarget} disabled={!canPick || editingText} onPreview={setStylePreview}
                 onApply={css => stageSelected('css', css)}/>
               {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}

@@ -7,7 +7,7 @@ import type { AppState, Version } from '../../shared/contracts.ts'
 import { MAX_DATA } from '../../shared/limits.ts'
 import type { useAppData } from './useAppData.ts'
 
-export type Selection = { selector: string, tag: string }
+export type Selection = { selector: string, tag: string, staticText?: boolean }
 // Mirror the sandbox's structural steps and positive, five-digit maximum indices.
 const tags = new Set('body main header footer nav aside section article div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td form fieldset legend label button input select option textarea a img svg canvas video audio figure figcaption details summary dialog strong em b i small time code pre output progress hr br'.split(' '))
 function validSelection({ selector, tag }: Selection) {
@@ -74,7 +74,7 @@ export function Preview(props: Props) {
     if (msg.type === 'storage-full') setStorageError('应用数据已超过 100 KB，本次更改无法保存。')
     if (msg.type === 'escape') latest.current.onEscape()
     if (msg.type === 'selected' && latest.current.inspect && e.target === channel.current && validSelection(msg)) {
-      latest.current.onSelect({ tag: msg.tag, selector: msg.selector })
+      latest.current.onSelect({ tag: msg.tag, selector: msg.selector, staticText:msg.staticText === true })
     }
     if (msg.type !== 'save' || historical || !msg.values || Array.isArray(msg.values) || typeof msg.values !== 'object') return
     try {

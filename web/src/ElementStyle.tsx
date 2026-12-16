@@ -6,7 +6,7 @@ type Props = {
   selection: Selection
   disabled: boolean
   onPreview: (css: string) => void
-  onApply: (css: string) => void
+  onApply: (css: string) => boolean
 }
 
 // Keep in sync with Preview.validSelection and shared/sandbox.html.
@@ -88,12 +88,12 @@ function StylePanel({ selection, disabled, onPreview, onApply }: Props) {
             </button>
           })}
         </div>)}
+      <small>按页面位置应用样式。动态列表换序后，这个位置可能显示另一条内容。</small>
       <div className="element-style-actions">
         <button type="button" disabled={!css} onClick={() => update({})}>重置</button>
         <button type="button" disabled={!css} onClick={() => {
           if (css) {
-            onApply(css)
-            update(null)
+            if (onApply(css)) update(null)
           }
         }}>暂存到代码</button>
       </div>

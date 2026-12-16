@@ -10,7 +10,7 @@ type Props = {
   html: string
   disabled: boolean
   onEditing: (open:boolean) => void
-  onApply: (html: string) => void
+  onApply: (html: string) => boolean
 }
 
 // Only named HTML steps emitted by the sandbox can identify a source element.
@@ -72,8 +72,7 @@ export function LiteralEdit({ selection: { selector, tag }, html, disabled, onEd
         <div>
           <button type="button" disabled={disabled || !next || tooLong} onClick={() => {
             if (!next || disabled || tooLong) return
-            setDraft(null)
-            onApply(next)
+            if (onApply(next)) setDraft(null)
           }}>暂存文字到代码</button>
           <button type="button" onClick={() => setDraft(null)}>取消</button>
         </div>

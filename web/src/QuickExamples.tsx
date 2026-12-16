@@ -4,8 +4,8 @@ import { api, explain, projectURL, recall, remember } from './client.ts'
 import './quick-examples.css'
 
 const examples = [
-  { key:'drafts', title:'社区活动文案台', icon:PenLine, description:'填入活动材料，任选两种语气之一生成百字以内的招募文案，编辑后保存。' },
-  { key:'explain', title:'说明书问答', icon:BookOpen, description:'粘贴说明书原文并提问。回答附上原文，找不到答案时会明确说明。' },
+  { key:'drafts', title:'社区活动文案台', icon:PenLine, description:'让 AI 根据资料起草百字招募文案，也可以手写、编辑和保存。' },
+  { key:'explain', title:'说明书问答', icon:BookOpen, description:'贴入资料向 AI 提问。回答引用原文，找不到依据时会说明。' },
   { key:'cups', title:'陶杯验收簿', icon:Coffee, description:'AI 提取杯号和容量，手动修正后在本地判定是否合格。勾选已核对后才能保存。' },
   { key:'index', title:'发稿清单', icon:ClipboardList, description:'按日期排序、按标题搜索。全程使用本地逻辑，无需模型，不消耗 AI 用量。' },
 ] as const
