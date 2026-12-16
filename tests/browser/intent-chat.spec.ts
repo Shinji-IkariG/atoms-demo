@@ -71,9 +71,57 @@ for (const kind of ['build','plan','legacy']) {
     const accepted = page.waitForResponse('**/api/projects/*/jobs')
     await confirm.click()
     expect((await accepted).ok()).toBe(true)
+    if (isMobile) await expect(page.getByRole('button', { name:'对话', exact:true })).not.toContainText('待确认')
     expect(posts).toEqual([expect.objectContaining({
       kind:'build', instruction:'调整列表', selection:'#list', baseId:null,
       plan:'新目标\n补充内容' + (kind === 'build' ? '\n排序：时间\n分类：按颜色' : ''),
     })])
   })
 }
+
+test('保存代码后可查看旧计划草稿并手动追加到当前输入', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width:320, height:780 })
+  await page.goto('/')
+  await compose(page).fill('保存测试')
+  await page.getByLabel('开始构建').click()
+  const frame = page.frameLocator('iframe[title="应用预览"]')
+  await expect(frame.locator('h1')).toHaveText('测试页')
+  const id = randomUUID()
+  let posts = 0
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/jobs')) posts++ })
+  await page.route('**/api/projects/*/{workspace,edits}', async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.jobs.splice(1, 0, { ...json.jobs[0], id, baseId:json.jobs[0].id, kind:'plan', blueprint:{
+      goal:'原目标', steps:['添加'], storage:'本地', limits:[], checks:['可添加'],
+      questions:[{ question:'排序', choices:['时间','名称'] }],
+    } })
+    await route.fulfill({ response, json })
+  })
+  await page.reload()
+  await page.getByLabel('编辑计划').fill('修订目标')
+  await page.getByLabel('自定义答案 1').fill('按颜色')
+  const input = page.getByLabel('继续描述需求')
+  await input.fill('添加图标')
+  if (isMobile) await page.getByRole('button', { name:'工作区', exact:true }).click()
+  await page.getByRole('button', { name:'代码', exact:true }).click()
+  await page.getByLabel('源代码').press('Control+End')
+  await page.keyboard.insertText('<p>手动修改</p>')
+  await page.getByText('保存版本', { exact:true }).click()
+  await expect(frame.locator('p').filter({ hasText:'手动修改' })).toBeVisible()
+  if (isMobile) await page.getByRole('button', { name:'对话', exact:true }).click()
+  await expect(page.getByText('确认构建')).toHaveCount(0)
+  await page.getByText('查看计划', { exact:true }).click()
+  const draft = '修订目标\n排序：按颜色\n添加图标'
+  await expect(page.locator('.old-plan')).toContainText(draft)
+  const bring = page.getByText('带回输入框')
+  await input.fill('字'.repeat(6000))
+  await bring.click()
+  await expect(input).toHaveValue('字'.repeat(6000))
+  await expect(page.getByRole('alert')).toContainText('6000')
+  await input.fill('保留输入')
+  await bring.click()
+  await bring.click()
+  await expect(input).toHaveValue('保留输入\n\n' + draft)
+  expect(posts).toBe(0)
+})

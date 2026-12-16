@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { isProposal } from '../../shared/intent-view.ts'
-import { PlanCard, outline, usePlan } from './PlanCard.tsx'
+import { PlanCard, OldPlan, usePlan } from './PlanCard.tsx'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Selection } from './Preview.tsx'
 import { reportLabel } from './CheckPanel.tsx'
@@ -35,13 +35,14 @@ function Elapsed({ start }: { start: number }) {
 }
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection'>
 type Props = {
+  plan:ReturnType<typeof usePlan>,
   workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send, stop, view, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -59,9 +60,8 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
   const last = jobs.at(-1)
   const mayStage = running?.kind === 'build' && mode === 'build' && !selection
   const submitted = !!staged && jobs.some(job => job.id === staged.id)
-  const proposal = isProposal(last) && last?.baseId === project.activeId && !running ? last : undefined
-  const plan = usePlan(proposal)
-  const pendingPlan = !!proposal && !plan.draft.dismissed
+  const { proposal, pendingPlan } = plan
+  const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
   const text = pendingPlan ? plan.draft.extra : message
   const planHint = plan.overflow ? '超过 6000 字，请精简计划或补充'
     : message ? '原输入已暂存，退出计划后恢复' : '补充仅暂存，确认后才构建'
@@ -192,14 +192,17 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
                 onClick={() => send({ kind:isPlan ? 'plan' : 'build', instruction:job.instruction, plan:job.plan ?? undefined, selection:job.selection ?? undefined })}>
                 <RotateCcw size={14}/>重新发送</button>}
             </div> : pendingPlan && job === proposal ?
-              <PlanCard state={plan} disabled={disabled} bringDraft={message.trim() ? bringDraft : undefined}
+              <PlanCard state={plan} disabled={disabled} conflict={conflict} bringDraft={message.trim() ? bringDraft : undefined}
                 start={plan => send({ kind:'build', instruction:job.instruction, plan, selection:job.selection ?? undefined })}/> :
               isProposal(job) ? <>
                 {job === last && job.baseId !== project.activeId && <p>当前版本已变化，计划已失效，请重新发起。</p>}
-                <details className="old-plan"><summary>查看计划<ChevronDown size={14}/></summary><p>{outline(job)}</p>
-                  {job.blueprint?.questions.map(q => <p key={q.question}>{q.question}</p>)}
-                </details>
-                {job === proposal && <button className="link" disabled={disabled} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>}
+                <OldPlan job={job} disabled={disabled || pendingPlan} bring={input => {
+                  if (!insert(input)) setIssue('带回后超过 6000 字，请先精简输入内容。')
+                }}/>
+                {job === proposal && <>
+                  {conflict && <p role="alert">已选 {conflict}，请先移除再恢复原计划（{job.selection || '未选元素'}）。</p>}
+                  <button className="link" disabled={disabled || !!conflict} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>
+                </>}
               </> : <p className="answer">{job.notes}</p>}
             {version && <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
@@ -259,7 +262,7 @@ export function Chat({ workspace, onIdea, disabled, selection, clear, send, stop
         </dialog>
       </div>}
       <div className="reply-panel">
-        {!pendingPlan && selection && <div className="selection-chip"><MousePointer2 size={13}/>
+        {(!pendingPlan || conflict) && selection && <div className="selection-chip"><MousePointer2 size={13}/>
           <span title={selection.selector}>已选择 &lt;{selection.tag}&gt;</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
         <textarea aria-label="继续描述需求" ref={field} maxLength={pendingPlan ? undefined : MAX_PROMPT} value={text}

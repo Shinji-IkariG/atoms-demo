@@ -14,3 +14,5 @@
 .plan-card [role=alert] { color:#a32b35; }
 .plan-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .reply-panel .plan-add { margin-left:auto; }
+.plan-badge { color:#5142c5; background:#eeeaff; padding:2px 5px; border-radius:6px; font-size:12px; }
+.old-plan p,.plan-card p,.agent [role=alert] { overflow-wrap:anywhere; white-space:pre-wrap; }
