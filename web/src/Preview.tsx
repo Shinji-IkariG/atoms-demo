@@ -25,7 +25,16 @@ function validSelection({ selector, tag }: Selection) {
   return tag === leaf
 }
 
+// Keep the single-rule grammar identical in Preview.tsx and sandbox.html.
+const step = String.raw`(?:(?:${[...tags].join('|')})(?::nth-of-type\([1-9]\d{0,4}\))?|:nth-child\([1-9]\d{0,4}\))`
+const hex = '#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?'
+const lengthPx = '(?:0|[0-9]{1,3}px)'
+const declaration = String.raw`(?:(?:background-color|color|border-color)\s*:\s*${hex}|border-radius\s*:\s*${lengthPx}|box-shadow\s*:\s*(?:none|(?:${lengthPx}\s+){3}${hex}))`
+const styleRule = new RegExp(String.raw`^\s*(${step}(?: > ${step})*)\s*\{(?:\s*${declaration}(?:\s*!important)?\s*;)+\s*\}\s*$`)
+const matchStyle = RegExp.prototype.exec.bind(styleRule)
+
 type Props = {
+  stylePreview?: string,
   projectId:string, projectTitle:string, revision:number, contentGrant:boolean, contentEnabled:boolean,
   version: Version, data: AppState, historical: boolean, inspect: boolean,
   onSelect: (selection: Selection) => void, onEscape: () => void, onReload: () => void,
@@ -99,6 +108,12 @@ export function Preview(props: Props) {
     }
   }, [])
   useEffect(() => { channel.current?.postMessage({ type:'inspect', active: inspect }) }, [inspect, ready])
+  useEffect(() => {
+    if (!ready || historical) return
+    const css = props.stylePreview
+    const selector = !inspect && typeof css === 'string' && css.length <= 1200 && matchStyle(css)?.[1]
+    channel.current?.postMessage({ type:'style-preview', css:selector && selector.length <= 260 ? css : '' })
+  }, [ready, historical, inspect, props.stylePreview])
   return <div className="frame-root">
     {content.dialog && <ContentConsent projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
     <iframe ref={frameRef} title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
