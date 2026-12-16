@@ -6,7 +6,7 @@ import type { Workspace } from '../shared/contracts.ts'
 import { setup } from './support/db.ts'
 import { fixture } from './support/fixture.ts'
 
-for (const key of ['drafts', 'explain'] as const) {
+for (const key of ['drafts', 'explain', 'cups', 'index'] as const) {
   test(key + ' creates one editable version without generation even on concurrent retries', async t => {
     let calls = 0
     async function unexpected(): Promise<never> { calls++; throw Error('unexpected generation') }
@@ -35,7 +35,7 @@ for (const key of ['drafts', 'explain'] as const) {
     assert.equal(w.active.id, job.id)
     assert.equal(w.active.number, 1)
     assert.equal(w.active.notes, job.notes)
-    assert.equal(w.active.contentAI, true)
+    assert.equal(!!w.active.contentAI, key !== 'index')
     assert.deepEqual(w.active.files, result.files)
     assert.deepEqual(w.active.scenario, result.scenario)
     assert.deepEqual(w.active.suggestions, result.suggestions)

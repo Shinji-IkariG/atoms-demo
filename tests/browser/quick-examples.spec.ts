@@ -1,7 +1,8 @@
 import { compose, expect, test } from './session.ts'
 
-for (const [key, title] of [['drafts', '社区活动文案台'], ['explain', '说明书问答']] as const) {
+for (const [key, title] of [['drafts', '社区活动文案台'], ['explain', '说明书问答'], ['cups', '陶杯验收簿'], ['index', '发稿清单']] as const) {
   test(title + '仅在选择后创建副本，响应丢失可重试', async ({ page }) => {
+    if (key === 'index') await page.setViewportSize({ width: 360, height: 480 })
     const requests: { id: string, key: string }[] = []
     await page.route('**/api/health', route => route.fulfill({
       json: { provider:'local', availability:'ready', generation:true },
@@ -23,6 +24,9 @@ for (const [key, title] of [['drafts', '社区活动文案台'], ['explain', '�
     await entry.click()
     const dialog = page.getByRole('dialog', { name:'试用已生成应用' })
     await expect(dialog).toContainText('不消耗构建次数')
+    await expect(dialog.locator('.quick-choice')).toHaveCount(4)
+    await expect(dialog).toContainText('每次调用 AI 都需你确认')
+    await expect(dialog).toContainText('无需模型')
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()

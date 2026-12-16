@@ -83,7 +83,7 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     if (!project) throw missing()
     res.json({ project })
   })
-  const fromExample = z.strictObject({ id: z.uuid(), key: z.enum(['drafts', 'explain']) })
+  const fromExample = z.strictObject({ id: z.uuid(), key: z.enum(['drafts', 'explain', 'cups', 'index']) })
   router.post('/projects/from-example', async (req, res) => {
     if (runner.generator.mode !== 'local') throw missing()
     const { id, key } = body(fromExample, req.body)

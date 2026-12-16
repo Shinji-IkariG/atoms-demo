@@ -1,6 +1,9 @@
+import { otherExamples } from './additional-examples.ts'
+
 // Generated in a private acceptance run from synthetic prompts. No session, history or data.
 // In the reading sample, the clear step checks the still-visible question input.
 export const verifiedExamples = {
+  ...otherExamples,
   "drafts": {
     "prompt": "我们社区工作室要做个活动文案工作台。每次运营同事贴一段新的活动资料，选轻松或正式语气，点一下就让 AI 取一个标题、写一段不超过 100 字的招募文案。只能按这次的资料写。能看草拟结果、手动改，觉得好再保存进草稿箱，重开还在。只做起草，不对外发送。",
     "result": {
