@@ -5,12 +5,12 @@ import { revisionSummary } from './revision.ts'
 import './planning-now.css'
 import './activity-state.css'
 
-export function PlanningNow({ job }: { job: Job }) {
+export function PlanningNow({ job, reconnecting }: { job: Job, reconnecting: boolean }) {
   if (job.kind !== 'plan' || job.status !== 'running') return null
-  return <RunningPlan key={job.id} job={job} />
+  return <RunningPlan key={job.id} job={job} reconnecting={reconnecting} />
 }
 
-function RunningPlan({ job }: { job: Job }) {
+function RunningPlan({ job, reconnecting }: { job: Job, reconnecting: boolean }) {
   const [now, setNow] = useState(() => Date.now())
   const [expanded, setExpanded] = useState(false)
   const [overflow, setOverflow] = useState(false)
@@ -37,7 +37,7 @@ function RunningPlan({ job }: { job: Job }) {
   return <section className="planning-now" aria-label="方案进度">
     <div className="planning-now-heading">
       <LoaderCircle size={19} aria-hidden="true"/>
-      <h3 role="status">{title}</h3>
+      <h3 role="status">{reconnecting ? '正在重新连接，上次状态为' : ''}{title}</h3>
       <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
     </div>
     <p className="activity-return">任务已提交，可以关闭页面。请在同一浏览器的 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
