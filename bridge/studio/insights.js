@@ -108,6 +108,7 @@ function insights(s) {
   const bound = () => el('input', { type: 'date', min: '0001-01-01', max: '9999-12-31',
     onInput: render, onChange: render })
   const start = bound(), end = bound()
+  const comparison = el('div', { class: 'week-comparison', 'aria-live': 'polite' })
   const summary = el('section', { class: 'stack', role: 'status', 'aria-label': '提及统计' })
   const list = el('div', { class: 'stack', tabindex: '-1' })
   const output = el('textarea', { readonly: true, rows: 10, 'aria-label': '提及复盘摘要' })
@@ -151,6 +152,7 @@ function insights(s) {
   function render() {
     const invalid = !start.validity.valid || !end.validity.valid
     if (invalid || (start.value && end.value && start.value > end.value)) {
+      comparison.replaceChildren()
       summary.replaceChildren(el('span', { role: 'alert' }, invalid
         ? '请填写有效日期，或清除筛选。' : '开始日期不能晚于结束日期。'))
       review.hidden = true
@@ -200,9 +202,14 @@ function insights(s) {
         el('div', { class: 'row' }, el('strong', { class: 'stat' }, item.total ? percent(item) : '样本不足'),
           item.total > 0 && el('span', {}, item.hits + ' / ' + item.total)))
     }
+    const sample = (label, item) => el('span', {}, label + ' ' +
+      (item.total ? item.hits + ' / ' + item.total : '无样本'))
+    comparison.replaceChildren(
+      el('strong', { class: 'week-delta' }, '本周较上周 ' + difference(last, current)),
+      el('span', {}, '手录提及率（提及数 / 回答总数）'),
+      el('div', { class: 'week-samples' }, sample('本周', current), sample('上周', last)))
     summary.replaceChildren(
-      el('div', { class: 'toolbar' }, el('h3', {}, '自然周提及率'),
-        el('strong', { class: 'week-delta' }, '本周较上周 ' + difference(last, current))),
+      el('h3', {}, '自然周提及率'),
       el('div', { class: 'week-rates' }, period('上周', last), period('本周', current)),
       el('p', { class: 'muted' }, '按设备本地日期，周一至周日，本周截至今天。仅统计当前' + s.cfg.entity +
         '筛选后的手工记录，含起止两天。提及率 = 已提及次数 / 回答总数，每条回答计一次，不自动监测排名。'),
@@ -219,6 +226,7 @@ function insights(s) {
       btn('添加回答', () => question.focus(), 'primary')),
     el('section', { class: 'panel stack' },
       el('div', { class: 'toolbar' }, el('h3', {}, '回答记录与提及统计'), btn('清除筛选', clearFilters)),
+      comparison,
       el('div', { class: 'signal-filters' },
         field('按问题或回答来源检索', search), field('来源筛选', origin),
         field('开始日期', start), field('结束日期', end)),

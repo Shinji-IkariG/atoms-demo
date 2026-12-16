@@ -58,3 +58,11 @@
 .st-insights .signal-review summary {cursor:pointer;font-weight:600;color:var(--action)}
 .st-insights .signal-review[open] summary {margin-bottom:12px}
 .st-insights .signal-review textarea {line-height:1.6;resize:vertical;font-variant-numeric:tabular-nums}
+.st-insights .week-comparison {
+  display:grid;
+  gap:4px;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.st-insights .week-comparison:empty {display:none}
+.st-insights .week-samples {display:flex;flex-wrap:wrap;gap:4px 16px;font-weight:600}
