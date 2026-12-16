@@ -38,7 +38,15 @@ export function exportPage(title: string, version: Version) {
     '<script>',
     'const bundle=' + bundle + ';document.title=bundle.title;',
     'const frame=document.querySelector("iframe"), out=document.querySelector("output");',
-    'let values={},fault=false; try{values=JSON.parse(localStorage.getItem(bundle.key)||"{}")}catch{}',
+    `let values={},fault=false,baseline,blocked="";
+    try{
+      baseline=localStorage.getItem(bundle.key);
+      const parsed=baseline===null ? {} : JSON.parse(baseline);
+      if(!parsed || typeof parsed!=="object" || Array.isArray(parsed))throw new Error();
+      values=parsed;
+    }catch{
+      blocked="无法读取原有本地数据，已停止保存。请先下载本页记录再刷新。";
+    }`,
     'frame.addEventListener("load",()=>{ const {port1,port2}=new MessageChannel();',
     'const protectedStorage="已阻止应用在加载时改写原有数据。请核对内容，再手动保存。";',
     `const receipt=document.querySelector("footer span");
@@ -52,8 +60,8 @@ export function exportPage(title: string, version: Version) {
     }
     function updateGuard(){
       // The frame can finish submitting before the host has persisted its snapshot.
-      if(draft)window.addEventListener("beforeunload",confirmLeave);
-      else if(pending===null)window.removeEventListener("beforeunload",confirmLeave);
+      if(draft || pending!==null)window.addEventListener("beforeunload",confirmLeave);
+      else window.removeEventListener("beforeunload",confirmLeave);
     }
     recovery.querySelector("button").onclick=()=>{
       if(pending===null)return;
@@ -69,6 +77,55 @@ export function exportPage(title: string, version: Version) {
       note.textContent=receipt.textContent="";
       out.textContent=message;
     }
+    if(blocked)showError(blocked);
+    let latest=0, revision=0, queue=Promise.resolve();
+    async function save(snapshot,protectedWrite){
+      const attempt=++latest, start=++revision;
+      pending=snapshot;
+      updateGuard();
+      cancelAnimationFrame(paint);
+      function commit(){
+        if(blocked)return;
+        if(localStorage.getItem(bundle.key)!==baseline){
+          blocked="本地数据已变更，已停止保存。请先下载本页记录再刷新。";
+          return;
+        }
+        localStorage.setItem(bundle.key,snapshot);
+        baseline=snapshot;
+        writes++;
+      }
+      try{
+        if(!blocked && globalThis.navigator?.locks?.request){
+          // Preserve submission order and let cross-tab storage updates arrive before rechecking.
+          const current=queue.then(()=>navigator.locks.request(bundle.key,async ()=>{
+            await new Promise(resolve=>setTimeout(resolve,10));
+            commit();
+          }));
+          queue=current.catch(()=>{});
+          await current;
+        }else commit();
+      }catch{
+        if(attempt!==latest)return;
+        recovery.hidden=false;
+        if(!fault && !protectedWrite && !blocked)showError("此浏览器无法保存本地数据");
+        return;
+      }
+      if(attempt!==latest)return;
+      if(blocked){
+        recovery.hidden=false;
+        if(!fault)showError(blocked);
+        return;
+      }
+      pending=null;
+      updateGuard();
+      recovery.hidden=true;
+      if(fault || protectedWrite || revision!==start)return;
+      out.textContent="";
+      paint=requestAnimationFrame(()=>{
+        note.textContent="";
+        receipt.textContent="本次打开已保存到本地 "+writes+" 次";
+      });
+    }
     port1.onmessage=({data})=>{
       if(data.type==="form-draft"){
         draft=data.pending===true;
@@ -79,27 +136,9 @@ export function exportPage(title: string, version: Version) {
       }else if(data.type==="save"){
         const snapshot=JSON.stringify(data.values);
         const protectedWrite=data.initializing && out.textContent===protectedStorage;
-        try{
-          localStorage.setItem(bundle.key, snapshot);
-        }catch{
-          pending=snapshot;
-          recovery.hidden=false;
-          if(!fault && !protectedWrite)showError("此浏览器无法保存本地数据");
-          return;
-        }
-        pending=null;
-        updateGuard();
-        recovery.hidden=true;
-        writes++;
-        if(fault || protectedWrite)return;
-        out.textContent="";
-        // Group rapid writes for the live region. Only completed writes count.
-        cancelAnimationFrame(paint);
-        paint=requestAnimationFrame(()=>{
-          note.textContent="";
-          receipt.textContent="本次打开已保存到本地 "+writes+" 次";
-        });
-      }else if(!fault){
+        save(snapshot,protectedWrite);
+      }else if(!fault && !blocked){
+        if(["storage-protected","storage-full","offline-edit"].includes(data.type))revision++;
         if(data.type==="storage-protected")showError(protectedStorage);
         if(data.type==="storage-full")showError("数据超过 100 KB");
         if(data.type==="offline-edit" && !out.textContent){
