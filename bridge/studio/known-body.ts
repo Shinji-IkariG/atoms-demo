@@ -83,13 +83,38 @@ const previousStyles = [
   "384576d95994206b7b3ab553d278baf3e8cbc5c0876f856997a2e9016f68fb91"
 ] as const
 
+// Calendar and observation modules changed together after the first
+// client-focused overview. A matching script from one release is never
+// interchangeable with a stylesheet from another.
+const beforeWeeks = [
+  ["db553987968540a2cc8fba8f741b4b75ced6e99f33bb9200be4aea94b1a5a62e","9d76ca6be084c56079e3dab4da4ce8c5ff268a6e86b7f2e8a6a5bbfd725fc296"],
+  ["36a924173490bcb74cc4f84650be7462db14e4ca7cb47d0e108d23744e78f2b7","4955bb33eb316823d6538d33a578a925360debbf58b61c6a968eb3a5d25a3b95"],
+  ["a98914d5b891bae4117adf67a7a81923e9f9191b2227aae835a495dafb2ce596","fc4cbcc7ada64d7bc1b258c0ef03a6f4af0ad40814812df36ba2432e09f4f899"],
+  ["82b751bfafcfa6f8651a25029a62297ec24f49f083c3630951565576d7fe92fa","3f2bba3b793ea78db938fe32bccebe2107b53bbfe558265afaee97d3e2ca6ff7"],
+  ["f45a29f61e0c19ed3b0288797e0e725b34a9cfe2a4061fee4324259057172d2d","3f26c00a82f517fb6d5e8126933996819e19bcff73c40c23c778e74262b5357e"],
+  ["648c809b4bbbb79a43c686dbca41a6ea16289934aa7930eec3fe1ac7034cced8","32a5809fa8a2fee5b398c6b4526691a0fbc5d0de5f105858710cb7188ad8b87f"],
+  ["f2272391fa330cb904bbfcd622e70e9ee293eb0ac79d5569b07c5ad03cda5dbe","b3340f4a9b3e339b12fa786f4a0c3fce6c80b8b883d98463c977ea9f47c86db1"],
+  ["22b80b16a5706310fd51e9ae000bbb5a94fc41c2a08df8a548b071551d75dfd5","116f6bfe3ab296bed8e055458d5cb8760c9d288e50428619d6be8931ca6b1a43"],
+  ["75038fabe8d74f69b0961321ca6cbdc9d91b0b8fea39a6095f00d13cc63ee8f2","7ff97d58ad2c25a8e8c9a8f16e8f0cc8496c2493799820b9705c37477ff3e202"],
+  ["ab65c9914a58a864df906fb7291d535f3696d914e7ad8ea80019514c1c505b7b","798585286348282e8c9d01bac3d2a2679e7620d630a922b183d75c92ed41f84a"],
+  ["66ce95950b7ceef6ca5873031701010de144bf464492b24bc34b16acc78b2d10","2755e64b764eae17205ee38d31e294404f223482a70ed161db4c2c9a2722a6d8"],
+  ["e005ea37769e61aafa77e9474608abceb016a95558c5d105213abf75ee6b535e","3273e48a598dba2ceb88de92a7f89f4f3c606c8e3bde41553aa3c4cf08481a06"],
+  ["47c2571dde5fdcf96407853c4b8700c5baabe0916ea768c3addd0d27ec1618cd","21f63b0e94a481fdb0aad47ce8c194134d36ee8127e29a4b8d16151031064c86"],
+  ["3a27300eb4926500de69603e421a7a735c8ffd44809680fdf54d6daea07b9324","47667b6afbf01b7e77e1bf7403e9d9e5e5b8674411f0e4e095d41ed4831e1326"],
+  ["ac76a95df195103c8d2ff21e05ca6b94b341e558f8f8e7d6f34d8f2ae8640bea","5f49bf443c4e9904c65d86490fb94cc03c2ed99c260b525ecdfd40c012e63ccf"],
+  ["9e6c3cdef82db80b819a52179d9e837d1b4ceb28685450a15ea629ceb4044044","19a16f09efc2e96008fb6748b9b4e5d4ef922067b7b14c09468cd9c0e05fbbd2"]
+] as const
+
 const digest = (value:string) => createHash('sha256').update(value).digest('hex')
 export function knownBody(choice:Selection,body:string,css:string) {
   const {ai,calendar,insights,accent}=choice.studio
   const index=Number(ai)+2*Number(calendar)+4*Number(insights)+8*Number(choice.topicsDesk)
-  const hash=digest(body)
-  if (hash!==prior[index] && hash!==beforeTiming[index] && hash!==beforeOverview[index]) return false
   const token='\n:root {--accent:'+accent+'}\n'
   if (css.split(token).length!==2) return false
-  return digest(css.replace(token,'\n:root {--accent:!}\n'))===previousStyles[index]
+  const script=digest(body)
+  const style=digest(css.replace(token,'\n:root {--accent:!}\n'))
+  const pair=beforeWeeks[index]
+  if (pair && script===pair[0] && style===pair[1]) return true
+  return style===previousStyles[index] &&
+    (script===prior[index] || script===beforeTiming[index] || script===beforeOverview[index])
 }

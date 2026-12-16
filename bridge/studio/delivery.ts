@@ -24,8 +24,8 @@ export function studioBuild(choice:Selection, previous=false) {
       ...(topicsDesk?['选题库 · 用问题、搜索意图、核心回答与来源组织多个衍生稿。']:[]),
       '创作中心 · 按'+(types.length<=118?types:'不同体裁')+'分别组织写作字段和预览。',
       '内容库 · 检索、继续编辑、审定、复制正文，保留不同体裁和上下游关联。',
-      ...(c.calendar?['营销日历 · 从审定稿安排时间、渠道，保留当时的文案快照，支持改期、手工完成、记录结果与恢复。']:[]),
-      ...(c.insights?['提及观察 · 人工记录问题和回答来源，核对提及率，从记录继续写稿。']:[]),
+      ...(c.calendar?['营销日历 · 从审定稿安排时间、渠道，按周查看文案快照，支持改期、手工完成、记录结果与恢复。']:[]),
+      ...(c.insights?['提及观察 · 手工记录回答，按来源和日期筛选，比较本周及上周提及率，从记录继续写稿。']:[]),
     ],
     flow:who+'档案 → '+(topicsDesk?'选题与依据 → ':'')+(c.ai?'手写或确认生成 → 校对采纳 → ':'撰写 → ')+
       '保存草稿或审定入库'+(multiple?' → 衍生新稿':'')+(c.calendar?' → 按渠道排期 → 人工完成':''),
@@ -40,7 +40,7 @@ export function studioBuild(choice:Selection, previous=false) {
       (c.ai?'核对材料，按需生成并采纳候选稿，或直接手写。':'手动撰写。')+'按体裁补充要求，在预览区对照正文。',
       '保存草稿，重新打开编辑。' + (multiple?'审定入库后可以复用到其他体裁。':'确认后审定入库。'),
       ...(c.calendar?['在详情中加入日历，核对时间、渠道和快照。到期手工执行，回到日历标记完成并记录结果。']:[]),
-      ...(c.insights?['录入一次真实回答和提及情况，筛选来源核对样本。']:[]),
+      ...(c.insights?['录入真实回答和提及情况，按日期与来源筛选，核对本周和上周的样本及提及率。']:[]),
     ],
     storage:who+'档案、已保存稿件'+(topicsDesk?'、选题':'')+(c.calendar?'、日历安排、稿件快照与执行结果':'')+(c.insights?'、提及观察':'')+
       '在在线项目各版本间共享。未保存的候选稿不会入库。离线副本从空记录开始，单独保存。',
@@ -51,8 +51,8 @@ export function studioBuild(choice:Selection, previous=false) {
       timed
         ? (multiple?'将一篇稿件转成':'新建一份') + (c.formats.some(f=>f.id==='script')?'脚本':'分镜') + '，两镜分别设置 3 秒、4 秒，再把第一镜改为 6 秒。核对总时长从 7 秒变成 10 秒。'+ (multiple?'重开后分别核对原稿与衍生稿。':'保存后重开，核对分镜时长。')
         : multiple ? '把一篇稿件转作另一种体裁并保存，原稿与衍生稿能分别访问。' : '修改一篇稿件并保存，重开后应看到最新的正文。',
-      ...(c.calendar?['从已审稿创建排期。改动原稿后改期，核对文案快照仍为原文，填写执行结果后重开，核对结果和待办数。']:[]),
-      ...(c.insights?['录入两次回答，只有一次提及，筛选后按实际样本重算。']:[]),
+      ...(c.calendar?['从已审稿创建排期并查看本周。改动原稿后改期，核对文案快照仍为原文，填写执行结果后重开，核对结果和待办数。']:[]),
+      ...(c.insights?['手工记录上周 4 条回答中提及 1 次、本周 4 条中提及 3 次，核对相差 50 个百分点。缩小日期范围后按样本重算。']:[]),
     ],
     limits:[
       ...(display?['图文与分镜来自本地文字排版和预演，不会生成真实图片、音轨或视频文件。']:[]),
@@ -61,10 +61,10 @@ export function studioBuild(choice:Selection, previous=false) {
     ],
   }
   return agentBuild.parse({title:c.title,blueprint,files,scenario:studioScenario(),
-    notes:(previous?'已更新':'已组装')+c.formats.length+' 种创作流程。先在概览选择'+who+
+    notes:(previous?'已更新':'已生成')+' '+c.formats.length+' 种创作流程。先在概览选择'+who+
       (topicsDesk?'，再从选题库进入创作。':'，再进入创作。')+(c.calendar?'审定稿件后可安排日期和渠道，需人工执行。':''),
     suggestions:[{label:'增加批量筛选',instruction:'在内容库为已保存稿件增加按更新时间范围筛选的控件，并显示过滤前后的条数。'},
-      ...(c.calendar?[{label:'增加本周视图',instruction:'在现有营销日历增加紧凑的一周视图，沿用同一批排期记录和改期、完成操作。'}]:[])]})
+      ...(c.calendar?[{label:'按渠道筛选排期',instruction:'在营销日历中增加按渠道筛选的控件，保留本周视图、改期、完成和执行记录。'}]:[])]})
 }
 
 // Existing files without a known component fingerprint always use the incremental code path.
