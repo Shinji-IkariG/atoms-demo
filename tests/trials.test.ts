@@ -20,6 +20,17 @@ for (const key of previewKeys) {
     const {files, title, values, revision}:TrialPreview = await preview.json()
     assert.deepEqual(files,verifiedExamples[key].result.files)
     assert.equal(title,verifiedExamples[key].result.title)
+    if (key==='editorial') {
+      const pick = await request('GET', url+'?day=2028-01-03')
+      const demo = (await pick.json()).values.editorialWorkspace1
+      assert.equal(demo.tasks[0].at, '2028-01-03T18:30')
+      for (const [day,hits] of [['2027-12-27',1],['2028-01-03',3]]) {
+        const rows=demo.signals.filter((x:{date:string})=>x.date===day)
+        assert.equal(rows.length,4)
+        assert.equal(rows.filter((x:{mentioned:boolean})=>x.mentioned).length,hits)
+      }
+      assert.equal((await request('GET',url+'?day=2028-02-30')).status,400)
+    }
     assert.deepEqual((await (await request('GET')).json()).projects,[])
     const id = randomUUID()
     if (key === 'cups') (values.cups as unknown[]).push({id:'only-this-session',ml:300,status:'合格'})

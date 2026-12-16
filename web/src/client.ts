@@ -43,7 +43,11 @@ export const api = {
   },
   create: async (input: CreateProject) =>
     (await request<{ project: Project }>('', 'POST', input)).project,
-  previewExample: (key: PreviewKey) => request<TrialPreview>('/examples/' + key + '/preview'),
+  previewExample(key:PreviewKey) {
+    const now=new Date()
+    const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+    return request<TrialPreview>('/examples/'+key+'/preview?day='+day)
+  },
   fromExample: async (id: string, key: 'editorial' | 'repair' | 'drafts' | 'explain' | 'cups' | 'index', trial?: TrialSnapshot) =>
     (await request<{ project: Project }>('/from-example', 'POST', { id, key, trial })).project,
   update: async (id: string, input: UpdateProject) =>

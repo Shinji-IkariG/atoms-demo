@@ -84,7 +84,8 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
   router.get('/projects/examples/:key/preview', (req, res) => {
     const key = z.enum(previewKeys).safeParse(req.params.key)
     if (runner.generator.mode !== 'local' || !key.success) throw missing()
-    res.json(previewExample(key.data))
+    const {day} = body(z.strictObject({day:z.iso.date().optional()}),req.query)
+    res.json(previewExample(key.data,day))
   })
   router.get('/projects/:id', async (req, res) => {
     const project = await store.find(res.locals.owner, req.params.id)

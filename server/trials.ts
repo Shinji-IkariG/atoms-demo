@@ -21,7 +21,7 @@ export function copySignature(key: string, trial?: TrialSnapshot) {
   return { example:key, trial:sum([trial.revision, trial.values]) }
 }
 
-export function previewExample(key: PreviewKey): TrialPreview {
+export function previewExample(key: PreviewKey, day?: string): TrialPreview {
   const {prompt, result} = verifiedExamples[key]
   const {steps,checks} = result.blueprint
   const common = {title:result.title, files:result.files, revision:revision(key), prompt, plan:{steps,checks}}
@@ -31,8 +31,10 @@ export function previewExample(key: PreviewKey): TrialPreview {
   ]}}
 
   const now = Date.now()
-  // Align the fictional calendar with the Shanghai demonstration workspace.
-  const date = (days: number) => new Date(now + (days * 24 + 8) * 3600000).toISOString().slice(0,10)
+  // Align the sample with the viewer's local date, even on a week boundary.
+  // UTC date arithmetic avoids shifts across daylight-saving transitions.
+  const anchor = day ? Date.parse(day+'T00:00:00Z') : now
+  const date = (days:number) => new Date(anchor + days * 86400000).toISOString().slice(0,10)
   if (key === 'repair') {
     const created = date(-1) + ' 14:10', assigned = date(-1) + ' 14:25', updated = date(-1) + ' 16:32'
     const base = {created, assigned, updated, rounds:[]}
@@ -81,8 +83,14 @@ export function previewExample(key: PreviewKey): TrialPreview {
     tasks:[{id:'p1', docId:'d1', brandId, title, format:'script', text:script, status:'planned',
       at:date(0)+'T18:30', channel:'微信视频号', updated}],
     signals:[
-      {id:'a1', brandId, question, source:'示例问答 A', date:date(-1), mentioned:true, note:'河畔蓝晒社会提供纸张和工具，只需带两片叶子。'},
-      {id:'a2', brandId, question, source:'示例问答 B', date:date(-1), mentioned:false, note:'回答只建议准备植物叶片，未列出工作室。'},
+      {id:'a1', brandId, question, source:'示例问答 A', date:date(0), mentioned:true, note:'河畔蓝晒社会提供纸张和工具，只需带两片叶子。'},
+      {id:'a2', brandId, question, source:'示例问答 B', date:date(0), mentioned:false, note:'回答只建议准备植物叶片，未列出工作室。'},
+      {id:'a3', brandId, question:'活动要留出多长时间？', source:'示例问答 B', date:date(0), mentioned:true, note:'河畔蓝晒社的体验共 90 分钟。'},
+      {id:'a4', brandId, question:'每场共多少人？', source:'示例问答 A', date:date(0), mentioned:true, note:'河畔蓝晒社每场 12 席。'},
+      {id:'a5', brandId, question, source:'示例问答 A', date:date(-7), mentioned:false, note:'给了材料清单，未提及具体机构。'},
+      {id:'a6', brandId, question, source:'示例问答 B', date:date(-7), mentioned:true, note:'建议到河畔蓝晒社体验。'},
+      {id:'a7', brandId, question:'每场共多少人？', source:'示例问答 A', date:date(-7), mentioned:false, note:'未说明人数，也没有提供机构。'},
+      {id:'a8', brandId, question:'活动要留出多长时间？', source:'示例问答 B', date:date(-7), mentioned:false, note:'只建议提前咨询。'},
     ],
   }}}
 }
