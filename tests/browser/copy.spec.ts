@@ -105,15 +105,45 @@ test('复制数据冲突时阻止旧快照创建后续项目', async ({page}) =>
   expect((await (await page.request.get('/api/projects')).json()).projects).toHaveLength(1)
 })
 
-test('自动检查出现提醒时预览和保存按钮保持原位', async ({page}) => {
+async function holdCheck(page: Page) {
   const gate = Promise.withResolvers<void>()
   await page.route('**/versions/*/verification', async route => {
     await gate.promise
     await route.continue()
   })
+  const request = page.waitForRequest('**/versions/*/verification')
   await page.goto('/')
   await compose(page).fill('断言失败')
   await button(page,'开始构建').click()
+  await request
+  await expect(page.locator('.check-notice')).toContainText('正在检查')
+  return async () => {
+    const response = page.waitForResponse('**/versions/*/verification')
+    gate.resolve()
+    expect((await response).status()).toBe(200)
+  }
+}
+
+test('检查中收起提示后结果不回弹，检查页仍能查看提醒', async ({page}) => {
+  const release = await holdCheck(page)
+  const notice = page.locator('.check-notice')
+  await button(page,'收起检查提示').click()
+  await expect(notice).toBeHidden()
+  const preview = frame(page).owner()
+  await expect(preview).toBeVisible()
+  const before = await preview.boundingBox()
+  await release()
+  const checks = button(page,'检查')
+  await expect(checks.locator('.attention')).toBeVisible()
+  await expect(notice).toBeHidden()
+  expect(await preview.boundingBox()).toEqual(before)
+  await checks.click()
+  await expect(page.locator('.repair-row')).toContainText('实际结果与预期不符')
+  await expect(button(page,'重新检查')).toBeEnabled()
+})
+
+test('自动检查出现提醒时预览和保存按钮保持原位', async ({page, hasTouch}) => {
+  const release = await holdCheck(page)
   const notice = page.locator('.check-notice')
   const preview = frame(page).owner()
   const submit = frame(page).getByRole('button', { name:'保存' })
@@ -121,11 +151,22 @@ test('自动检查出现提醒时预览和保存按钮保持原位', async ({pag
   await expect(submit).toBeVisible()
   await expect(notice).toContainText('正在检查')
   const before = await boxes()
-  try {
-    await save(page,'检查中保存')
-  } finally {
-    gate.resolve()
-  }
+  const box = before[2]!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await expect(notice).toContainText('试试')
+  await save(page,'检查中保存')
+  const value = '原坐标保存'
+  await frame(page).getByLabel('待保存').fill(value)
+  await release()
   await expect(notice).toContainText('实际结果与预期不符')
+  await expect(notice).not.toContainText('试试')
   expect(await boxes()).toEqual(before)
+  const done = page.waitForResponse(r => r.request().method() === 'PUT' && /\/projects\/[^/]+\/data$/.test(r.url()))
+  if (hasTouch) await page.touchscreen.tap(x,y)
+  else await page.mouse.click(x,y)
+  expect((await done).status()).toBe(200)
+  await expect(content(page)).toHaveText(value)
+  await page.reload()
+  await expect(content(page)).toHaveText(value)
 })
