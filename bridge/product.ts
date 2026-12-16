@@ -92,7 +92,7 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
   try {
     const instructions = repairPrompt(brief,built.files,{architecture,scenario:built.scenario,issues:assessment.issues})
     const raw = await ask(instructions,repairSchema,'medium','repair')
-    const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null) : applyRepair(built.files,raw)
+    const files = usable ? verifiedRepair(built.files,raw,architecture,built.scenario??null,brief.previousScenario) : applyRepair(built.files,raw)
     patched = validate({...built,files})
     const after = await assess(brief,patched,ask)
     const remaining = after.issues.filter(issue=>issue.priority==='must')
