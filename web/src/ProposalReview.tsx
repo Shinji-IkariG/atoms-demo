@@ -23,6 +23,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   const mode = useContext(GenerationContext)
   const unavailable = mode === 'unavailable'
   const modal = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const source = useRef<HTMLTextAreaElement>(null)
   const emptyHint = useRef<HTMLParagraphElement>(null)
   const emptyId = useId()
@@ -37,7 +38,10 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
     modal.current?.showModal()
     heading.current?.focus({ preventScroll:true })
   }
-  const close = () => modal.current?.close()
+  function close() {
+    modal.current?.close()
+    trigger.current?.focus()
+  }
   // The editor keys this component by job. A result should not take focus back
   // from someone who deliberately returned to chat while this job was running.
   useLayoutEffect(() => {
@@ -85,7 +89,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
     element?.scrollIntoView({ block:element instanceof HTMLFieldSetElement ? 'start' : 'center', behavior:'instant' })
   }
   return <>
-    <button hidden={draft.dismissed} className="review-open" aria-haspopup="dialog" onClick={open}>
+    <button ref={trigger} hidden={draft.dismissed} className="review-open" aria-haspopup="dialog" onClick={open}>
       {waiting ? '查看拟定进度' : '查看初步方案'}
     </button>
     <dialog ref={modal} className="proposal-review" data-split={!waiting && total > 0} aria-label="确认初步方案">
