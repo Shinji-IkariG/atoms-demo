@@ -54,7 +54,7 @@ function Help() {
     <button className="nav-item" title="使用帮助" onClick={() => ref.current?.showModal()}>
       <CircleHelp size={18}/><span>使用帮助</span>
     </button>
-    <dialog className="help" ref={ref} aria-label="使用帮助">
+    <dialog className="help how-to" ref={ref} aria-label="使用帮助">
       <div className="section-bar">
         <h2>使用 Atoms Demo</h2>
         <button onClick={() => ref.current?.close()} className="icon" aria-label="关闭"><X size={18}/></button>
@@ -66,7 +66,7 @@ function Help() {
       <p>计划和追问都不会创建版本。只有成功保存代码才会创建新版本。恢复旧版只切换代码，应用数据不会回退。</p>
       <p>自动检查只覆盖报告中列出的离线步骤。请在预览中亲自试用关键功能，确认数据能保存。你可以点选界面元素描述修改，也可以直接改代码。</p>
       <p><strong>应用内 AI</strong>　你可以要求应用根据新输入生成文本，例如把笔记整理成摘要。排序、计算等可用本地逻辑完成。</p>
-      <p>确认构建只授权生成应用。复杂应用可能分多轮完成设计、生成、检查和修改，每轮分别计入用量。在支持应用内 AI 的当前版本预览中，每次都要核对指令和原文，确认后才会发送给个人 Codex。生成应用和每次生成文本分别计入已登录账户的个人用量。</p>
+      <p>批准构建只授权生成应用。复杂任务可多轮设计、生成和复核。预览内每次 AI 起稿须另行核对并确认。各次调用均计入登录账户的个人用量。</p>
       <p>只读历史版本和离线导出的网页无法调用应用内 AI。</p>
       <p>请勿输入密钥或隐私信息。项目保存在服务器上，通过此浏览器的 Cookie 找回。清除 Cookie、使用其他浏览器或 Cookie 过期后将无法访问旧项目。</p>
     </dialog>

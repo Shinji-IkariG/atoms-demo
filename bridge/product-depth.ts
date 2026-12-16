@@ -17,6 +17,15 @@ const responsibilities = [
   /采购|供应商|\b(?:procurement|suppliers?|purchasing)\b/,
   /配送|发货|物流|\b(?:shipping|deliveries|fulfillment)\b/,
   /对账|结算|账单|开票|收款|\b(?:billing|invoices?|payments?|reconciliation)\b/,
+  /班级|学期|课次|场次|容量|名额|\b(?:cohorts?|capacity|sessions?|enrollments?)\b/,
+  /候补|等位|\b(?:waitlists?|queue|standby)\b/,
+  /到课|出勤|签到|\b(?:attendance|check[- ]?in)\b/,
+  /授课|作业|任务书|布置|\b(?:assignments?|coursework|exercises?)\b/,
+  /催交|欠交|补交|交付|退回|退货|\b(?:submissions?|resubmit|returns?|refunds?)\b/,
+  /评语|反馈|点评|批改|\b(?:feedback|evaluations?)\b/,
+  /洽谈|报价|商机|销售线索|\b(?:quotations?|opportunities|pipeline|quotes?)\b/,
+  /回访|跟进记录|联系历史|\b(?:follow[- ]?ups?|contacts?)\b/,
+  /应收|应付|逾期|欠款|\b(?:overdue|outstanding|balances?|receivables?)\b/,
   /报表|业绩|复盘|\b(?:reports?|analytics)\b/,
 ]
 
@@ -34,6 +43,10 @@ export function productDepth(brief: AgentBrief): 'focused' | 'platform' {
     return 'focused'
   }
 
+  // An approved multi-step design is a stronger depth hint than domain vocabulary.
+  // This is only a review budget, never authority to add actions or persist extra data.
+  if (brief.plan && !brief.current && (request.match(/模块分工\s*·/g)?.length??0)>=3 &&
+      (request.match(/验收\s*·/g)?.length??0)>=2) return 'platform'
   const count = responsibilities.filter(pattern => pattern.test(request)).length
   const connected = linked.test(request)
   const distinctModules = /多(?:个)?(?:业务|模块|工作区)|[两三四]个模块|\b(?:multiple|multi|separate)[ -](?:(?:linked|connected) )?(?:modules?|workspaces?|departments?)\b/.test(request)

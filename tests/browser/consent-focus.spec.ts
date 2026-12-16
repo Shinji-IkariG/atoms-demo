@@ -35,6 +35,7 @@ test('预览连续申请时回车取消，显式选择发送后焦点移到停�
   const send = dialog.getByText('确认并发送')
   for (let i = 1; i <= 6; i++) {
     if (i > 1) await page.reload()
+    await expect(request).toBeVisible()
     await expect.poll(() => request.evaluate(() => Reflect.get(window,'appAI')?.available)).toBe(true)
     await request.click()
     await expect(dialog.getByText('取消')).toBeFocused()

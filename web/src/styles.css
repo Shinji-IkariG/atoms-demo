@@ -78,6 +78,8 @@ body { font-size: 14px; line-height: 1.55; }
 .menu, .mobile-library { display: none; }
 .help { width: min(400px, calc(100% - 30px)); color: var(--ink); border: 1px solid var(--line); border-radius: 22px; padding: 20px 24px 25px; box-shadow: 0 24px 72px #302b4b24; }
 .help p { color: #575763; margin-top: 13px; line-height: 1.8; }
+.how-to { scroll-padding-block:12px; max-height:calc(100dvh - 36px); overflow:auto; }
+.how-to p { line-height:26px; }
 .help::backdrop { background: #1f1e2c48; backdrop-filter: blur(4px); }
 kbd { font: 12px system-ui; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 2px 4px; }
 

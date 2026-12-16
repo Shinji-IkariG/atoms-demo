@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AgentBrief } from '../shared/contracts.ts'
+import { productCases } from './fixtures/product-cases.ts'
 import { productDepth } from '../bridge/product-depth.ts'
+
+test('calibration matrix separates single tools and operational systems across domains',()=>{
+  for(const entry of productCases) assert.equal(productDepth(brief(entry.prompt)),entry.scope,entry.id)
+})
 
 const agency = '为多个客户处理内容营销，分别写稿件和脚本，安排日历与待办'
 const shop = '店铺管理后台，商品、订单和库存联动'
