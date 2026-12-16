@@ -28,6 +28,8 @@ export default function Code(props: Props) {
   const [copied, setCopied] = useState('')
   const { design, setDesign, textDraft } = props
   const designing = design && !props.readonly
+  const resetDialog = useRef<HTMLDialogElement>(null)
+  const activeTab = useRef<HTMLButtonElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const latest = useRef(props)
@@ -76,9 +78,9 @@ export default function Code(props: Props) {
   }
   return <div className="code-area">
     <div className="code-tabs">
-      {files.map(({ key, label, name }) => <button aria-label={label} key={key} aria-pressed={!designing && file === key}
+      {files.map(({ key, label, name }) => <button aria-label={label} key={key} ref={!designing && file === key ? activeTab : null} aria-pressed={!designing && file === key}
         onClick={() => { setDesign(false); setFile(key) }}><span>{label}</span><b>{name}</b></button>)}
-      {!props.readonly && <button className="qd-open" aria-pressed={designing}
+      {!props.readonly && <button className="qd-open" ref={designing ? activeTab : null} aria-pressed={designing}
         onClick={() => setDesign(!designing)}>可视修改</button>}
       {!designing && <button className="icon" onClick={copy} title="复制当前文件">{copied ? <Check size={16}/> : <Copy size={16}/>}</button>}
     </div>
@@ -86,9 +88,26 @@ export default function Code(props: Props) {
     <div className="code-foot">
       <span>{copied || (props.readonly ? '只读' : props.dirty ? '代码尚未保存' : '编辑后保存为新版本')}</span>
       <SourceBundle title={props.title} version={props.version} draft={props.dirty ? props.source : undefined}/>
-      {props.dirty && <button className="tool" onClick={props.onReset} disabled={props.readonly} title="撤销编辑"><RotateCcw size={15}/>还原</button>}
+      {props.dirty && <button className="tool" aria-haspopup="dialog" disabled={props.readonly || props.disabled}
+        onClick={event => {
+          event.currentTarget.focus()
+          resetDialog.current?.showModal()
+        }} title="还原所有文件"><RotateCcw size={15}/>还原</button>}
       {!props.readonly && <button className="primary" onClick={props.onSave} disabled={props.disabled || !!textDraft || !props.dirty}>
         <Save size={15}/>保存版本</button>}
     </div>
+    {props.dirty && !props.readonly && <dialog ref={resetDialog} className="help code-reset"
+      aria-labelledby="code-reset-title" aria-describedby="code-reset-description">
+      <h3 id="code-reset-title">还原所有文件？</h3>
+      <p id="code-reset-description">所有文件将恢复到当前版本。未保存的代码和已暂存的可视修改都会丢失。</p>
+      <div>
+        <button className="tool" onClick={() => resetDialog.current?.close()}>取消</button>
+        <button className="primary" disabled={props.disabled} onClick={() => {
+          resetDialog.current?.close()
+          props.onReset()
+          activeTab.current?.focus()
+        }}>确认还原</button>
+      </div>
+    </dialog>}
   </div>
 }
