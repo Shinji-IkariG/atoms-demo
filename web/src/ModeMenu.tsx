@@ -3,8 +3,8 @@ import { Check, ChevronDown, Hammer, ListChecks } from 'lucide-react'
 import type { Mode } from '../../shared/contracts.ts'
 
 const choices = [
-  { key: 'build', name: '构建', detail: '直接生成应用，可在预览中操作', icon: Hammer },
-  { key: 'plan', name: '计划', detail: '先拟定方案，确认后再开始构建', icon: ListChecks },
+  { key: 'build', name: '构建', detail: '需求清楚就直接生成，关键操作不明时可能先问', icon: Hammer },
+  { key: 'plan', name: '计划', detail: '先出可编辑的方案，确认后再构建', icon: ListChecks },
 ] as const
 type Props = { value: Mode, change: (mode: Mode) => void, disabled?: boolean }
 export function ModeMenu({ value, change, disabled }: Props) {
