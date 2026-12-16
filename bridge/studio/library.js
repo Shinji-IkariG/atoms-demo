@@ -3,7 +3,9 @@ function library(s) {
   const box = (classes, ...nodes) => el('div', { class: classes }, nodes);
   const muted = text => el('p', { class: 'muted' }, text);
   const option = (value, label) => el('option', { value }, label);
-  const formats = () => cfg.formats.map(f => option(f.id, s.fmt(f.id).label));
+  const current = id => cfg.formats.find(f => f.id === id);
+  const formats = () => cfg.formats.map(f => option(f.id, f.label));
+  const label = id => current(id)?.label || '原格式：' + id + '（已停用，只读）';
   const back = () => s.go('library');
   const create = () => s.go('compose');
 
@@ -17,7 +19,7 @@ function library(s) {
   const tasks = cfg.calendar ? s.tasks.filter(t => t.brandId === brand.id) : [];
   const heading = d => d.title.trim() || '未命名稿件';
   const meta = d => box('row',
-    el('span', { class: 'pill' }, s.fmt(d.format).label),
+    el('span', { class: 'pill' }, label(d.format)),
     el('strong', { class: d.status === 'approved' ? 'lib-approved' : 'muted' },
       d.status === 'approved' ? '已审核' : '草稿'),
     el('small', { class: 'muted' }, new Date(d.updated).toLocaleString('zh-CN', {
@@ -28,43 +30,52 @@ function library(s) {
     const linked = tasks.filter(t => t.docId === doc.id).sort((a, b) => a.at.localeCompare(b.at));
     return box('panel stack',
       el('h3', {}, '关联任务（' + linked.length + '）'),
-      !linked.length && muted(doc.status === 'approved' ? '暂无排期。' : '请先在编辑页审核稿件，再安排日历。'),
+      !linked.length && current(doc.format) && muted(doc.status === 'approved' ? '暂无排期。' : '请先在编辑页审核稿件，再安排日历。'),
       linked.map(t => box('card stack',
         box('row', el('strong', {}, t.at.replace('T', ' ')), t.channel,
           el('span', { class: 'pill' }, t.status === 'done' ? '已完成' : '待办')),
         el('span', {}, t.title),
         (t.title !== doc.title || t.text !== doc.text) && muted('排期时的稿件与当前版本不同。'),
-        btn('在日历中查看', () => s.go('calendar', { taskId: t.id, date: t.at.slice(0, 10) }))
+        btn('在日历中查看', () => s.go('calendar', { date: t.at.slice(0, 10), highlight: t.id }))
       )));
   }
 
   function detail(doc) {
-    const target = el('select', { value: doc.format }, formats());
-    const hint = muted(s.fmt(doc.format).hint);
-    target.addEventListener('change', () => { hint.textContent = s.fmt(target.value).hint; });
+    const active = current(doc.format);
+    const target = el('select', { value: active ? doc.format : '' },
+      !active && option('', '请选择新稿格式'), formats());
+    const hint = muted(active?.hint || '原格式已停用。请选择当前格式另存为新稿。');
+    const createDraft = btn(active ? '创建新稿' : '另存为新稿', () => {
+      if (current(target.value)) s.go('compose', {
+        format: target.value, title: doc.title, brief: doc.brief, text: doc.text
+      });
+    }, 'secondary', { disabled: !active });
+    target.addEventListener('change', () => {
+      const selected = current(target.value);
+      hint.textContent = selected?.hint || '请选择新稿格式。';
+      createDraft.disabled = !selected;
+    });
     const docId = doc.id;
     main.append(box('stack lib-detail',
       box('row', btn('返回内容库', back), el('span', { class: 'eyebrow' }, brand.name)),
       box('panel stack', meta(doc), el('h2', {}, heading(doc)),
         doc.brief.trim() && box('stack', el('strong', {}, '创作要求'), box('lib-text', doc.brief)),
         box('row',
-          btn('打开编辑', () => s.go('compose', { docId }), 'primary'),
+          active && btn('打开编辑', () => s.go('compose', { docId }), 'primary'),
           btn('复制正文', () => s.share(doc.text), 'secondary', { disabled: !doc.text.trim() }),
-          cfg.calendar && doc.status === 'approved' &&
+          active && cfg.calendar && doc.status === 'approved' &&
             btn('加入日历', () => s.go('calendar', { docId }))
         )),
       box('split',
-        box('stack', el('h3', {}, s.fmt(doc.format).label + '预览'),
+        box('stack', el('h3', {}, active ? active.label + '预览' : '原稿正文'),
           s.media(doc.format, doc.title, doc.text),
-          el('details', { class: 'panel' }, el('summary', {}, '查看纯文本正文'),
+          active && el('details', { class: 'panel' }, el('summary', {}, '查看纯文本正文'),
             box('lib-text', doc.text || '暂无正文'))),
         box('stack',
           box('panel stack', el('h3', {}, '基于此稿再创作'),
             field('新稿格式', target), hint,
             muted('将标题、要求和正文带入新稿。请按所选格式改写，保存后原稿仍保留。'),
-            btn('创建新稿', () => s.go('compose', {
-              format: target.value, title: doc.title, brief: doc.brief, text: doc.text
-            }))),
+            createDraft),
           cfg.calendar && related(doc))
       )));
   }
@@ -109,7 +120,7 @@ function library(s) {
         linked.length > 0 && muted('关联任务 ' + linked.length + ' 项 · 待办 ' +
           linked.filter(t => t.status === 'planned').length + ' 项'),
         box('row', btn('查看详情与预览', () => s.go('library', { docId: d.id })),
-          btn('编辑', () => s.go('compose', { docId: d.id }))));
+          current(d.format) && btn('编辑', () => s.go('compose', { docId: d.id }))));
     }));
     if (!matches.length) list.append(s.empty('没有匹配的稿件', '请尝试其他关键词或清除筛选条件。'));
   }
