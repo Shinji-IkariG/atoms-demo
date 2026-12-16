@@ -452,6 +452,9 @@ export function Editor({ initial, standalone }: Props) {
     <dialog ref={restore} className="help" aria-label="恢复版本">
       <h2>恢复版本 {past?.number}？</h2>
       <p>恢复后仍可回看其他版本。应用数据保持最新，旧代码可能无法识别新的字段。建议先备份数据。</p>
+      {past?.contentAI && !active?.contentAI && <p>{mode === 'local' && !manual
+        ? '恢复后将重新启用此版的应用内 AI。恢复本身不会发送内容，每次生成仍需单独确认。'
+        : '此版包含应用内 AI。能否使用取决于工作区设置，恢复本身不会发送内容。'}</p>}
       <ExportCurrentData key={id} id={id} label="导出当前数据"/>
       <div className="editor-bar">
         <button className="tool" onClick={() => restore.current?.close()}>取消</button>
