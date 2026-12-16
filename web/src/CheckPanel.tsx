@@ -1,6 +1,7 @@
 import { useContext, useId, useState } from 'react'
 import { ArrowRight, Check, CircleAlert, CircleCheck, ListChecks, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import type { Observation, Report, Scenario } from '../../shared/checks.ts'
+import { MAX_PROMPT } from '../../shared/limits.ts'
 import type { Version } from '../../shared/contracts.ts'
 import { GenerationContext } from './GenerationContext.ts'
 import type { useChecks } from './useChecks.ts'
@@ -101,7 +102,8 @@ export function CheckNotice({ version, checks, open }: Pick<Props, 'version' | '
 
 function repairText(version: Version) {
   const examples = new Set<Scenario>()
-  const problems = details(version).filter(row => !good(row.item)).map(row => {
+  const failures = details(version).filter(row => !good(row.item))
+  const problems = failures.map(row => {
     if (row.scenario) examples.add(row.scenario)
     return row.name + '，' + problem(row.item)
   })
@@ -110,9 +112,13 @@ function repairText(version: Version) {
     examples.add(version.scenario)
     problems.push('用临时记录重开应用。' + warning + ' 查验位置 ' + version.scenario.reopen?.target)
   }
-  return ['请修复 v' + version.number + ' 的浏览器检查问题，保留现有功能、数据键和可用的交互。', ...problems,
+  const draft = ['请修复 v' + version.number + ' 的浏览器检查问题，保留现有功能、数据键和可用的交互。', ...problems,
     ...Array.from(examples, rule => '复现步骤「' + rule.name + '」\n' + scenarioText(rule)),
     '请确认预期行为，若步骤只验证输入回显或静态内容，请改为检查操作产生的结果。'].join('\n')
+  const finalMismatch = failures.some(({ item, scenario }) =>
+    item.result === 'mismatch' && item.step === scenario?.steps.length)
+  const advice = '请核对预期结果是否在最后一次操作前已出现，若业务正确，请移除检查步骤中无关的末尾跳转或验证该操作带来的实际变化，保留已保存的记录，不要放宽断言。'
+  return finalMismatch && draft.length + advice.length <= MAX_PROMPT ? draft + advice : draft
 }
 type Props = {
   version: Version, checks: ReturnType<typeof useChecks>, canRepair: boolean, suggest?: (text: string) => void,
