@@ -1,3 +1,4 @@
+import { recall } from './client.ts'
 import { ContentConsent } from './ContentConsent.tsx'
 import { useContent } from './useContent.ts'
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
@@ -16,6 +17,10 @@ type Props = {
 
 export function Preview(props: Props) {
   const { version, data, inspect, historical, dataQueue } = props
+  // Editor updates the versioned draft before rendering a selection or clearing it.
+  const draft = historical || inspect ? null :
+    recall<{ version:string, target:Selection } | null>('selection-' + props.projectId, null)
+  const picked = draft?.version === version.id ? draft.target : null
   const status = dataQueue.status
   const channel = useRef<MessagePort | null>(null)
   const latest = useRef(props)
@@ -84,6 +89,11 @@ export function Preview(props: Props) {
         : <><LoaderCircle className="spin" size={18}/>正在载入预览</>}
     </div>}
     {inspect && <span className="inspect-info"><MousePointer2 size={14}/>点选想要修改的元素</span>}
+    {typeof picked?.tag === 'string' && typeof picked.selector === 'string' &&
+      <span className="inspect-info" role="status" style={{ maxWidth:'94%' }}>
+        <MousePointer2 size={14}/>已选择 &lt;{picked.tag}&gt;
+        <span dir="rtl" style={{ overflow:'hidden', textOverflow:'ellipsis' }}><bdi dir="ltr">{picked.selector}</bdi></span>
+      </span>}
     {(error || storageError) ? <div className="frame-warning" role="alert">
       <AlertCircle size={16}/><span>{error || storageError}</span>
       <button className="link" onClick={props.onReload}>重新载入</button>
