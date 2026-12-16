@@ -12,6 +12,7 @@ import { reportLabel } from './CheckPanel.tsx'
 import { ModeMenu } from './ModeMenu.tsx'
 import { recall, remember } from './client.ts'
 import { onSaveKey, saveKey } from './ui.ts'
+import './work-progress.css'
 
 interface Staged { id:string, after:string, instruction:string }
 const clock = new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })
@@ -21,8 +22,8 @@ const stageLabels = {
 }
 export function stageLabel(job: Job) {
   const stage = job.events.at(-1)?.stage ?? 'accepted'
-  if (stage === 'generating') return job.kind === 'plan' ? '正在整理计划' : '正在编写应用'
-  if (stage === 'checking') return job.kind === 'plan' ? '正在检查方案' : '正在检查代码'
+  if (stage === 'generating') return job.kind === 'plan' ? '正在整理计划' : '正在处理构建需求'
+  if (stage === 'checking') return job.kind === 'plan' ? '正在检查方案' : '正在检查生成结果'
   return stageLabels[stage]
 }
 function Elapsed({ start }: { start: number }) {
@@ -31,7 +32,8 @@ function Elapsed({ start }: { start: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <span>{Math.max(0, Math.floor((now - start)/1000))} 秒</span>
+  const seconds = Math.max(0, Math.floor((now - start)/1000))
+  return <span>已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
 }
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection'>
 type Props = {
@@ -59,10 +61,20 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
   const scroll = useRef<HTMLDivElement>(null)
   const last = jobs.at(-1)
   const mayStage = running?.kind === 'build' && mode === 'build' && !selection
+  const waitingHint = staged ? '还可以继续写草稿，待发送内容会单独保留'
+    : running?.kind === 'plan' ? '先写补充，计划出来后可带入草稿'
+    : mayStage ? '继续描述下一步，加入待发送后再手动确认'
+    : '可以先写草稿，等本轮结束后再发送'
   const submitted = !!staged && jobs.some(job => job.id === staged.id)
   const { proposal, pendingPlan } = plan
   const conflict = selection && selection.selector !== proposal?.selection ? selection.selector : undefined
   const text = pendingPlan ? plan.draft.extra : message
+  const placeholder = pendingPlan ? '补充计划细节…'
+    : selection ? '想怎样修改这个元素？'
+    : running && staged ? '继续写另一条草稿…'
+    : running?.kind === 'plan' ? '还有哪些计划细节要补充？'
+    : running ? '描述下一步想改什么…'
+    : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'
   const planHint = plan.overflow ? '超过 6000 字，请精简计划或补充'
     : message ? '原输入已暂存，退出计划后恢复' : '补充仅暂存，确认后才构建'
   const ideas = onIdea && !disabled && !running && !selection && !staged && !pendingPlan && mode === 'build'
@@ -183,9 +195,15 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                 if (!insert(job.plan || job.instruction)) setIssue('添加后超过字数上限，请先精简输入内容。')
               }}><Quote size={13}/>引用需求</button>}
             </div>
-            {live && <p className="job-context">本次参考　{references}</p>}
-            {live ? <div className="job-live" role="status">
-              <LoaderCircle size={16} className="spin"/>{stageLabel(job)}<Elapsed start={job.createdAt}/>
+            {live ? <div className="work-progress">
+              <strong>{isPlan ? '制定计划' : active ? '修改应用' : '构建首版'}</strong>
+              {active && <small>当前版本 v{active.number}</small>}
+              <p className="job-context">本次参考　{references}</p>
+              <div className="job-live">
+                <LoaderCircle size={16} className="spin"/><b role="status">{stageLabel(job)}</b>
+                <Elapsed start={job.createdAt}/>
+              </div>
+              <p className="job-context">{waitingHint}</p>
             </div> : failed || job.status === 'stopped' ? <div className={failed ? 'job-issue' : 'job-stop'}>
               <p>{failed && <AlertCircle size={15}/>}{job.notes}</p>
               {possible && !pendingPlan && job.kind !== 'edit' && <button className="tool" disabled={disabled}
@@ -208,6 +226,8 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
               <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
               <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
             </button>}
+            {version && current && base && !running && <button className="link compare-base"
+              onClick={() => view(base)}>回看 v{base.number}，与当前 v{version.number} 对比</button>}
             {version && current && <button className="check-link" onClick={() => onCheck(version)}>
               <ListChecks size={14}/>{checking ? '正在试用新版本' : reportLabel(version.verification)}
               <span>查看 v{version.number} 检查记录</span>
@@ -219,12 +239,14 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                     {label}
                   </button>)}
               </div>}
-            {job.kind !== 'edit' && <details className="steps">
+            {job.kind !== 'edit' && <details className="steps" key={job.status} open={live}>
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>
               {!live && <p className="job-context">本次参考　{references}</p>}
               {job.events.map(({ stage, at }, i) => <div key={i} className={stage}>
-                {stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
-                <span>{stage === 'generating' ? '已开始生成' : stage === 'checking' ? '开始检查输出' :
+                {live && i === job.events.length - 1 ? <LoaderCircle className="spin" size={13}/> :
+                  stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
+                <span>{stage === 'generating' ? isPlan ? '开始整理计划' : '开始处理构建需求' :
+                  stage === 'checking' ? isPlan ? '开始检查计划' : '开始检查输出' :
                   stage === 'complete' && isProposal(job) ? '方案已生成' : stageLabels[stage]}</span>
                 <time>+{Math.max(0, (at-job.createdAt)/1000).toFixed(1)}s</time>
               </div>)}
@@ -243,7 +265,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
           </button>
           <button className="icon" title="移除待发送需求" disabled={disabled} onClick={() => updateStaged(null)}><X size={14}/></button>
         </div>
-        <div><small>{running ? '待发送 · 本轮结束后由你确认' : selection ? '请先移除已选元素' :
+        <div><small>{pendingPlan ? '待发送 · 请先处理计划' : running ? '待发送 · 不会自动发送' : selection ? '请先移除已选元素' :
           staged.after !== active?.id ? '待发送 · 请核对当前版本' : '待发送 · 仅本标签页'}</small>
           {!pendingPlan && !running && <button className="link" disabled={disabled || !!selection} onClick={sendStaged}>
             {active ? '基于 v' + active.number + ' 发送' : '作为首版发送'}
@@ -267,7 +289,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
           <span title={selection.selector}>已选择 &lt;{selection.tag}&gt;</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
         <textarea aria-label="继续描述需求" ref={field} maxLength={pendingPlan ? undefined : MAX_PROMPT} value={text}
-          readOnly={!!pendingPlan && disabled} placeholder={pendingPlan ? '补充计划细节…' : selection ? '想怎样修改这个元素？' : running ? '可以先写下一条需求，稍后发送…' : active ? '告诉我下一步想改什么…' : '继续补充你的需求…'}
+          readOnly={!!pendingPlan && disabled} placeholder={placeholder}
           onChange={e => compose(e.target.value)} onKeyDown={e => onSaveKey(e, submit)}/>
         <div className="composer-bar">
           {pendingPlan ? <button className="primary plan-add" disabled={!text.trim() || disabled || plan.overflow}

@@ -1,0 +1,12 @@
+.work-progress {
+  padding: 12px 14px;
+  border: 1px solid #dfdaf7;
+  border-radius: 13px;
+  background: linear-gradient(112deg, #f7f6fe, #fcfbff);
+  font-size: 13px;
+}
+.work-progress small { margin-left: 10px; color: var(--sub); font-size: 12px; }
+.work-progress .job-live { margin: 10px 0 0; flex-wrap: wrap; }
+.work-progress .job-live b { font-weight: 550; }
+.steps > div svg.spin { color: var(--purple); }
+.agent .compare-base { margin-top: 10px; font-size: 12px; }
