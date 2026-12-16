@@ -9,6 +9,7 @@ import type { VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { api, projectURL, recall, remember } from './client.ts'
 import { isProposal } from '../../shared/intent-view.ts'
 import { IntentView } from './IntentView.tsx'
+import { UseGuide } from './UseGuide.tsx'
 import { Versions } from './Versions.tsx'
 import { Brief } from './Brief.tsx'
 import { Chat, stageLabel } from './Chat.tsx'
@@ -157,7 +158,12 @@ export function Editor({ initial, standalone }: Props) {
         {running && <div className="working-bar"><i/></div>}
       </div>
   }
-  if (standalone) return <main className="standalone">{warnings}{canvas()}</main>
+  const guide = version && !queue.waiting && tab === 'preview' &&
+    (standalone || !mobile || mobilePreview) && <UseGuide key={version.id} version={version} brief={brief}
+      historical={!!past || project.activeId !== version.id} enabled={workspace.contentEnabled === true}
+      paused={inspecting ? '请先退出点选元素。' : changed ? '请先保存或撤销代码修改。' :
+        running || pending ? '请等当前操作完成后再试。' : ''}/>
+  if (standalone) return <main className="standalone">{warnings}{guide}{canvas()}</main>
 
   return <main className={'studio' + (mobilePreview ? ' mobile-preview' : '') + (chatHidden ? ' chat-hidden' : '') + (expanded ? ' expanded' : '')}>
     <header className="studio-nav">
@@ -235,6 +241,7 @@ export function Editor({ initial, standalone }: Props) {
               </button>)}
           </nav>
           <span className="spacer"/>
+          {guide}
           {tab === 'preview' && version && <>
             <button className="icon inspect" title="点选元素" aria-pressed={inspecting} onClick={inspect} disabled={!canPick}><MousePointer2 size={16}/></button>
             <button className="icon device" title={phone ? '桌面预览' : '手机预览'} aria-pressed={phone} onClick={() => setPhone(!phone)}>
