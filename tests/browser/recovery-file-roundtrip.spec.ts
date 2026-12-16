@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, test } from '@playwright/test'
 
 for (const mode of ['无历史', '读取失败', '已有记录']) {
-  test(`离线配额耗尽时逐次下载并恢复最新记录（${mode}）`, async ({ page, context }, info) => {
+  test(`离线保存受阻时逐次下载并恢复最新记录（${mode}）`, async ({ page, context }, info) => {
     const id = '11111111-1111-4111-8111-111111111111'
     const files = {
       html:'<form><input aria-label="标题"><button type="button">保存</button><button type="reset">放弃</button></form>',
@@ -37,12 +37,17 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
     await context.setOffline(true)
     const key = 'atoms:' + active.id
     const other = JSON.stringify({ title:'其他项目', extra:true })
-    await page.addInitScript(({ mode, key, other }) => {
-      if (location.protocol !== 'file:' || window !== top || sessionStorage.getItem('seeded')) return
-      sessionStorage.setItem('seeded', '1')
+    const seed = await page.addInitScript(({ mode, key, other }) => {
+      if (location.protocol !== 'file:' || window !== top) return
       localStorage.setItem('atoms:other', other)
       if (mode !== '无历史') localStorage.setItem(key, JSON.stringify({ title:'原记录' }))
       if (mode === '读取失败') {
+        const set = Storage.prototype.setItem
+        let attempts = 0
+        Storage.prototype.setItem = function (name, value) {
+          if (name === key) document.documentElement.dataset.attempts = String(++attempts)
+          return set.call(this, name, value)
+        }
         const get = Storage.prototype.getItem
         Storage.prototype.getItem = function (name) {
           if (name === key) {
@@ -54,8 +59,14 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
       }
     }, { mode, key, other })
     await page.goto(url)
+    await seed.dispose()
     const app = page.frameLocator('iframe')
     const field = app.getByLabel('标题')
+    const ready = async (title:string) => {
+      await expect(field).toHaveValue(title)
+      await field.evaluate(() => new Promise<void>(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+    }
     const save = async (title:string) => {
       await field.fill(title)
       await app.getByText('保存').click()
@@ -63,8 +74,10 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
     const receipt = page.locator('footer span')
     const backup = page.getByRole('button', { name:'下载 JSON 备份' })
     const output = page.locator('output')
-    await expect(field).toHaveValue(mode === '已有记录' ? '原记录' : '')
-    if (mode === '读取失败') await expect(page.locator('html')).toHaveAttribute('data-read-failed', 'true')
+    const blocked = mode === '读取失败'
+    const retry = page.getByRole('button', { name:'重试最近一次保存' })
+    await ready(mode === '已有记录' ? '原记录' : '')
+    if (blocked) await expect(page.locator('html')).toHaveAttribute('data-read-failed', 'true')
     const warm = mode === '已有记录'
     if (warm) {
       await save('已写入')
@@ -73,7 +86,8 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
     await expect(backup).toBeHidden()
     const stored = () => page.evaluate(key => localStorage[key] ?? null, key)
     const before = await stored()
-    const quota = await page.evaluateHandle(key => {
+    if (blocked) expect(before).toBe(JSON.stringify({ title:'原记录' }))
+    const quota = blocked ? null : await page.evaluateHandle(key => {
       const set = Storage.prototype.setItem
       let failures = 0
       Storage.prototype.setItem = function (name, value) {
@@ -84,7 +98,9 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
       return { count:() => failures, restore:() => { Storage.prototype.setItem = set } }
     }, key)
     const checkDownload = async (title:string) => {
-      await expect(output).toHaveText('此浏览器无法保存本地数据')
+      await expect(output).toHaveText(blocked
+        ? '无法读取原有本地数据，已停止保存。请先下载本页记录再刷新。'
+        : '此浏览器无法保存本地数据')
       await expect(receipt).toBeEmpty()
       await expect(backup).toBeInViewport()
       const pending = page.waitForEvent('download')
@@ -93,13 +109,18 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
       expect(file.suggestedFilename()).toMatch(/\.json$/)
       const snapshot = JSON.parse(await readFile(await file.path(), 'utf8'))
       expect(snapshot).toEqual({ title, length:title.length })
+      if (blocked) {
+        await expect(retry).toBeVisible()
+        await expect(retry).toBeDisabled()
+        expect(await page.locator('html').getAttribute('data-attempts')).toBeNull()
+        expect(await stored()).toBe(before)
+      }
       return snapshot
     }
     const titles = ['春', '夏夜', '秋日雨', '冬日初雪']
     for (const [index, title] of titles.entries()) {
       await save(title)
-      // Both writes must reach the host even when the error text stays unchanged.
-      await expect.poll(() => quota.evaluate(state => state.count())).toBe(2 * (index + 1))
+      if (quota) await expect.poll(() => quota.evaluate(state => state.count())).toBe(2 * (index + 1))
       await checkDownload(title)
     }
     await field.fill('丢弃的草稿')
@@ -108,7 +129,18 @@ for (const mode of ['无历史', '读取失败', '已有记录']) {
     const latest = titles.at(-1)!
     const recovered = await checkDownload(latest)
     expect(await stored()).toBe(before)
-    await quota.evaluate(state => state.restore())
+    if (quota) {
+      expect(await quota.evaluate(state => state.count())).toBe(2 * titles.length)
+      await quota.evaluate(state => state.restore())
+    } else {
+      // The one-time read denial expires on reload.
+      page.once('dialog', dialog => dialog.accept())
+      await page.reload()
+      await ready('原记录')
+      expect(await stored()).toBe(before)
+      await expect(backup).toBeHidden()
+      await expect(output).toBeEmpty()
+    }
     await save(recovered.title)
     await expect(receipt).toHaveText(`本次打开已保存到本地 ${warm ? 4 : 2} 次`)
     await expect(backup).toBeHidden()
