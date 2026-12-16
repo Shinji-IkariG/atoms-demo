@@ -4,7 +4,7 @@ import type { ErrorRequestHandler, Response } from 'express'
 import { z } from 'zod'
 import { reportInput } from '../shared/checks.ts'
 import {
-  createProject, editFiles, initialTitle, restoreVersion, saveState, startJob, updateProject,
+  createProject, editFiles, forkProject, initialTitle, restoreVersion, saveState, startJob, updateProject,
 } from '../shared/contracts.ts'
 import type { ProblemCode } from '../shared/contracts.ts'
 import type { Store } from './database.ts'
@@ -81,7 +81,7 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     const input = body(createProject, req.body)
     const project = await store.create(res.locals.owner, input)
     if (project) return res.status(201).json({ project })
-    const existing = await store.find(res.locals.owner, input.id)
+    const existing = await store.find(res.locals.owner, input.id, true)
     if (existing && existing.prompt === input.prompt &&
         (existing.title === (input.title ?? initialTitle(input.prompt)) || (!input.title && existing.activeId))) {
       return res.json({ project: existing })
@@ -155,6 +155,10 @@ export function projectApi(store: Store, runner = createRunner(store, provider('
     res.json(await store.version(res.locals.owner, req.params.id, req.params.versionId)))
   router.put('/projects/:id/versions/:versionId/verification', async (req, res) =>
     res.json(await store.verify(res.locals.owner, req.params.id, req.params.versionId, body(reportInput, req.body))))
+  router.post('/projects/:id/versions/:versionId/fork', async (req, res) => {
+    const { project, created } = await store.fork(res.locals.owner, req.params.id, req.params.versionId, body(forkProject, req.body))
+    res.status(created ? 201 : 200).json({ project })
+  })
   router.post('/projects/:id/versions/:versionId/restore', async (req, res) => {
     const { baseId } = body(restoreVersion, req.body)
     await store.restore(res.locals.owner, req.params.id, req.params.versionId, baseId)

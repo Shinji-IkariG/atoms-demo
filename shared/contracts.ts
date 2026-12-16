@@ -11,6 +11,9 @@ const prompt = text.trim().min(1).max(MAX_PROMPT)
 export const createProject = z.strictObject({
   id: z.uuid(), prompt, title: title.optional(),
 })
+export const forkProject = z.strictObject({
+  id: z.uuid(), title, revision: revision.positive(), dataRevision: revision.nonnegative().nullable(),
+})
 export const updateProject = z.strictObject({
   revision: revision.positive(), title: title.optional(), prompt: prompt.optional(), favorite: z.boolean().optional(),
 }).refine(value => Object.keys(value).length > 1)
@@ -46,6 +49,7 @@ export const agentBrief = startJob.omit({ id: true, baseId: true, revision: true
 export const agentPlan = z.strictObject({ title, notes: prompt })
 export const agentBuild = agentPlan.extend({ files: sourceFiles, scenario: scenario.nullish().catch(null) })
 export type CreateProject = z.infer<typeof createProject>
+export type ForkProject = z.infer<typeof forkProject>
 export type UpdateProject = z.infer<typeof updateProject>
 export type StartJob = z.infer<typeof startJob>
 export type SaveState = z.infer<typeof saveState>

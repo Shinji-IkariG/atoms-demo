@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import pg from 'pg'
@@ -5,7 +6,7 @@ import type { Report, ReportInput, Observation, Scenario } from '../shared/check
 import type { PoolClient } from 'pg'
 import { initialTitle } from '../shared/contracts.ts'
 import type {
-  AgentBrief, AgentResult, AppState, CreateProject, EditFiles, Job, Project, SaveState, Stage,
+  AgentBrief, AgentResult, AppState, CreateProject, EditFiles, ForkProject, Job, Project, SaveState, Stage,
   StartJob, UpdateProject, Version, VersionInfo, Workspace,
 } from '../shared/contracts.ts'
 import { ApiError, conflict, missing } from './problem.ts'
@@ -144,13 +145,47 @@ export async function openStore(schema = 'public') {
         ...(latestStatus && { latestKind, latestStatus, latestBaseId }),
       }))
     },
-    async find(owner: string, id: string) {
-      return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 AND id=$2', [owner, id])).rows[0]
+    async find(owner: string, id: string, forCreate = false) {
+      return (await pool.query<Project>('SELECT ' + projects + ' FROM projects WHERE owner=$1 AND id=$2' +
+        (forCreate ? ' AND fork_request IS NULL' : ''), [owner, id])).rows[0]
     },
     async create(owner: string, input: CreateProject) {
       return (await pool.query<Project>(`INSERT INTO projects(owner, id, title, prompt, created_at, updated_at)
         VALUES($1,$2,$3,$4,$5,$5) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
       [owner, input.id, input.title ?? initialTitle(input.prompt), input.prompt, Date.now()])).rows[0]
+    },
+    async fork(owner: string, id: string, versionId: string, input: ForkProject) {
+      return txn(async db => {
+        const source = await project(db, owner, id)
+        const version = (await db.query<Pick<Version, 'id' | 'number' | 'files' | 'scenario'>>(
+          'SELECT id, number, files, scenario FROM versions WHERE project_id=$1 AND id=$2', [id, versionId])).rows[0]
+        if (!version) throw missing()
+
+        const { title, revision, dataRevision } = input
+        const signature = { sourceId: source.id, versionId: version.id, title, revision, dataRevision }
+        // Reserve the destination before checking revisions so retries survive later source edits.
+        const copy = (await db.query<Project>(`INSERT INTO projects(owner,id,title,prompt,created_at,updated_at,fork_request)
+          VALUES ($1,$2,$3,$4,$5,$5,$6) ON CONFLICT(id) DO NOTHING RETURNING ` + projects,
+        [owner, input.id, title, source.prompt, Date.now(), signature])).rows[0]
+        if (!copy) {
+          const existing = (await db.query<Project>(`SELECT ${projects} FROM projects
+            WHERE owner=$1 AND id=$2 AND fork_request=$3::jsonb`, [owner, input.id, signature])).rows[0]
+          if (!existing) throw conflict()
+          return { project: existing, created: false }
+        }
+        if (source.revision !== revision) throw conflict()
+        if (dataRevision !== null) {
+          const data = (await db.query<AppState>('SELECT revision, "values" FROM app_data WHERE project_id=$1', [id])).rows[0]
+          if ((data?.revision ?? 0) !== dataRevision) throw conflict('应用数据已更新，请刷新后重新创建副本。')
+          if (data) await db.query('INSERT INTO app_data(project_id,"values") VALUES ($1,$2)', [copy.id, data.values])
+        }
+        const jobId = randomUUID()
+        const notes = `从版本 ${version.number} 创建独立副本`
+        await db.query(`INSERT INTO jobs(id,project_id,kind,instruction,status,events,notes,created_at)
+          VALUES ($1,$2,'edit',$3,'complete',$4,$3,$5)`, [jobId, copy.id, notes, event('complete'), Date.now()])
+        await saveVersion(db, copy, jobId, { title, notes, files: version.files, scenario: version.scenario })
+        return { project: await project(db, owner, copy.id, false), created: true }
+      })
     },
     async update(owner: string, id: string, input: UpdateProject) {
       return txn(async db => {

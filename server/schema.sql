@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS projects (
   updated_at bigint NOT NULL,
   active_id uuid
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS fork_request jsonb;
 CREATE INDEX IF NOT EXISTS owner_updated ON projects(owner, updated_at DESC, seq DESC);
 
 CREATE TABLE IF NOT EXISTS jobs (
