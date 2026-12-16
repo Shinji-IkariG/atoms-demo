@@ -115,7 +115,7 @@ export function Preview(props: Props) {
     channel.current?.postMessage({ type:'style-preview', css:selector && selector.length <= 260 ? css : '' })
   }, [ready, historical, inspect, props.stylePreview])
   return <div className="frame-root">
-    {content.dialog && <ContentConsent projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
+    {content.dialog && <ContentConsent frameRef={frameRef} projectTitle={props.projectTitle} versionNumber={version.number} {...content.dialog}/>}
     <iframe ref={frameRef} title="应用预览" sandbox="allow-scripts allow-forms" referrerPolicy="no-referrer"
       onLoad={e => mount(e.currentTarget)} src="/sandbox"/>
     {!ready && !error && <div className="frame-loading">
