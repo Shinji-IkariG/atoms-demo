@@ -1,0 +1,26 @@
+import { expect, previewPainted } from './session.ts'
+import { button, preview, test } from './manual-session.ts'
+
+test('手动修改固定文字只提示可用操作，保存后在新版显示', async ({page,manualURL,isMobile}) => {
+  if (isMobile) await page.setViewportSize({width:320,height:568})
+  await page.goto(manualURL)
+  await page.getByRole('button',{name:/^空白副本（\d+），试用已生成应用$/}).click()
+  await page.getByRole('dialog').getByRole('button',{name:/发稿清单/}).click()
+  const heading = preview(page).locator('h1')
+  await expect(heading).toBeVisible()
+  await previewPainted(page)
+  const original = await heading.innerText()
+  await button(page,'修改文本与主题').click()
+  const panel = page.getByRole('group',{name:'修改文字'})
+  await expect(panel).toContainText('这里只能改固定文字。动态内容可在应用中编辑，或切换到代码。')
+  await expect(panel).not.toContainText(/点选追改|发送需求/)
+  const select = panel.getByLabel('选择原文')
+  await select.selectOption({label:await select.locator('option').filter({hasText:original}).first().innerText()})
+  await panel.getByLabel('新文字').fill('本周发稿安排')
+  await expect(panel).toContainText('请先暂存文字，再保存版本。')
+  await expect(panel).not.toContainText(/点选追改|发送需求/)
+  await button(page,'暂存文字').click()
+  await button(page,'保存版本').click()
+  await expect(button(page,'版本历史')).toContainText('v2')
+  await expect(heading).toHaveText('本周发稿安排')
+})
