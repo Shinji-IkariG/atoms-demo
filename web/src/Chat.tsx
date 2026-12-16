@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, CodeXml, FileText,
-  ListChecks, LoaderCircle, MousePointer2, Quote, RotateCcw, Square, X,
+  AlertCircle, ArrowUp, ArrowUpRight, Check, ChevronDown, ClipboardCheck, CodeXml, CopyPlus, FileText,
+  ListChecks, LoaderCircle, MousePointer2, Plus, Quote, RotateCcw, Square, X,
 } from 'lucide-react'
 import type { Job, Mode, StartJob, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import { isProposal } from '../../shared/intent-view.ts'
@@ -57,13 +57,13 @@ function Elapsed({ start }: { start: number }) {
 export type Instruction = Pick<StartJob, 'kind' | 'instruction' | 'plan' | 'selection' | 'proposalId' | 'retryOf'>
 type Props = {
   plan:ReturnType<typeof usePlan>,
-  workspace: Workspace, disabled: boolean, selection: Selection | null, clear: () => void,
+  workspace: Workspace, disabled: boolean, selection: Selection | null, inspecting: boolean, clear: () => void,
   send: (input: Instruction, fromComposer?: boolean, stagedId?: string) => Promise<boolean>, stop: () => void, view: (version: VersionInfo) => void,
   reviewApproved?: () => void, rethink: () => void, inspect: () => void, open: boolean, checking:boolean, onCheck: (version: VersionInfo) => void,
   onIdea?: (text:string) => void,
   acknowledged:Job | null, composer:React.Ref<{ suggest: (text:string) => boolean }>,
 }
-export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
+export function Chat({ plan, workspace, onIdea, disabled, selection, inspecting, clear, send, stop, view, rethink, reviewApproved, inspect, open, composer, onCheck, checking, acknowledged }: Props) {
   const { project, jobs, versions, active } = workspace
   const running = jobs.find(job => job.status === 'running')
   const modeKey = 'mode-' + project.id
@@ -201,6 +201,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
         const context = live && job.kind === 'build' && buildContext(job)
         const failed = job.status === 'failed'
         const current = active?.id === job.id
+        const report = version && current && (checking ? '正在试用新版本' : reportLabel(version.verification))
         const criteriaCount = current && reviewApproved && job.kind === 'build' && job.status === 'complete' && job.blueprint
           ? approvedCriteria(job.plan).length : 0
         const copied = job.kind === 'edit' && job.baseId === null
@@ -263,27 +264,32 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
                   {conflict && <p role="alert">已选 {conflict}，请先移除再恢复原计划（{job.selection || '未选元素'}）。</p>}
                   <button className="link" disabled={disabled || !!conflict} onClick={() => plan.update({ dismissed:false })}>恢复计划和补充</button>
                 </>}
-              </> : <p className="answer">{job.notes}</p>}
-            {job.plan && version && current && job === last && <p className="job-context">可在预览中试用，再回到对话提出修改。</p>}
-            {version && <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
-              <span><CodeXml size={18}/></span><b>版本 {version.number}</b>
-              <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
-            </button>}
-            {version && current && !running && <button type="button" className="link rethink-open" aria-haspopup="dialog"
-              onClick={rethink}>按需求新建</button>}
-            {version && !!criteriaCount && <button type="button" className="link rethink-open"
-              onClick={reviewApproved}>核对原方案 · {criteriaCount} 项</button>}
-            {version && current && base && !running && <button className="link compare-base"
-              onClick={() => view(base)}>回看 v{base.number}，与当前 v{version.number} 对比</button>}
-            {version && current && <button className="check-link" onClick={() => onCheck(version)}>
-              <ListChecks size={14}/>{checking ? '正在试用新版本' : reportLabel(version.verification)}
-              <span>查看 v{version.number} 检查记录</span>
-            </button>}
+              </> : !version && <p className="answer">{job.notes}</p>}
+            {version && <div className={'delivery' + (current ? ' current' : '')}>
+              <button className={'version-card' + (current ? ' active' : '')} onClick={() => view(version)}>
+                <span><CodeXml size={17}/></span><b>版本 {version.number}</b>
+                <small>{current ? '当前版本' : '查看预览'}</small><ArrowUpRight size={15}/>
+              </button>
+              <p className="answer">{job.notes}</p>
+              {job.plan && current && job === last && <p className="job-context">可在预览中试用，再回到对话提出修改。</p>}
+              {report && <button className="check-link" data-alert={report === '检查有提醒' || undefined} onClick={() => onCheck(version)}>
+                {checking ? <LoaderCircle size={14} className="spin"/> : <ListChecks size={15}/>}{report}
+                <span>查看 v{version.number} 检查记录</span>
+              </button>}
+              {current && (!running || !!criteriaCount) && <div className="delivery-actions">
+                {!running && <button type="button" className="link rethink-open" aria-haspopup="dialog"
+                  onClick={rethink}><CopyPlus size={14}/>按需求新建</button>}
+                {!!criteriaCount && <button type="button" className="link rethink-open"
+                  onClick={reviewApproved}><ClipboardCheck size={14}/>核对原方案 · {criteriaCount} 项</button>}
+                {base && !running && <button className="link compare-base"
+                  onClick={() => view(base)}>回看 v{base.number}，与当前 v{version.number} 对比</button>}
+              </div>}
+            </div>}
             {version && current && project.activeId === job.id && job.status === 'complete' && !!ideas?.length &&
               <div className="version-ideas" role="group" aria-label="下一步建议">
                 {ideas.map(({ label, instruction }, index) =>
                   <button key={index} type="button" title={instruction} onClick={() => onIdea?.(instruction)}>
-                    {label}
+                    <Plus size={14}/>{label}
                   </button>)}
               </div>}
             {job.kind !== 'edit' && <details className="steps" key={job.status} open={live}>
@@ -315,7 +321,7 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
       </div>}
       <div className="reply-panel">
         {(!pendingPlan || conflict) && selection && <div className="selection-chip"><MousePointer2 size={13}/>
-          <span title={selection.selector}>已选择 &lt;{selection.tag}&gt;</span>
+          <span title={selection.selector} aria-live="polite">{inspecting ? '正在换选，暂用原元素' : '已选择 <' + selection.tag + '>'}</span>
           <button onClick={clear} aria-label="移除所选元素"><X size={14}/></button></div>}
         <textarea aria-label="继续描述需求" ref={field} maxLength={pendingPlan ? undefined : MAX_PROMPT} value={text}
           readOnly={!!pendingPlan && disabled} placeholder={placeholder}

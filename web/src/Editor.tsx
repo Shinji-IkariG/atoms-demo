@@ -29,6 +29,7 @@ import { useChecks } from './useChecks.ts'
 import { useWorkspace } from './useWorkspace.ts'
 
 import './follow-work.css'
+import './workspace-finish.css'
 
 const LiteralEdit = lazy(() => import('./LiteralEdit.tsx').then(module => ({ default:module.LiteralEdit })))
 const Code = lazy(() => import('./Code.tsx'))
@@ -270,7 +271,7 @@ export function Editor({ initial, standalone }: Props) {
           <Download size={16}/><span>下载应用</span>
         </button>
         {!past && <a className="primary visit" href={projectURL(id) + '/preview'} target="_blank" rel="noopener noreferrer"
-          aria-label="在新标签页打开当前应用" title="打开当前版本"><span>打开应用</span><ArrowUpRight size={16}/></a>}
+          aria-label="在新标签页打开当前应用" title="打开当前版本"><span>{mobile ? '打开' : '打开应用'}</span><ArrowUpRight size={16}/></a>}
       </>}
     </header>
     <div className="mobile-modes">
@@ -314,7 +315,7 @@ export function Editor({ initial, standalone }: Props) {
               {stylePreview && <small>{mobile ? '切到工作区查看效果。' : '已在原预览试用。'}暂存到代码后可保存为新版本。</small>}
             </section>}
             <Chat plan={plan} workspace={workspace} onIdea={current && !textDraft && !editingText && !inspecting ? suggest : undefined} selection={past ? null : selection} composer={composer} acknowledged={state.acknowledged} onCheck={showReport}
-              checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
+              inspecting={inspecting} checking={!past && checks.pending} clear={clearSelection} disabled={busy || !!past || changed || !!textDraft || editingText || !!stylePreview}
               open={!chatHidden && (!mobilePreview || window.innerWidth > 760)} inspect={inspect} view={view} rethink={openRethink}
               reviewApproved={canReview ? () => { setFollowing(false); setHistory(false); switchToPreview('intent') } : undefined}
               send={async (item, fromComposer, stagedId) => {
@@ -347,6 +348,11 @@ export function Editor({ initial, standalone }: Props) {
               </button>)}
           </nav>
           <span className="spacer"/>
+          {tab === 'preview' && version && !past && !running &&
+            <button className="tool design-entry workspace-edit" disabled={busy} onClick={openDesign}
+              title="修改文本与主题" aria-label="修改文本与主题">
+              <FilePenLine size={15}/><span>修改<span>文本与主题</span></span>
+            </button>}
           {guide}
           {tab === 'preview' && version && <>
             <button className="icon inspect" title="点选元素" aria-pressed={inspecting} onClick={inspect} disabled={!canPick}><MousePointer2 size={16}/></button>
@@ -359,11 +365,8 @@ export function Editor({ initial, standalone }: Props) {
             {expanded ? <Minimize size={16}/> : <Expand size={16}/>}
           </button>
         </div>
-        {tab === 'preview' && version && !past && !running &&
-          <button className="tool design-entry" disabled={busy} onClick={openDesign}>
-            <FilePenLine size={15}/>修改文本与主题
-          </button>}
-        {tab === 'preview' && version && !expanded && !inspecting && !queue.waiting &&
+        {/* Keep the iframe and its hit targets stationary when entering or leaving point selection. */}
+        {tab === 'preview' && version && !expanded && !queue.waiting &&
           <CheckNotice key={version.id} version={version} checks={checks} open={() => showReport(version)}/>}
         <div className={'surface' + (phone && tab === 'preview' ? ' phone' : '')}>
           <div className="canvas" aria-hidden={tab !== 'preview' || undefined} inert={tab !== 'preview'}>{canvas()}</div>
