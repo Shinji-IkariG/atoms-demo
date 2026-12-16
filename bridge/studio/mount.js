@@ -3,16 +3,19 @@ function studioMount(cfg, routes, preview, assistant) {
   const base = $('#studio'), picker = $('#studio-context'), status = $('#st-status')
   const key = 'editorialWorkspace1'
   let db = {brands:[],docs:[],tasks:[],signals:[],topics:[],active:''}
-  let invalid = false
+  let invalid = ''
+  const duplicateBrands = brands => new Set(brands.map(x=>x.id)).size !== brands.length
+  const collision = cfg.entity + '档案标识重复，已停止写入'
   try {
     const snapshot = window.appStore.get(key, null)
     if (snapshot !== null) {
       if (!snapshot || !['brands','docs','tasks','signals',...('topics' in snapshot?['topics']:[])].every(k =>
         Array.isArray(snapshot[k]) && snapshot[k].every(x => x && typeof x.id === 'string'))) throw Error()
-      db = {...db,...snapshot}
+      if (duplicateBrands(snapshot.brands)) invalid = collision
+      else db = {...db,...snapshot}
     }
   } catch {
-    invalid = true
+    invalid = '未能读取已有资料'
   }
 
   function el(tag, attrs={}, ...children) {
@@ -61,7 +64,10 @@ function studioMount(cfg, routes, preview, assistant) {
     dialog('请确认',el('div',{},message),'确定',action)
   }
   function commit(next, success) {
-    if (invalid) { notify('保存前需要恢复原有资料，当前已停止写入。','error'); return false }
+    if (invalid || duplicateBrands(next.brands)) {
+      notify(invalid || collision,'error')
+      return false
+    }
     try {
       if (!window.appStore.set(key,next)) {
         notify('项目存储空间不足。已保留这次编辑，请精简文字后重试。','error')
@@ -128,7 +134,7 @@ function studioMount(cfg, routes, preview, assistant) {
       media:(formatId,title,text)=>preview(s,formatId,title,text),
       assist:opts=>assistant?assistant(s,opts):document.createDocumentFragment(),
     }
-    if (invalid) main.append(empty('未能读取已有资料','为保护原有内容，当前不会覆盖数据。请返回项目导出原有记录。'))
+    if (invalid) main.append(empty(invalid,'为保护原有内容，当前不会覆盖数据。请返回项目导出原有记录。'))
     else if (!brand && !['brands','overview'].includes(target)) main.append(empty('先添加'+cfg.entity,
       '这样稿件与后续操作就能归到同一份档案。',btn('新建'+cfg.entity,()=>go('brands',{create:true}),'primary')))
     else routes[target](s)
