@@ -28,6 +28,7 @@ function RunningPlan({ job }: { job: Job }) {
   const revision = revisionSummary(job.instruction)
   const stage = job.events.at(-1)?.stage
   const title = stage === 'checking' ? '正在检查方案' :
+    job.events.at(-1)?.phase === 'design' ? '正在复核业务流程' :
     stage === 'generating' ? '正在整理方案' : '已收到需求'
   const seconds = Math.max(0, Math.floor((now - job.createdAt) / 1000))
   return <section className="planning-now" aria-label="方案进度">

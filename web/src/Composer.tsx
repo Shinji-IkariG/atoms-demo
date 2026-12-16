@@ -7,6 +7,7 @@ import { MAX_PROMPT } from '../../shared/limits.ts'
 import { api, explain, projectURL, recall, remember } from './client.ts'
 import { ModeMenu } from './ModeMenu.tsx'
 import type { Theme } from './Styles.tsx'
+import { IdeaStarters } from './IdeaStarters.tsx'
 import './propose.css'
 
 // A timeout leaves the server outcome unknown. Keep the draft IDs for replay.
@@ -177,5 +178,6 @@ export function Composer({ ready, connected, service, theme, remove }: Props) {
           onClick={() => { switchMode('plan'); field.current?.focus() }}>帮我理清需求</button>
       </div>
     </form>
+    {!draft.prompt.trim() && <IdeaStarters disabled={!!pending} onPick={prompt=>append(prompt,true)}/>}
   </section>
 }

@@ -3,6 +3,7 @@ import { Check, ListChecks, X } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
 import { outline, type usePlan } from './PlanCard.tsx'
+import { ProductMap } from './ProductMap.tsx'
 import { PlanningNow } from './PlanningNow.tsx'
 import { feedbackLabel, revisionRequest, revisionSummary } from './revision.ts'
 import './proposal-review.css'
@@ -65,7 +66,8 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
           {brief && !editing ? <>
             {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p></details>}
             <h3>首版目标</h3><p>{brief.goal}</p>
-            <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>
+            {(brief.architecture?.modules.length ?? 0) >= 3 ? <ProductMap blueprint={brief}/> :
+              <ol>{brief.steps.map((step,i) => <li key={i}>{step}</li>)}</ol>}
             {!!brief.limits.length && <div className="review-boundary">
               <strong>首版范围</strong>{brief.limits.map((text,i) => <p key={i}>{text}</p>)}
             </div>}
@@ -112,7 +114,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         }}>还有 {pending} 个问题需要你决定　去回答 ↓</button>}
         {submitting && <p>{submitting === 'build' ? '正在提交已批准的方案…' : '正在提交修改意见…'}</p>}
       </div>
-      <footer>{waiting ? <>
+      <footer key={waiting ? 'waiting' : 'decide'}>{waiting ? <>
         <button disabled={frozen} onClick={stop}>停止拟定</button><button onClick={close}>先看对话</button>
       </> : <>
         <button onClick={close}>稍后</button>

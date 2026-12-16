@@ -17,17 +17,27 @@ import { revisionSummary } from './revision.ts'
 import './work-progress.css'
 
 const clock = new Intl.DateTimeFormat('zh-CN', { hour:'2-digit', minute:'2-digit', hour12:false })
+const phaseLabels = {
+  discovery:'理解需求', design:'设计业务流程', compose:'实现应用', review:'核对功能与方案', repair:'修正关键问题',
+}
 const stageLabels = {
   accepted: '已接收需求', generating: 'Codex 正在生成', checking: '检查输出',
   complete: '已完成', failed: '生成未完成', stopped: '已停止',
 }
 export function stageLabel(job: Job) {
   const stage = job.events.at(-1)?.stage ?? 'accepted'
+  const phase = job.events.at(-1)?.phase
+  if (stage === 'generating' && phase) return '正在'+phaseLabels[phase]
   if (stage === 'generating') return job.kind === 'plan' ? '正在整理计划' : '正在处理构建需求'
   if (stage === 'checking') return job.kind === 'plan' ? '正在检查方案' : '正在检查生成结果'
   return stageLabels[stage]
 }
 function buildContext(job: Job) {
+  switch (job.events.at(-1)?.phase) {
+    case 'design': return '确认哪些操作要共享记录，以及各个环节如何交接。'
+    case 'review': return '对照需求检查业务动作、数据保存和可用能力。实际试用结果会在生成后单独显示。'
+    case 'repair': return '只修正发现的问题，保留其余功能。'
+  }
   switch (job.events.at(-1)?.stage) {
     case 'accepted': return '服务器已收到需求，等待开始生成。'
     case 'generating': return job.plan ? '正在按已批准的方案生成应用代码。' : '正在根据需求生成应用方案或代码。'
@@ -272,10 +282,10 @@ export function Chat({ plan, workspace, onIdea, disabled, selection, clear, send
             {job.kind !== 'edit' && <details className="steps" key={job.status} open={live}>
               <summary>{live ? '查看进度' : '执行记录'}<ChevronDown size={13}/></summary>
               {!live && <p className="job-context">本次参考　{references}</p>}
-              {job.events.map(({ stage, at }, i) => <div key={i} className={stage}>
+              {job.events.map(({ stage, at, phase }, i) => <div key={i} className={stage}>
                 {live && i === job.events.length - 1 ? <LoaderCircle className="spin" size={13}/> :
                   stage === 'failed' ? <AlertCircle size={13}/> : stage === 'stopped' ? <Square size={12}/> : <Check size={13}/>}
-                <span>{stage === 'generating' ? isPlan ? '开始整理计划' : '开始处理构建需求' :
+                <span>{phase ? phaseLabels[phase] : stage === 'generating' ? isPlan ? '开始整理计划' : '开始处理构建需求' :
                   stage === 'checking' ? isPlan ? '开始检查计划' : '开始检查输出' :
                   stage === 'complete' && isProposal(job) ? '方案已生成' : stageLabels[stage]}</span>
                 <time>+{Math.max(0, (at-job.createdAt)/1000).toFixed(1)}s</time>

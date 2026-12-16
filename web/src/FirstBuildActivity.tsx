@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import type { Job } from '../../shared/contracts.ts'
+import { BuildMilestones } from './BuildMilestones.tsx'
 import { stageLabel } from './Chat.tsx'
 import './first-build-activity.css'
 
@@ -23,6 +24,7 @@ export function FirstBuildActivity({ job, prompt, following, reconnecting }: Pro
         <Elapsed start={job.createdAt}/>
       </header>
       <strong role="status">{reconnecting ? '正在重新连接，上次状态为' : ''}{stageLabel(job)}</strong>
+      {job.events.at(-1)?.phase && <BuildMilestones stages={job.events.flatMap(e=>e.phase?[e.phase]:[])}/>}
       <p>无需重复提交。{!job.plan && '如果关键信息不足，可能会在对话中追问。'}
         {following ? '首版生成成功后会在这里打开。' : '已关闭跟随，可在对话中查看结果。'}
         试用后，可以在对话中提出修改。</p>
