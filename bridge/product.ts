@@ -110,7 +110,8 @@ async function improve(brief:AgentBrief, built:Built, ask:Ask, signal:AbortSigna
       const original = new Set(blockers.map(issue=>JSON.stringify(issue)))
       const subset = remaining.every(issue=>original.delete(JSON.stringify(issue)))
       const downgraded = after.issues.some(issue=>issue.priority==='should' &&
-        blockers.some(old=>old.checkpoint===issue.checkpoint && old.risk===issue.risk))
+        blockers.some(old=>(old.checkpoint===issue.checkpoint && old.risk===issue.risk) ||
+          (old.gap===issue.gap && old.change===issue.change)))
       if (!subset || !original.size || downgraded)
         return flagReview(built,'关键流程仍需核实，自动修改未采用。',assessment.issues)
     }
