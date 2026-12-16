@@ -94,6 +94,7 @@ export interface Project {
 export type Mode = 'build' | 'plan'
 export type Availability = 'ready' | 'busy' | 'offline' | 'disabled' | 'incompatible' | 'login' | 'limit'
 export type Provider = 'local' | 'service' | 'disabled'
+export type BuildPhase = 'discovery' | 'design' | 'compose' | 'review' | 'repair'
 export type Stage = 'accepted' | 'generating' | 'checking' | 'complete' | 'failed' | 'stopped'
 export type Job = Omit<StartJob, 'retryOf' | 'proposalId' | 'kind' | 'plan' | 'selection' | 'revision'> & {
   kind: Mode | 'edit'
@@ -101,7 +102,7 @@ export type Job = Omit<StartJob, 'retryOf' | 'proposalId' | 'kind' | 'plan' | 's
   plan: string | null
   selection: string | null
   status: 'running' | 'complete' | 'failed' | 'stopped'
-  events: { stage: Stage, at: number }[]
+  events: { stage: Stage, at: number, phase?: BuildPhase }[]
   notes: string
   createdAt: number
 }

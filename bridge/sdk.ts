@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 export async function runCodex(
   prompt: string, outputSchema: object, signal: AbortSignal,
   onStart: () => void, credential: 'local' | 'service' = 'local',
+  effort: 'low' | 'medium' | 'high' = 'low',
 ): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'atoms-brief-'))
   try {
@@ -31,7 +32,7 @@ export async function runCodex(
     const thread = codex.startThread({
       workingDirectory: dir, skipGitRepoCheck: true, sandboxMode: 'read-only', approvalPolicy: 'never',
       networkAccessEnabled: false, webSearchMode: 'disabled', model: process.env.CODEX_MODEL || undefined,
-      modelReasoningEffort: 'low',
+      modelReasoningEffort: effort,
     })
     const { events } = await thread.runStreamed(prompt, { signal, outputSchema })
     let text = ''
