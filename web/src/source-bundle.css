@@ -1,0 +1,10 @@
+.source-bundle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.source-bundle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
