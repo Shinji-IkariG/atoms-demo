@@ -103,7 +103,12 @@ export async function readGeneration(stream: AsyncIterable<string>, input: Agent
       if (msg.type === 'result') {
         const parsed = (input.kind === 'plan' ? agentPlan : buildResponse).safeParse(msg.result)
         if (!parsed.success) unavailable('返回内容不完整或过长，请精简需求后重试。')
-        if (input.plan && 'clarify' in parsed.data) unavailable('计划已确认，生成服务仍要求补充信息，请重试。')
+        if (input.plan && 'clarify' in parsed.data) {
+          // Approved builds cannot become proposals again. Preserve the plan and
+          // direct the user to a new decision instead of retrying the same build.
+          throw new ApiError(422, 'INVALID_CODE',
+            '未能按已确认的方案交付，本次未生成版本。请重新拟定方案，核对执行范围。若涉及无法执行的外部操作，可明确改为本地准备、手工执行，或移除该操作。')
+        }
         result = parsed.data
       }
     }
