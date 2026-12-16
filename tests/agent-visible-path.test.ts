@@ -59,11 +59,11 @@ test('首轮方案经批准后选型回退，修订与独立复评分别收到�
   assert.ok(!('files' in first.result))
   assert.equal(first.result.blueprint?.goal,plan)
   const approved = agentBrief.parse({ ...build, plan:first.result.blueprint.goal })
-  const { result,trace,calls,payloads } = await generate(approved,[decline,draft,assessment,patch,clear])
+  const { result,trace,calls,payloads } = await generate(approved,[decline,{ ...draft, changesLinkedRecords:true },assessment,patch,clear])
   assert.deepEqual(trace,sequence(full))
   assert.ok(calls.every(call => call.effort === 'medium'))
   assert.deepEqual(calls.map(call => Reflect.get(call.schema,'required')),[
-    ['studio','topicsDesk'],['blueprint','title','notes','files','suggestions','scenario'],['issues'],['edits'],['issues'],
+    ['studio','topicsDesk'],['blueprint','title','notes','files','suggestions','scenario','changesLinkedRecords'],['issues'],['edits'],['issues'],
   ])
   const [choice,compose,before,repair,after] = payloads
   assert.deepEqual(choice,{ original:request.original,request:request.instruction,approvedPlan:plan,previous:null })
@@ -72,6 +72,8 @@ test('首轮方案经批准后选型回退，修订与独立复评分别收到�
   assert.deepEqual(before.brief,approved)
   assert.deepEqual(before.candidate.files,draft.files)
   assert.equal(before.evidence.followup,undefined)
+  assert.ok(!('changesLinkedRecords' in before.candidate))
+  assert.ok(!('changesLinkedRecords' in result))
   assert.equal(repair.plan,plan)
   assert.deepEqual(repair.files,draft.files)
   assert.deepEqual(repair.issues,{ architecture:draft.blueprint.architecture,scenario:draft.scenario,...assessment })
