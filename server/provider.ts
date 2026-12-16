@@ -8,12 +8,16 @@ import { ApiError } from './problem.ts'
 import type { ContentBrief } from '../shared/content.ts'
 import { contentProvider } from './content-provider.ts'
 
+const phases = ['discovery', 'design', 'compose', 'review', 'repair'] as const
+type Phase = typeof phases[number]
+export type Started = (phase?: Phase) => Promise<void>
+
 export type Generator = {
   mode: Provider
   ready: () => Promise<boolean>
   availability?: () => Promise<Availability>
   generateContent?(input: ContentBrief, signal: AbortSignal): Promise<string>
-  generate: (input: AgentBrief, signal: AbortSignal, started: () => Promise<void>) => Promise<AgentResult>
+  generate: (input: AgentBrief, signal: AbortSignal, started: Started) => Promise<AgentResult>
 }
 function unavailable(message: string): never { throw new ApiError(503, 'UNAVAILABLE', message) }
 const errors: Record<string, string> = {
@@ -69,30 +73,41 @@ export function provider(mode: Provider, socketPath = resolve(process.env.BRIDGE
         unavailable('生成服务版本已变更，请更新工作区和生成服务。')
       }
       res.setEncoding('utf8')
-      let buffer = ''
-      let result: AgentResult | undefined
-      for await (const part of res) {
-        buffer += part
-        if (buffer.length > 500_000) unavailable('生成内容过长，请缩小本次需求范围。')
-        const lines = buffer.split('\n')
-        buffer = lines.pop()!
-        for (const line of lines) {
-          if (!line) continue
-          let msg
-          try { msg = JSON.parse(line) } catch { unavailable('生成响应格式不完整，请重试。') }
-          if (!msg || typeof msg.type !== 'string') unavailable('生成响应格式不完整，请重试。')
-          if (msg.type === 'started') await started()
-          if (msg.type === 'error') unavailable(errors[msg.reason] || errors.provider!)
-          if (msg.type === 'result') {
-            const parsed = (input.kind === 'plan' ? agentPlan : buildResponse).safeParse(msg.result)
-            if (!parsed.success) unavailable('返回内容不完整或过长，请精简需求后重试。')
-            if (input.plan && 'clarify' in parsed.data) unavailable('计划已确认，生成服务仍要求补充信息，请重试。')
-            result = parsed.data
-          }
-        }
-      }
-      if (buffer.trim() || !result) unavailable('生成连接已中断，需求已保留，可以重新发送。')
-      return result
+      return readGeneration(res, input, started)
     },
   }
+}
+
+export async function readGeneration(stream: AsyncIterable<string>, input: AgentBrief, started: Started): Promise<AgentResult> {
+  let lastPhase: Phase | undefined
+  let buffer = ''
+  let result: AgentResult | undefined
+  for await (const part of stream) {
+    buffer += part
+    if (buffer.length > 500_000) unavailable('生成内容过长，请缩小本次需求范围。')
+    const lines = buffer.split('\n')
+    buffer = lines.pop()!
+    for (const line of lines) {
+      if (!line) continue
+      let msg
+      try { msg = JSON.parse(line) } catch { unavailable('生成响应格式不完整，请重试。') }
+      if (!msg || typeof msg.type !== 'string') unavailable('生成响应格式不完整，请重试。')
+      if (msg.type === 'started' && !result) await started()
+      if (msg.type === 'phase' && !result) {
+        const phase = phases.find(value => value === msg.phase)
+        if (!phase) unavailable('生成响应格式不完整，请重试。')
+        if (phase !== lastPhase) await started(phase)
+        lastPhase = phase
+      }
+      if (msg.type === 'error') unavailable(errors[msg.reason] || errors.provider!)
+      if (msg.type === 'result') {
+        const parsed = (input.kind === 'plan' ? agentPlan : buildResponse).safeParse(msg.result)
+        if (!parsed.success) unavailable('返回内容不完整或过长，请精简需求后重试。')
+        if (input.plan && 'clarify' in parsed.data) unavailable('计划已确认，生成服务仍要求补充信息，请重试。')
+        result = parsed.data
+      }
+    }
+  }
+  if (buffer.trim() || !result) unavailable('生成连接已中断，需求已保留，可以重新发送。')
+  return result
 }

@@ -1,3 +1,4 @@
+import type { Started } from './provider.ts'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
@@ -31,7 +32,8 @@ const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions bas
   WHERE j.id=versions.id AND base.project_id=versions.project_id
     AND base.scenario IS DISTINCT FROM versions.scenario) AS "previousScenario"`
 const versionFields = versions + ', files, suggestions, ' + scenarios
-const event = (stage: Stage) => JSON.stringify([{ stage, at: Date.now() }])
+type Phase = Parameters<Started>[0]
+const event = (stage: Stage, phase?: Phase) => JSON.stringify([{ stage, at: Date.now(), phase }])
 const schemaFile = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 
 export function connect(schema = 'public') {
@@ -318,10 +320,13 @@ export async function openStore(schema = 'public') {
         [input.title, input.prompt, input.favorite, Date.now(), owner, id, input.revision])).rows[0]
       })
     },
-    async progress(jobId: string, stage: 'generating' | 'checking') {
+    async progress(jobId: string, stage: 'generating' | 'checking', phase?: Phase) {
+      const current = stage === 'generating' ? phase : undefined
       const result = await pool.query(`UPDATE jobs SET events=CASE
-        WHEN events->-1->>'stage' IN ($3, 'checking') THEN events ELSE events || $2::jsonb END
-        WHERE id=$1 AND status='running'`, [jobId, event(stage), stage])
+        WHEN events->-1->>'stage' = 'checking' THEN events
+        WHEN events->-1->>'stage' = $3 AND ($4::text IS NULL OR events->-1->>'phase' = $4) THEN events
+        ELSE events || $2::jsonb END
+        WHERE id=$1 AND status='running'`, [jobId, event(stage, current), stage, current ?? null])
       return result.rowCount === 1
     },
     async job(owner: string, id: string, jobId: string) {
