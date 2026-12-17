@@ -45,6 +45,15 @@ export function manualOnlyGuidance(brief: AgentBrief) {
   return 'The approved plan overrides earlier AI requests and previous code. Require blueprint.architecture.ai=null. Remove all appAI calls. Provide a working local form for manual writing and editing. Never simulate or claim a model call.'
 }
 
+export function editScope(brief: AgentBrief, repair = false) {
+  if (brief.kind !== 'build' || !brief.current) return ''
+  const scope = repair ? 'plan overrides instruction. original' : 'approvedPlan overrides request. projectGoal'
+  const limits = brief.previousBlueprint && !brief.previousBlueprint.questions.length
+    ? ' and applicable previousBlueprint limits' : ''
+  const summary = limits && !repair ? ' Summarize retained limits in blueprint.limits.' : ''
+  return `${scope} is background only. Never restore absent features from it. Keep source behavior${limits} unless explicitly changed.${summary} `
+}
+
 const writeFeedback = 'For writes, synchronous appStore.set true confirms only the current view. Say “已更新本页” or equivalent. Never claim server confirmation or fake network retries. The host reports online save status.'
 
 export const finalActionProof = 'At least one assertion in the final group must be false immediately before the last click/fill/select and stay true afterward.'
@@ -77,7 +86,7 @@ ${decision}`
   const continuity = !manual && context.previousBlueprint?.architecture?.ai === null
     ? 'For this edit, previousBlueprint.architecture.ai=null takes precedence over projectGoal. Keep ai=null and omit appAI calls unless the current request or approvedPlan explicitly requires runtime AI. Apply the runtime AI requirements above only to that new scope. Manual text entry and editing alone do not require AI.\n'
     : ''
-  const input = `${continuity}Here is the complete input as JSON:
+  const input = `${editScope(brief)}${continuity}Here is the complete input as JSON:
 ${JSON.stringify(context)}`
 
   if (brief.kind === 'plan') {

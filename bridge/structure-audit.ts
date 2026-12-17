@@ -120,6 +120,15 @@ function inspect(html: string, result: ReturnType<typeof markup>) {
   result.sectionsWithoutControls += sections.size
 }
 
+// Property names like options.once also start with "on". Count known UI actions only.
+const actionProperty = /^on(?:click|dblclick|change|input|submit|reset|drop|keydown|keyup|pointerdown|pointerup|touchstart|touchend)$/
+
+function emptyHandler(handler?: AnyNode) {
+  return (handler?.type === 'ArrowFunctionExpression' || handler?.type === 'FunctionExpression') &&
+    handler.params.every(param => param.type === 'Identifier') &&
+    handler.body.type === 'BlockStatement' && !handler.body.body.length
+}
+
 function member(node: AnyNode) {
   if (node.type === 'Identifier') return node.name
   if (node.type !== 'MemberExpression') return ''
@@ -237,7 +246,10 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
       if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') {
         const key = member(node.left)
         if (/^(innerHTML|outerHTML|textContent|innerText|hidden|className)$/.test(key)) sample(possibleDomChanges, key)
-        if (/^on[a-z]+$/.test(key)) sample(events, key.slice(2))
+        if (/^on[a-z]+$/.test(key)) {
+          sample(events, key.slice(2))
+          if (node.operator === '=' && actionProperty.test(key) && emptyHandler(node.right)) effects.emptyListeners++
+        }
       }
       if (node.type !== 'CallExpression') continue
       const name = member(node.callee)
@@ -250,8 +262,7 @@ export function structureEvidence(files: SourceFiles, context?: ReviewContext) {
       if (name === 'addEventListener') {
         const [event, handler] = node.arguments
         sample(events, event?.type === 'Literal' && typeof event.value === 'string' ? event.value : '(dynamic)')
-        if ((handler?.type === 'ArrowFunctionExpression' || handler?.type === 'FunctionExpression') &&
-          handler.body.type === 'BlockStatement' && !handler.body.body.length) effects.emptyListeners++
+        if (emptyHandler(handler)) effects.emptyListeners++
       }
     }
   } catch {
