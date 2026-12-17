@@ -90,8 +90,10 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
   const total = questions.length - omitted.length
   const pending = total - answered.length
   const waitingDraft = message.trim()
-  const hasDraft = waitingDraft && ![draft.plan, draft.extra].some(value =>
-    ('\n' + value + '\n').includes('\n' + waitingDraft + '\n'))
+  function containsLines(value:string, text:string) {
+    return ('\n' + value + '\n').includes('\n' + text + '\n')
+  }
+  const hasDraft = waitingDraft && ![draft.plan, draft.extra].some(value => containsLines(value, waitingDraft))
   function change(index:number, answer:string) {
     const next = [...draft.answers]
     next[index] = answer
@@ -128,7 +130,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
           <div className="review-layout">
             <div className="review-outline">
               {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p>
-                {prior && <button type="button" disabled={frozen || draft.extra.includes(prior)}
+                {prior && <button type="button" disabled={frozen || containsLines(draft.extra, prior)}
                   onClick={() => {
                     update({ extra:[draft.extra, prior].filter(Boolean).join('\n') })
                     goTo(feedback.current)

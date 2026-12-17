@@ -1,0 +1,17 @@
+.connection-recovery {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:6px;
+  font-size:13px;
+  color:#665945;
+}
+.connection-recovery button {
+  min-height:44px;
+  padding:0 12px;
+  border:1px solid #dbc9ae;
+  border-radius:12px;
+  color:#805021;
+  background:#fffaf2;
+}

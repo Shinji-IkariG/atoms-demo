@@ -5,7 +5,7 @@ import type { Project } from '../../shared/contracts.ts'
 import type { Health } from './client.ts'
 import { Command } from './Command.tsx'
 import { Styles, themes } from './Styles.tsx'
-import { api, explain, healthName, projectURL, recall, reconcileComposer, remember } from './client.ts'
+import { AccessError, api, explain, healthName, projectURL, recall, reconcileComposer, remember } from './client.ts'
 import { Composer } from './Composer.tsx'
 import { Library } from './Library.tsx'
 import { saveKey, stamp } from './ui.ts'
@@ -26,18 +26,19 @@ if (!detail) {
 
 function useResource<T>(fetchResource: () => Promise<T>) {
   const [data, setData] = useState<T>()
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<{ error:string, access?: AccessError }>({ error:'' })
+  const [retrying, setRetrying] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
     fetchResource().then(data => {
-      if (active) { setData(data); setError('') }
+      if (active) { setData(data); setFailure({ error:'' }) }
     }).catch(error => {
-      if (active) setError(explain(error))
-    })
+      if (active) setFailure({ error:explain(error), access:error instanceof AccessError ? error : undefined })
+    }).finally(() => { if (active) setRetrying(false) })
     return () => { active = false }
   }, [attempt])
-  return { data, setData, error, retry() { setAttempt(n => n+1) } }
+  return { data, setData, ...failure, retrying, retry() { setRetrying(true); setAttempt(n => n+1) } }
 }
 
 function Brand() {
@@ -145,12 +146,91 @@ function Sidebar({ projects, health, refresh, favorites }: { favorites: boolean,
   </aside>
 }
 
-function Status({ error, retry }: { error: string, retry: () => void }) {
+function Status({ error, retry, access, retrying }: { retrying?: boolean, error: string, retry: () => void, access?: AccessError }) {
   return error ? <div className="status" role="alert">
     <p>{error}</p>
-    <button className="link" onClick={retry}>重试</button>
+    {access?.signIn && <a className="text-link" href={location.pathname} target="_blank" rel="noopener noreferrer">在新标签页验证</a>}
+    <button className="link" disabled={retrying} onClick={retry}>重试</button>
     <a href="/projects" className="text-link">回到项目库</a>
   </div> : <div role="status" className="status">正在载入项目…</div>
+}
+
+function useConnection() {
+  const [connection, setConnection] = useState<Health>()
+  const [access, setAccess] = useState<AccessError>()
+  const [offline, setOffline] = useState(!navigator.onLine)
+  const [checking, setChecking] = useState(false)
+  const refresh = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    let timer: number | undefined
+    let current: Promise<Health> | undefined
+    let invalidated = false
+    let disconnected = !navigator.onLine
+    function interrupt() {
+      setConnection(previous => ({
+        generation:false, availability:'offline',
+        provider:previous?.provider ?? 'disabled', trials:previous?.trials,
+      }))
+    }
+    async function check(manual = false) {
+      if (current || (disconnected && !manual)) return
+      invalidated = false
+      clearTimeout(timer)
+      setChecking(true)
+      const request = api.health()
+      current = request
+      const result = await request.catch(error => error instanceof AccessError ? error : undefined)
+      if (current !== request) return
+      current = undefined
+      setChecking(false)
+      // Ignore a probe started before the last disconnect, even after a quick reconnect.
+      if (invalidated) return checkVisible()
+      if (result) {
+        disconnected = false
+        setOffline(false)
+      }
+      if (result instanceof AccessError) {
+        setAccess(result)
+        interrupt()
+        return
+      }
+      if (!result && (disconnected || !navigator.onLine)) return disconnect()
+      setAccess(undefined)
+      if (result) setConnection(result)
+      else interrupt()
+      timer = window.setTimeout(checkVisible, result?.generation ? 30000 : 6000)
+    }
+    function checkVisible() {
+      if (!document.hidden) check()
+    }
+    function disconnect() {
+      disconnected = true
+      clearTimeout(timer)
+      invalidated = true
+      setOffline(true)
+      interrupt()
+    }
+    function reconnect() {
+      disconnected = false
+      setOffline(false)
+      checkVisible()
+    }
+    refresh.current = () => check(true)
+    if (disconnected) disconnect()
+    else check()
+    window.addEventListener('offline', disconnect)
+    window.addEventListener('online', reconnect)
+    document.addEventListener('visibilitychange', checkVisible)
+    return () => {
+      clearTimeout(timer)
+      current = undefined
+      window.removeEventListener('offline', disconnect)
+      window.removeEventListener('online', reconnect)
+      document.removeEventListener('visibilitychange', checkVisible)
+    }
+  }, [])
+  return { connection, access, offline, checking, retry:() => refresh.current() }
 }
 
 function Dashboard() {
@@ -160,10 +240,7 @@ function Dashboard() {
     history.replaceState(history.state, '', libraryURL(value))
     setFavorites(value)
   }
-  const health = useResource(api.health)
-  const connection: Health | undefined = health.error
-    ? { generation:false, provider:health.data?.provider ?? 'disabled', availability:'offline', trials:health.data?.trials }
-    : health.data
+  const { connection, access, offline, checking, retry } = useConnection()
   const samples = examplesFor(connection)
   const projects = state.data ?? []
   const openStyles = location.search.includes('styles=all')
@@ -174,13 +251,6 @@ function Dashboard() {
   const styles = tab ? tab === 'styles' : openStyles || !projects.length
   useEffect(() => {
     document.title = (home ? '首页' : '项目') + ' · Atoms Demo'
-    const refresh = () => { if (!document.hidden) health.retry() }
-    window.addEventListener('online', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      window.removeEventListener('online', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-    }
   }, [])
   useEffect(() => {
     if (openStyles && state.data) document.getElementById('styles')?.scrollIntoView()
@@ -190,11 +260,6 @@ function Dashboard() {
       document.getElementById('trial-heading')?.scrollIntoView({ block:'center' })
     }
   }, [samples, !!state.data])
-  useEffect(() => {
-    const retry = () => { if (!document.hidden) health.retry() }
-    const timer = setInterval(retry, connection?.generation ? 30000 : 6000)
-    return () => clearInterval(timer)
-  }, [connection?.generation, health.error])
   useEffect(() => {
     if ((home && styles) || !state.data?.some(p => p.latestStatus === 'running')) return
     let active = true
@@ -234,11 +299,12 @@ function Dashboard() {
   }
   return <GenerationContext.Provider value={connection?.provider === 'disabled' ? 'unknown' : connection?.provider ?? 'unknown'}>
     <div className="app">
-    <Sidebar favorites={favorites} projects={projects} health={connection} refresh={health.retry}/>
+    <Sidebar favorites={favorites} projects={projects} health={connection} refresh={retry}/>
     <main className="dashboard">
-      {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data)}
-        samples={samples} connected={Boolean(connection?.generation)} service={healthName(connection)}/>}
+      {home && <Composer theme={theme} remove={() => pick('')} ready={Boolean(state.data) && !access}
+        samples={samples} connection={connection} offline={offline} checking={checking} retry={retry}/>}
       {home && connection?.provider === 'service' && <p className="wrap">生成使用服务端配置的 API 密钥，按提供方规则计费。成品当前无法调用应用内 AI。</p>}
+      {state.data && access && <Status retrying={checking} access={access} error={access.message} retry={retry}/>}
       {state.data ? <>
         {home && <div className="shelf wrap" id="styles">
           <div className="section-bar">
@@ -252,7 +318,7 @@ function Dashboard() {
           {styles && <Styles choose={t => pick(t.id)} selected={themeId} all={all}/>}
         </div>}
         {(!home || !styles) && <Library manual={connection && samples === 'manual'} favorites={favorites} setFavorites={filter} projects={projects} home={home} onChange={update} refresh={state.retry}/>}
-      </> : <Status {...state}/>}
+      </> : <Status {...state} retrying={state.retrying || checking} retry={() => { state.retry(); retry() }}/>}
     </main>
     </div>
   </GenerationContext.Provider>

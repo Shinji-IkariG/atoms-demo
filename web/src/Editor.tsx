@@ -390,7 +390,10 @@ export function Editor({ initial, standalone }: Props) {
         }} onDoubleClick={() => setSplit(undefined)}/>
       <section className="stage" aria-label="应用预览">
         <div className="stage-nav">
-          <button className="icon hide-chat" title={(hidden ? '展开' : '收起') + (manual ? draft ? '需求' : '记录' : '对话')} onClick={() => setHidden(!hidden)}>
+          <button className="icon hide-chat" title={(hidden ? '展开' : '收起') + (manual ? draft ? '需求' : '记录' : '对话')} onClick={() => {
+            if (!hidden) setMobilePreview(true)
+            setHidden(!hidden)
+          }}>
             {hidden ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}
           </button>
           <nav className={brief ? 'stage-tabs has-intent' : 'stage-tabs'} aria-label="应用工作区">

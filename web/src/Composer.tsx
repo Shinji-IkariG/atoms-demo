@@ -4,12 +4,13 @@ import { onSaveKey, saveKey } from './ui.ts'
 import { ArrowUp, FilePlus2, LayoutTemplate, ListChecks, LoaderCircle, Palette, Paperclip, Sparkles, UsersRound, X } from 'lucide-react'
 import type { Mode } from '../../shared/contracts.ts'
 import { MAX_PROMPT } from '../../shared/limits.ts'
-import { api, explain, projectURL, recall, remember } from './client.ts'
+import { api, type HomeDraft, type Health, healthName, explain, projectURL, recall, remember } from './client.ts'
 import { ModeMenu } from './ModeMenu.tsx'
 import type { Theme } from './Styles.tsx'
 import { QuickExamples } from './QuickExamples.tsx'
 import { IdeaStarters } from './IdeaStarters.tsx'
 import './propose.css'
+import './connection-recovery.css'
 
 // A timeout leaves the server outcome unknown. Keep the draft IDs for replay.
 async function within<T>(request: Promise<T>, ms = 6000) {
@@ -28,14 +29,12 @@ const guides = [
   { label: '核心功能', prefix: '需要实现的功能：', icon: ListChecks },
   { label: '界面风格', prefix: '界面风格：', icon: LayoutTemplate },
 ]
-type Draft = {
-  prompt: string, id: string, requestId?: string, kind?: Mode, sent?: string
-}
 type Props = {
-  ready: boolean, samples:'local' | 'manual' | undefined, connected: boolean, service:string, theme?: Theme, remove: () => void
+  ready: boolean, samples:'local' | 'manual' | undefined, connection?: Health,
+  offline:boolean, checking:boolean, retry:() => void, theme?: Theme, remove: () => void
 }
-export function Composer({ ready, samples, connected, service, theme, remove }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => recall('new', { prompt: '', id: '' }))
+export function Composer({ ready, samples, connection, offline, checking, retry, theme, remove }: Props) {
+  const [draft, setDraft] = useState<HomeDraft>(() => recall('new', { prompt: '', id: '' }))
   const [mode, setMode] = useState<Mode>(() => recall('mode', 'build'))
   const [pending, setPending] = useState<Mode | 'draft'>()
   const [created, setCreated] = useState(false)
@@ -45,8 +44,8 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
   const submitting = useRef(false)
   const value = draft.prompt.trim() + (theme ? '\n视觉风格：' + theme.prompt : '')
   const manual = samples === 'manual'
-  const canGenerate = connected && !manual
-  const disabled = !!pending || !ready || !draft.prompt.trim()
+  const canGenerate = connection?.generation && !manual
+  const disabled = !!pending || offline || !ready || !draft.prompt.trim()
   const label = mode === 'build' ? '先看方案' : '生成计划'
   const savedStatus = {
     draft: '草稿已保存',
@@ -61,7 +60,7 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
     // Idempotency follows the normalized request, not how many keystrokes it took.
     const next = { ...draft, prompt }
     setDraft(next)
-    remember('new', prompt ? next : null)
+    remember('new', prompt || draft.kind || draft.accepted ? next : null)
     setError('')
   }
 
@@ -104,18 +103,27 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
     if (disabled || submitting.current) return
     if (value.length > MAX_PROMPT) return setError('加上风格后将超过 ' + MAX_PROMPT + ' 字，请精简后再试。')
     if (kind !== 'draft' && !canGenerate) return
+    const same = !draft.sent || draft.sent === value
+    const jobKind = kind === 'draft' ? undefined : kind
+    if (draft.accepted && draft.sent === value) {
+      location.assign(projectURL(draft.id))
+      return
+    }
     submitting.current = true
     setCreated(false)
     setPending(kind)
     setError('')
     try {
-      const same = !draft.sent || draft.sent === value
-      const id = (same && draft.id) || crypto.randomUUID()
-      const requestId = (same && kind === draft.kind && draft.requestId) || crypto.randomUUID()
-      const next = { ...draft, id, sent: value, requestId, kind: kind === 'draft' ? undefined : kind }
+      const id = (same && !draft.accepted && draft.id) || crypto.randomUUID()
+      const requestId = (id === draft.id && kind === draft.kind && draft.requestId) || crypto.randomUUID()
+      const next = {
+        prompt: draft.prompt, id, sent: value, requestId, kind: jobKind,
+        submitted: { prompt: draft.prompt, theme: theme?.id ?? '', mode },
+      }
       setDraft(next)
       remember('new', next)
       const p = await within(api.create({ id, prompt: value }))
+      if (p.id !== id) throw new Error('Unexpected project')
       setCreated(true)
       if (kind !== 'draft') {
         try { await within(api.start(id, { id: requestId, instruction: value, kind, baseId: null, revision: p.revision })) }
@@ -124,14 +132,16 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
           if (!state?.jobs.some(j => j.id === requestId)) throw error
         }
       }
-      remember('new', null)
-      remember('theme', null)
-      remember('mode', null)
+      // Navigation can be cancelled without throwing. Keep the receipt until arrival.
+      const accepted = { ...next, accepted: true }
+      setDraft(accepted)
+      remember('new', accepted)
       remember('review-' + p.id, kind === 'plan' && mode === 'build')
       location.assign(projectURL(p.id))
     } catch (error) {
-      setPending(undefined)
       setError(explain(error))
+    } finally {
+      setPending(undefined)
       submitting.current = false
     }
   }
@@ -181,11 +191,24 @@ export function Composer({ ready, samples, connected, service, theme, remove }: 
         <kbd>{saveKey} + Enter</kbd>
       </p>}
       {pending && <p role="status" className="small">{created ? savedStatus[pending] : '正在保存项目…'}</p>}
+      {draft.accepted && !error && <p role="status" className="small">
+        项目已保存。{draft.sent === value && '再次提交将打开原项目。'}<a href={projectURL(draft.id)}>打开已保存的项目查看进度</a>
+      </p>}
       {error && <p role="alert" className="error">{error}{created && draft.id && <> <a href={projectURL(draft.id)}>打开已保存的项目查看进度</a></>}</p>}
       {!pending && !ready && <p className="small proposal-note" role="status">工作区尚未就绪，可以先填写需求。</p>}
-      {!pending && ready && !canGenerate && <p className="connection-warning" role="status">
-        {manual ? 'AI 生成未启用。可保存需求草稿、手动体验示例并保存为项目。' : <>生成服务{service}。可以先存为草稿，稍后再生成。</>}
-      </p>}
+      {!pending && ready && !canGenerate && <>
+        <p className="connection-warning" role="status">
+          {offline ? '浏览器已离线，暂时无法保存项目。可手动检查工作区连接，联网后将自动检查。'
+            : manual ? 'AI 生成未启用。可保存需求草稿、手动体验示例并保存为项目。'
+            : connection?.availability === 'disabled' ? '生成服务未启用。可以先存为草稿，启用服务后再生成。'
+            : <>生成服务{healthName(connection)}。可以先存为草稿，稍后再生成。</>}
+        </p>
+        {(offline || (!manual && connection && connection.availability !== 'disabled')) &&
+          <div className="connection-recovery">
+            <button type="button" disabled={checking} onClick={retry}>{checking ? '检查中…' : '重新检查'}</button>
+            {!offline && <span>{connection?.availability === 'busy' ? '等待空位后' : '恢复后'}点击「{label}」。</span>}
+          </div>}
+      </>}
       <div className={'guides' + (value ? '' : ' starters')} role="group" aria-label="补充需求">
         {!value ? <IdeaStarters disabled={!!pending} onPick={prompt=>append(prompt,true)}/> : guides.map(({ label, prefix, icon: Icon }) =>
           <button type="button" key={label} onClick={() => append(prefix, true)} disabled={!!pending}>

@@ -1,5 +1,5 @@
 import { isProposal } from '../../shared/intent-view.ts'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from '../../shared/contracts.ts'
 import type { Instruction } from './Chat.tsx'
 import type { Report } from '../../shared/checks.ts'
@@ -53,24 +53,33 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const key = 'pending-' + id
   const toPreview = useRef(preview)
   toPreview.current = preview
-  // Keep the event stream connected when the user changes views.
-  const finish = useEffectEvent((job: Job, next: Workspace) => {
+  function finish(job: Job, next: Workspace) {
     receive(next)
-    if (job.status !== 'complete' || job.kind !== 'build' || isProposal(job) || next.active?.id !== job.id) return
+    if (next.active?.id !== job.id) {
+      // A later build may already have replaced this result on another client.
+      if (active && !past && next.active && active.id !== next.active.id) setPast(active)
+      return
+    }
+    if (job.status !== 'complete' || job.kind !== 'build' || isProposal(job)) return
+    // A reconciled build can finish before we ever render a running job.
+    const followResult = pausedJob !== job.id
     // A trusted edit also matters when the mobile preview is hidden behind chat.
     const frame = document.querySelector('.studio .canvas iframe')
     const edit = frame?.getAttribute('data-edited')
-    const edited = edit === 'true' || (edit === 'submitted' && (!following || saving || !!unsaved))
-    const keepVisible = !following && frame?.closest('.canvas:not([inert])') && frame.getClientRects().length
+    const edited = edit === 'true' || (edit === 'submitted' && (!followResult || saving || !!unsaved))
+    const keepVisible = !followResult && frame?.closest('.canvas:not([inert])') && frame.getClientRects().length
     if (active && !past && (edited || keepVisible)) {
       setPast(active)
       setError(`v${next.active.number} 已完成。已保留旧版预览，请先复制未保存的输入，再点「返回当前」查看新版。刷新会丢失输入。`)
-    } else if (following) {
+    } else if (followResult) {
       setPast(null)
       setEdits(null)
       preview('preview', true)
     }
-  })
+  }
+  // Both the stream and pending requests need the latest committed preview and save state.
+  const finishLatest = useRef(finish)
+  useLayoutEffect(() => { finishLatest.current = finish })
   // The mounted port captured historical=false. It reads the latest queue,
   // so block further writes here and keep the frame during pending saves.
   const previewQueue = past ? { ...dataQueue, waiting:false, enqueue() {} } : dataQueue
@@ -105,7 +114,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         if (!alive) return
         const saved = next.jobs.find(j => j.id === jobId)
         if (!saved || saved.status !== job.status) throw Error('Stale workspace')
-        finish(saved, next)
+        finishLatest.current(saved, next)
       } catch {
         if (!alive) return
         syncing = false
@@ -190,18 +199,20 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       catch (err) {
         // A response can be lost after the database commits. Reconcile before asking for a retry.
         const next = await api.workspace(id).catch(() => null)
-        if (next?.jobs.some(j => j.id === requestId)) {
-          receive(next)
-          remember(key, null)
+        const saved = next?.jobs.find(j => j.id === requestId)
+        if (next && saved) {
+          finishLatest.current(saved, next)
           return
         }
         if (next?.jobs.some(j => j.status === 'running')) receive(next)
         throw err
       }
+      if (job.id !== requestId) throw Error(syncError)
       if (job.status !== 'running') {
         const next = await api.workspace(id)
-        if (!next.jobs.some(j => j.id === job.id)) throw Error(syncError)
-        receive(next)
+        const saved = next.jobs.find(j => j.id === requestId)
+        if (!saved || saved.status !== job.status) throw Error(syncError)
+        finishLatest.current(saved, next)
         return
       }
       remember(key, null)

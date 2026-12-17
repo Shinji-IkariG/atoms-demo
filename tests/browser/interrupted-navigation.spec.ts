@@ -1,0 +1,82 @@
+import { compose, expect, test } from './session.ts'
+
+for (const action of ['先看方案', '开始构建', '存为草稿（创建草稿）']) {
+  test(action + '跳转取消后可刷新并打开原项目，仅提交一次', async ({ page, context }) => {
+    const prompt = '保存文字'
+    const posts: string[] = []
+    page.on('request', request => {
+      if (request.method() === 'POST') posts.push(request.postDataJSON().id)
+    })
+    await page.goto('/')
+    await compose(page).fill(prompt)
+    const submit = page.getByRole('button', { name: action, exact: true })
+    const link = page.getByRole('link', { name: '打开已保存的项目查看进度' })
+    const aborted = page.waitForEvent('requestfailed', req => req.isNavigationRequest())
+    await page.route('**/projects/*', route => route.abort('aborted'), { times: 1 })
+    await submit.click({ noWaitAfter: true })
+    const target = (await aborted).url()
+    expect(new URL(target).pathname).toBe('/projects/' + posts[0])
+    await expect(link).toBeVisible()
+    await expect(compose(page)).toBeEditable()
+    await expect(submit).toBeEnabled()
+    expect(posts).toHaveLength(action.startsWith('存') ? 1 : 2)
+    const original = [...posts]
+    const receipt = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('draft:new') ?? 'null'))
+    const saved = await receipt()
+    expect(saved.id).toBe(posts[0])
+    if (posts.length === 2) expect(saved.requestId).toBe(posts[1])
+
+    if (action === '先看方案') {
+      const other = await context.newPage()
+      await other.goto('/')
+      await expect(compose(other)).toHaveValue('')
+      await compose(other).fill(prompt)
+      await other.getByRole('button', { name: '创建草稿' }).click()
+      await expect(other.getByLabel('需求描述')).toHaveValue(prompt)
+      await page.goto(other.url())
+      await expect(page.getByLabel('需求描述')).toHaveValue(prompt)
+      await other.close()
+      await page.goto('/')
+    }
+    await page.reload()
+    await expect(compose(page)).toHaveValue(prompt)
+    await expect(link).toHaveAttribute('href', '/projects/' + posts[0])
+    expect(await receipt()).toEqual(saved)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (action === '开始构建') await link.click()
+    else await submit.click()
+    await expect(page).toHaveURL(target)
+    await expect.poll(receipt).toBeNull()
+    if (action === '先看方案') await expect(page.getByRole('button', { name: '批准并构建' })).toBeVisible()
+    expect(posts).toEqual(original)
+
+    await page.goto('/')
+    await expect(compose(page)).toHaveValue('')
+    await expect(link).toHaveCount(0)
+    await compose(page).fill(prompt)
+    await submit.click()
+    await expect(page).toHaveURL(/\/projects\//)
+    expect(posts).toHaveLength(original.length * 2)
+    for (const id of posts.slice(original.length)) expect(original).not.toContain(id)
+  })
+}
+
+test('原项目打开后保留中断期间的新输入，分配新项目 ID', async ({ page }) => {
+  await page.goto('/')
+  await compose(page).fill('第一份需求')
+  const save = page.getByRole('button', { name: '创建草稿' })
+  await page.route('**/projects/*', route => route.abort('aborted'), { times: 1 })
+  await save.click({ noWaitAfter: true })
+  const link = page.getByRole('link', { name: '打开已保存的项目查看进度' })
+  await expect(link).toBeVisible()
+  await compose(page).fill('第二份需求')
+  await link.click()
+  await expect(page.getByLabel('需求描述')).toHaveValue('第一份需求')
+  const first = page.url()
+  await page.goto('/')
+  await expect(compose(page)).toHaveValue('第二份需求')
+  await expect(link).toHaveCount(0)
+  await save.click()
+  await expect(page.getByLabel('需求描述')).toHaveValue('第二份需求')
+  expect(page.url()).not.toBe(first)
+})

@@ -21,21 +21,43 @@ export function healthName(health?: Health) {
   return health ? healthNames[health.availability] ?? (health.generation ? '已连接' : '未连接') : '连接中'
 }
 
+// A reverse proxy can end a session before the request reaches the app.
+// Never treat an empty message as a loading state or display its HTML.
+export class AccessError extends Error {
+  readonly signIn: boolean
+  constructor(status: number) {
+    super(status === 401
+      ? '需要重新验证。请在新标签页完成验证，再回到这里重试。'
+      : '暂时无法访问工作区。请确认入口仍有效，或联系提供者。')
+    this.signIn = status === 401
+  }
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
+  if (res.ok) {
+    if (res.redirected && res.headers.get('content-type')?.includes('text/html')) throw new AccessError(401)
+    return res.json()
+  }
+  const problem = await res.json().catch(() => null)
+  if (typeof problem?.code === 'string' && typeof problem.message === 'string' && problem.message.trim()) {
+    throw new ProjectError(problem)
+  }
+  if (res.status === 401 || res.status === 403) throw new AccessError(res.status)
+  throw Error('Unexpected workspace response')
+}
+
 async function request<T>(path: string, method: string = 'GET', body?: unknown): Promise<T> {
   const res = await fetch('/api/projects' + path, {
     method, signal: AbortSignal.timeout(12000),
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   })
-  const value = await res.json()
-  if (!res.ok) throw new ProjectError(value)
-  return value
+  return readResponse<T>(res)
 }
 export const api = {
   async health(): Promise<Health> {
     const res = await fetch('/api/health', { signal: AbortSignal.timeout(4500) })
-    if (!res.ok) throw Error('unavailable')
-    return res.json()
+    return readResponse<Health>(res)
   },
   list() {
     const load = async () => (await request<{ projects: Project[] }>('')).projects
@@ -68,7 +90,7 @@ export const api = {
   save: (id: string, input: SaveState) => request<AppState>('/' + id + '/data', 'PUT', input),
 }
 export function explain(error: unknown) {
-  return error instanceof ProjectError ? error.message : '暂时连不上工作区，请检查连接后重试。'
+  return error instanceof ProjectError || error instanceof AccessError ? error.message : '暂时连不上工作区，请检查连接后重试。'
 }
 export const projectURL = (id: string) => '/projects/' + id
 export function recall<T>(key: string, fallback: T): T {
@@ -85,8 +107,31 @@ export function remember(key: string, value: unknown) {
   } catch { return false }
 }
 
+export type HomeDraft = {
+  prompt: string, id: string, requestId?: string, kind?: 'plan' | 'build', sent?: string
+  submitted?: { prompt: string, theme: string, mode: 'plan' | 'build' }
+  accepted?: boolean
+}
+
+function reconcileHome(ws: Workspace) {
+  const draft = recall<HomeDraft | null>('new', null)
+  if (!draft?.submitted || draft.id !== ws.project.id) return
+  // A lost job response can also be confirmed by opening the saved project.
+  if (!draft.accepted && !ws.jobs.some(job => job.id === draft.requestId &&
+    job.kind === draft.kind && job.instruction === draft.sent)) return
+  const { prompt, theme, mode } = draft.submitted
+  if (draft.prompt.trim() !== prompt.trim() || recall('theme', '') !== theme || recall('mode', 'build') !== mode) {
+    remember('new', { prompt: draft.prompt, id: '' })
+    return
+  }
+  remember('new', null)
+  remember('theme', null)
+  remember('mode', null)
+}
+
 // A successful submit can outlive its HTTP response and the page that sent it.
 export function reconcileComposer(ws: Workspace) {
+  reconcileHome(ws)
   const id = ws.project.id
   const pending = recall('pending-' + id, { id:'', fromComposer:false })
   const accepted = ws.jobs.find(j => j.id === pending.id)
