@@ -15,3 +15,4 @@
   color:#805021;
   background:#fffaf2;
 }
+.connection-recovery button[aria-disabled="true"] { cursor:progress; color:#775f41; }

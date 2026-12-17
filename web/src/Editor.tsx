@@ -214,8 +214,18 @@ export function Editor({ initial, standalone }: Props) {
     return () => window.removeEventListener('keydown', key)
   }, [])
   const queue = state.dataQueue
+  const accessNotice = state.jobAccess && <div className="work-error job-access" role="alert">
+    <span>{state.jobAccess.signIn ? '进度同步已暂停。请重新验证后回到这里重试。' : state.jobAccess.message}</span>
+    <div className="job-access-actions">
+      {state.jobAccess.signIn && <a className="text-link" href="/" target="_blank" rel="noopener noreferrer">
+        在新标签页验证<ArrowUpRight size={14} aria-hidden="true"/>
+      </a>}
+      <button className="link" onClick={state.retryJob}>重试</button>
+    </div>
+  </div>
   const warnings = <>
-    {state.error && <div className="work-error" role="alert"><CircleAlert size={16}/><span>{state.error}</span>
+    {accessNotice}
+    {!accessNotice && state.error && <div className="work-error" role="alert"><CircleAlert size={16}/><span>{state.error}</span>
       <button className="link" onClick={() => location.reload()}>刷新</button>
       <button className="icon" aria-label="关闭错误" onClick={() => state.setError('')}><X size={15}/></button>
     </div>}
@@ -296,7 +306,7 @@ export function Editor({ initial, standalone }: Props) {
       {noAI}
       {state.reconnecting && <span className="reconnecting"><LoaderCircle size={14} className="spin"/>重新连接中</span>}
       {!manual && !active && !past && last && (plan.proposal || (last.kind === 'plan' && last.status === 'running')) &&
-        <ProposalReview key={last.id} job={last} plan={plan} error={state.error} stop={state.stop} refresh={state.refresh}
+        <ProposalReview accessNotice={accessNotice} key={last.id} job={last} plan={plan} error={state.error} stop={state.stop} refresh={state.refresh}
           reconnecting={state.reconnecting} message={recall('message-' + project.id, '')}
           auto={last.kind === 'build' || recall('review-' + project.id, true)}
           disabled={busy || changed || !!textDraft || editingText || !!stylePreview}

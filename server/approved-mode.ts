@@ -21,7 +21,7 @@ export function explicitlyDisablesAI(note: string): boolean {
   if (!noNeed && !/^请?(?:取消|关闭|关掉|禁用|去掉|移除|不用|不要(?:使用|启用)?|不再使用)\s*(?:(?:所有|全部)\s*)?(?:(?:应用内|运行时)\s*)?AI(?:\s*(?:功能|能力))?$/i.test(action)) return false
   if (parts.length === 1) return true
   return parts.length === 2 &&
-    /^(?:全部|全都|一律|仅|只)?(?:改为|改成|改用|改)?(?:手写|手工|手动)(?:录入|输入|填写|撰写)?$/.test(parts[1]!.trim())
+    /^(?:全部|全都|一律|仅|只)?(?:改为|改成|改用|改)?(?:手写|手工|手动)(?:录入|输入|填写|撰写|编辑)?$/.test(parts[1]!.trim())
 }
 
 // Bind a known plan across choices that do not concern the AI capability. A

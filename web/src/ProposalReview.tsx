@@ -9,7 +9,7 @@ import { MAX_PROMPT } from '../../shared/limits.ts'
 import { outline, type usePlan } from './PlanCard.tsx'
 import { ProductMap } from './ProductMap.tsx'
 import { PlanningNow } from './PlanningNow.tsx'
-import { feedbackLabel, revisionRequest, revisionSummary } from './revision.ts'
+import { feedbackLabel, mergePriorFeedback, revisionRequest, revisionSummary } from './revision.ts'
 import './proposal-review.css'
 
 const manualFeedback = '关闭应用内 AI，改为手动输入'
@@ -30,11 +30,11 @@ function rememberFeedback(proposalId:string, instruction:string, text:string) {
 
 type Props = {
   job: Job, plan: ReturnType<typeof usePlan>, auto: boolean, disabled: boolean,
-  error: string, reconnecting: boolean, message: string,
+  accessNotice: React.ReactNode, error: string, reconnecting: boolean, message: string,
   send: (kind:'build'|'plan', body:string) => Promise<boolean>, stop: () => void, refresh: () => Promise<void>
 }
 
-export function ProposalReview({ job, plan, auto, disabled, error, reconnecting, message, send, stop, refresh }: Props) {
+export function ProposalReview({ accessNotice, job, plan, auto, disabled, error, reconnecting, message, send, stop, refresh }: Props) {
   const mode = useContext(GenerationContext)
   const unavailable = mode === 'unavailable'
   const modal = useRef<HTMLDialogElement>(null)
@@ -132,7 +132,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
               {revision && <details className="review-input"><summary>查看本轮修改意见</summary><p>{revision}</p>
                 {prior && <button type="button" disabled={frozen || containsLines(draft.extra, prior)}
                   onClick={() => {
-                    update({ extra:[draft.extra, prior].filter(Boolean).join('\n') })
+                    update({ extra:mergePriorFeedback(draft.extra, prior) })
                     goTo(feedback.current)
                   }}>沿用上轮反馈</button>}
               </details>}
@@ -200,7 +200,7 @@ export function ProposalReview({ job, plan, auto, disabled, error, reconnecting,
         {!waiting && needsRevision && <p role="alert">
           <strong>原方案依赖应用内 AI，当前无法调用。</strong>请在「方案反馈」中说明如何调整，再点「按反馈重拟」。
         </p>}
-        {error && <p role="alert">{error} <button disabled={frozen} onClick={() => void refresh()}>同步最新状态</button></p>}
+        {accessNotice || (error && <p role="alert">{error} <button disabled={frozen} onClick={() => void refresh()}>同步最新状态</button></p>)}
         {waiting && reconnecting && !error && <p>正在重新连接以同步任务，请勿重复发送。</p>}
         {submitting && <p>{submitting === 'build' ? '正在提交已批准的方案…' : '正在提交修改意见…'}</p>}
       </div>

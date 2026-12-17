@@ -205,7 +205,7 @@ export function Composer({ ready, samples, connection, offline, checking, retry,
         </p>
         {(offline || (!manual && connection && connection.availability !== 'disabled')) &&
           <div className="connection-recovery">
-            <button type="button" disabled={checking} onClick={retry}>{checking ? '检查中…' : '重新检查'}</button>
+            <button type="button" aria-disabled={checking} onClick={checking ? undefined : retry}>{checking ? '检查中…' : '重新检查'}</button>
             {!offline && <span>{connection?.availability === 'busy' ? '等待空位后' : '恢复后'}点击「{label}」。</span>}
           </div>}
       </>}

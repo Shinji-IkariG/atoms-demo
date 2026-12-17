@@ -18,6 +18,14 @@
 .work-error { flex:none; justify-content:center; background:#fff4e7; padding:3px 11px; }
 .work-error span { min-width:0; overflow-wrap:anywhere; }
 .work-error .link { font-size:13px; }
+.work-error.job-access { flex-wrap:wrap; gap:2px 14px; color:#7a431a; padding:8px 12px; }
+.job-access-actions { display:flex; align-items:center; gap:10px; }
+.job-access-actions .text-link { color:var(--purple); font-weight:500; min-height:36px; }
+.job-access-actions .link { min-height:36px; min-width:52px; border-radius:9px; background:white; border:1px solid #ead9c6; }
+@media (max-width:760px) {
+  .job-access-actions .link,.job-access-actions .text-link { min-height:44px; }
+  .job-access-actions { gap:20px; }
+}
 .mobile-modes { display:none; }
 .studio-body { display:flex; flex-direction:row; min-height:0; flex:1; }
 .chat-pane { display:flex; flex-direction:column; flex:0 0 clamp(335px,var(--split,35.5vw),min(53vw,780px)); min-width:0; border-right:1px solid #e8e8eb; background:#fff; }

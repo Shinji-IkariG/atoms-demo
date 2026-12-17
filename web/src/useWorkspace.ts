@@ -4,7 +4,7 @@ import type { Job, Project, SourceFiles, Version, VersionInfo, Workspace } from 
 import type { Instruction } from './Chat.tsx'
 import type { Report } from '../../shared/checks.ts'
 import { useAppData } from './useAppData.ts'
-import { api, explain, recall, remember } from './client.ts'
+import { AccessError, api, explain, recall, remember } from './client.ts'
 
 const syncError = '任务已结束，工作区尚未同步。请切回此窗口或刷新后重试。'
 
@@ -46,6 +46,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   const stream = useRef<{ id:string, apply:(job: Job) => void, reconcile:() => Promise<void>, readonly terminal?: Job } | null>(null)
   const busy = useRef(false)
   const [error, setError] = useState('')
+  const [jobAccess, setJobAccess] = useState<AccessError>()
   const [reconnecting, setReconnecting] = useState(false)
   const [refreshId, reload] = useState(0)
   const [edits, setEdits] = useState<SourceFiles | null>(null)
@@ -92,6 +93,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     return () => window.removeEventListener('beforeunload', guard)
   }, [changed])
   useEffect(() => {
+    setJobAccess(undefined)
     setReconnecting(false)
     setError(message => message === syncError ? '' : message)
     if (!running) return
@@ -101,6 +103,13 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     let checking = false
     let syncing = false
     let terminal: Job | undefined
+    let blocked = false
+    function pause(error: AccessError) {
+      blocked = true
+      source.close()
+      setReconnecting(false)
+      setJobAccess(error)
+    }
     let failures = 0
     const current = { id:jobId, apply, reconcile, get terminal() { return terminal } }
     stream.current = current
@@ -115,9 +124,12 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
         const saved = next.jobs.find(j => j.id === jobId)
         if (!saved || saved.status !== job.status) throw Error('Stale workspace')
         finishLatest.current(saved, next)
-      } catch {
+      } catch (error) {
         if (!alive) return
         syncing = false
+        if (error instanceof AccessError) return pause(error)
+        blocked = false
+        setJobAccess(undefined)
         if (++failures >= 4) {
           window.clearInterval(timer)
           setReconnecting(false)
@@ -131,7 +143,11 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       if (checking) return
       checking = true
       try { apply(await api.job(id, jobId)) }
-      catch { if (alive && !terminal) setReconnecting(true) }
+      catch (error) {
+        if (!alive || terminal) return
+        if (error instanceof AccessError) return pause(error)
+        if (!blocked) setReconnecting(true)
+      }
       finally { checking = false }
     }
     function resume() {
@@ -140,6 +156,8 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
     function apply(job: Job) {
       if (!alive || terminal || job?.id !== jobId || !Array.isArray(job.events) ||
         !['running','complete','failed','stopped'].includes(job.status)) return
+      blocked = false
+      setJobAccess(undefined)
       setReconnecting(false)
       if (job.status === 'running') {
         setWorkspace(prev => {
@@ -159,7 +177,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
       catch { setReconnecting(true) }
     }
     source.onerror = () => { if (alive && !terminal) setReconnecting(true) }
-    const timer = window.setInterval(reconcile, 2500)
+    const timer = window.setInterval(() => { if (!blocked) void reconcile() }, 2500)
     window.addEventListener('focus', resume)
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', resume)
@@ -303,6 +321,7 @@ export function useWorkspace(initial: Workspace, preview: (target?: 'preview' | 
   return {
     workspace, following, setFollowing, recordCheck, acknowledged, project, active, past, version, pending, running, error, setError,
     send, stop, view, restore, applyProject, refresh, refreshId, saving, dataQueue:previewQueue, reconnecting,
+    jobAccess, retryJob:() => void stream.current?.reconcile(),
     changed, unsaved, edits, setEdits, saveCode, action,
   }
 }
