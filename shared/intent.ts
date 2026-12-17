@@ -31,4 +31,11 @@ export const blueprint = z.strictObject({
 })
 export type Blueprint = z.infer<typeof blueprint>
 
+// Optional progress data. A draft is never a proposal, an approval or a build input.
+export const planPreview = z.strictObject({
+  goal: blueprint.shape.goal,
+  modules: architecture.shape.modules,
+})
+export type PlanPreview = z.infer<typeof planPreview>
+
 export { isProposal, planText } from './intent-view.ts'

@@ -2,7 +2,7 @@ import { executionPause } from './execution-limits.ts'
 import type { z } from 'zod'
 import { agentBuild, type AgentBrief, type AgentResult, type BuildPhase } from '../shared/contracts.ts'
 import { normalizeDecision } from './decision.ts'
-import { designProduct, scopeShape, type Ask, type Checkpoint } from './product-design.ts'
+import { designProduct, scopeShape, type Ask, type DesignAsk, type Checkpoint } from './product-design.ts'
 import { needsProductReview } from './product-depth.ts'
 import { needsRevisionReview } from './revision-risk.ts'
 import { chooseStudio, couldCompose, needsEditorialWorkflow } from './studio/selection.ts'
@@ -161,20 +161,41 @@ async function composeBuild(brief:AgentBrief, ask:Ask, deep:boolean) {
 
 type ModelTurn = (...args:[...Parameters<Ask>, signal:AbortSignal]) => Promise<string>
 
+export function productProgress(send:(message:unknown)=>void) {
+  let started=false
+  let initialPhase:BuildPhase|undefined
+  const notify:Checkpoint = (phase,planPreview) => {
+    if (started) send({type:'phase',phase,...(planPreview && {planPreview})})
+    else initialPhase=phase
+  }
+  return {
+    notify,
+    start(turn:AbortSignal) {
+      if (started || turn.aborted) return
+      started=true
+      send({type:'started'})
+      if (initialPhase) notify(initialPhase)
+    },
+  }
+}
+
 export async function createProduct(brief:AgentBrief, turn:ModelTurn, limit:AbortSignal | ReturnType<typeof generationBudget>, notify:Checkpoint=()=>{}):Promise<AgentResult> {
   const signal = 'signal' in limit ? limit.signal : limit
   let calls=0
   const remaining=()=>5-calls
   let last:BuildPhase|undefined
-  const phase:Checkpoint = value => {
+  const phase:Checkpoint = (value,preview) => {
     signal.throwIfAborted()
-    if (last!==value) { notify(value);last=value }
+    if (last===value) return
+    if (brief.kind==='plan' && last==='discovery' && value==='design' && preview) notify(value,preview)
+    else notify(value)
+    last=value
   }
-  const ask:Ask = async(prompt,schema,effort,stage) => {
+  const ask:DesignAsk = async(prompt,schema,effort,stage,preview) => {
     if (remaining()<=0) throw Error('Generation budget exhausted')
     const execute = (turnSignal:AbortSignal) => {
       calls++
-      phase(stage)
+      phase(stage,preview)
       turnSignal.throwIfAborted()
       return turn(prompt,schema,effort,stage,turnSignal)
     }

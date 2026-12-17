@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { planPreview, type PlanPreview } from '../shared/intent.ts'
 import { request } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { resolve } from 'node:path'
@@ -10,7 +12,8 @@ import { contentProvider } from './content-provider.ts'
 
 const phases = ['discovery', 'design', 'compose', 'review', 'repair'] as const
 type Phase = typeof phases[number]
-export type Started = (phase?: Phase) => Promise<void>
+const designMessage = z.strictObject({ type: z.literal('phase'), phase: z.literal('design'), planPreview })
+export type Started = (phase?: Phase, preview?: PlanPreview) => Promise<void>
 
 export type Generator = {
   mode: Provider
@@ -96,7 +99,12 @@ export async function readGeneration(stream: AsyncIterable<string>, input: Agent
       if (msg.type === 'phase' && !result) {
         const phase = phases.find(value => value === msg.phase)
         if (!phase) unavailable('生成响应格式不完整，请重试。')
-        if (phase !== lastPhase) await started(phase)
+        if (phase !== lastPhase) {
+          const preview = input.kind === 'plan' && phase === 'design'
+            ? designMessage.safeParse(msg).data?.planPreview : undefined
+          if (preview) await started(phase, preview)
+          else await started(phase)
+        }
         lastPhase = phase
       }
       if (msg.type === 'error') unavailable(errors[msg.reason] || errors.provider!)

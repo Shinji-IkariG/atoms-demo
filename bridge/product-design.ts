@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { agentPlan, type AgentBrief, type BuildPhase } from '../shared/contracts.ts'
+import type { PlanPreview } from '../shared/intent.ts'
 import { normalizeDecision } from './decision.ts'
 import { productDepth } from './product-depth.ts'
 import { promptFor, schemaFor } from './prompt.ts'
@@ -11,7 +12,8 @@ import { approvedWork } from './studio/coverage.ts'
 import { designFidelity } from './design-fidelity.ts'
 
 export type Ask = (prompt: string, schema: object, effort: 'low'|'medium'|'high', phase:BuildPhase) => Promise<string>
-export type Checkpoint = (phase: BuildPhase) => void
+export type DesignAsk = (...args:[...Parameters<Ask>, preview?:PlanPreview]) => Promise<string>
+export type Checkpoint = (phase: BuildPhase, preview?:PlanPreview) => void
 
 export function scopeShape(brief: AgentBrief) {
   return productDepth(brief)==='platform'
@@ -68,7 +70,7 @@ function focusedConflict(brief:AgentBrief, draft:ReturnType<typeof agentPlan.par
   return !!rule && !evidence.some(line => duplicateRule(line) === rule)
 }
 
-export async function designProduct(brief: AgentBrief, ask:Ask) {
+export async function designProduct(brief: AgentBrief, ask:DesignAsk) {
   const platform = scopeShape(brief)
   const prompt = [
     'Also report shape for routing. Use platform when recurring work needs multiple distinct linked workflows, even for a brief request. Otherwise use linked when one action also changes another independent record, balance, occupancy or queue, even on a single page. Use focused for other simple outcomes including single-record edits, additions or deletions, ordinary filtering, styling and read-only displays. Do not expand scope to fit a category.',
@@ -97,7 +99,8 @@ export async function designProduct(brief: AgentBrief, ask:Ask) {
     ? 'First-release checks: one action changing both sides. For transfers show equal loss and gain, total unchanged. For bookings show occupancy and reject double booking. On failure verify neither side changed.\n'
     : ''
   let reviewed:string
-  try { reviewed = await ask(guidance + 'Keep latest explicit numeric edits.\n' + reflectOnPlan(brief,draft,linked),schemaFor('plan'),'medium','design') }
+  const preview = b ? {goal:b.goal, modules:[...(b.architecture?.modules ?? b.steps)]} : undefined
+  try { reviewed = await ask(guidance + 'Keep latest explicit numeric edits.\n' + reflectOnPlan(brief,draft,linked),schemaFor('plan'),'medium','design',preview) }
   catch (error) {
     if (!(error instanceof ReviewBudgetExceeded)) throw error
     return {...draft, notes:noticeFirst(incompleteDesign,draft.notes)}

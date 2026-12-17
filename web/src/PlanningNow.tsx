@@ -29,6 +29,7 @@ function RunningPlan({ job, reconnecting }: { job: Job, reconnecting: boolean })
 
   const revision = revisionSummary(job.instruction)
   const event = job.events.at(-1)
+  const preview = event?.stage === 'generating' && event.phase === 'design' ? event.planPreview : undefined
   const title = event?.stage === 'checking' ? '正在检查方案' :
     event?.phase === 'discovery' ? '正在梳理需求' :
     event?.phase === 'design' ? '正在复核业务流程' :
@@ -41,6 +42,15 @@ function RunningPlan({ job, reconnecting }: { job: Job, reconnecting: boolean })
       <span role="timer">已用 {seconds >= 60 && Math.floor(seconds / 60) + ' 分 '}{seconds % 60} 秒</span>
     </div>
     <p className="activity-return">任务已提交，可以关闭页面。请在同一浏览器的 Cookie 有效期内重新打开项目。离开前请复制未发送的内容。</p>
+    {preview && <section className="planning-direction" aria-label="初步方向">
+      <h3>初步方向 · 复核中</h3>
+      <p>非最终方案，暂不能批准。无需再次发送。</p>
+      <p dir="auto"><strong>目标　</strong>{preview.goal}</p>
+      <details open={preview.modules.length <= 3 && preview.modules.every(item => item.length <= 32)}>
+        <summary>预计模块（{preview.modules.length} 项）</summary>
+        <ul>{preview.modules.map((item, index) => <li key={index} dir="auto">{item}</li>)}</ul>
+      </details>
+    </section>}
     <div className="planning-now-original">
       <h3>{revision ? '本轮修改' : '原始需求'}</h3>
       <p ref={requirement} dir="auto" className={expanded ? '' : 'planning-now-short'}>{revision || job.instruction}</p>

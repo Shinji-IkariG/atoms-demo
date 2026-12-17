@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { manualOnlyNote } from './manual-only.ts'
 import { blueprint } from './intent.ts'
-import type { Blueprint } from './intent.ts'
+import type { Blueprint, PlanPreview } from './intent.ts'
 import { scenario } from './checks.ts'
 import type { Report, Scenario } from './checks.ts'
 import { MAX_DATA, MAX_PROMPT, MAX_SOURCE, MAX_TITLE } from './limits.ts'
@@ -110,7 +110,7 @@ export type Job = Omit<StartJob, 'manualOnly' | 'retryOf' | 'proposalId' | 'kind
   plan: string | null
   selection: string | null
   status: 'running' | 'complete' | 'failed' | 'stopped'
-  events: { stage: Stage, at: number, phase?: BuildPhase }[]
+  events: { stage: Stage, at: number, phase?: BuildPhase, planPreview?: PlanPreview }[]
   notes: string
   createdAt: number
 }

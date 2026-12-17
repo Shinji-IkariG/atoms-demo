@@ -7,7 +7,7 @@ import { contentBrief } from '../shared/content.ts'
 import { contentPrompt, contentSchema, parseContent } from './content.ts'
 import { BRIDGE_PROTOCOL, CONTENT_TIMEOUT } from '../shared/limits.ts'
 import { generationBudget } from './review-budget.ts'
-import { createProduct } from './product.ts'
+import { createProduct, productProgress } from './product.ts'
 import { runCodex } from './sdk.ts'
 import { productPrompt } from './service-guide.ts'
 
@@ -99,20 +99,10 @@ const server = createServer(async (req, res) => {
     const input = parsed.data
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
     res.flushHeaders()
-    let started=false
-    let initialPhase:string|undefined
+    const progress = productProgress(send)
     const result = await createProduct(input, (prompt,schema,effort,_phase,turn) =>
-      runCodex(productPrompt(credential, prompt), schema, turn, () => {
-        if (!started && !turn.aborted) {
-          started=true
-          send({ type:'started' })
-          if (initialPhase) send({ type:'phase',phase:initialPhase })
-        }
-      }, credential, effort),
-    budget, phase => {
-      if (started) send({type:'phase',phase})
-      else initialPhase=phase
-    })
+      runCodex(productPrompt(credential, prompt), schema, turn, () => progress.start(turn), credential, effort),
+    budget, progress.notify)
     budget.check()
     recent = null
     send({ type: 'result', result })

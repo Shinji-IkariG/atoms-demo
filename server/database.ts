@@ -7,7 +7,7 @@ import { verifiedExamples } from './verified-examples.ts'
 import type { TrialSnapshot } from '../shared/trials.ts'
 import { copySignature } from './trials.ts'
 import { validateFiles } from './validate.ts'
-import { blueprint, isProposal, planText } from '../shared/intent.ts'
+import { blueprint, isProposal, planText, planPreview, type PlanPreview } from '../shared/intent.ts'
 import { approvedMode, checkRuntimeAI } from './approved-mode.ts'
 import { reopenPlan } from '../shared/reopen.ts'
 import type { Report, ReportInput, Observation, Scenario } from '../shared/checks.ts'
@@ -37,7 +37,12 @@ const scenarios = `scenario, (SELECT base.scenario FROM jobs j JOIN versions bas
     AND base.scenario IS DISTINCT FROM versions.scenario) AS "previousScenario"`
 const versionFields = versions + ', files, suggestions, ' + scenarios
 type Phase = Parameters<Started>[0]
-const event = (stage: Stage, phase?: Phase) => JSON.stringify([{ stage, at: Date.now(), phase }])
+const event = (stage: Stage, phase?: Phase, planPreview?: PlanPreview) => JSON.stringify([{ stage, at: Date.now(), phase, planPreview }])
+// Drafts are transient. Keep phase history and SSE event ordering on every terminal path.
+const terminalHistory = `CASE WHEN kind='plan' AND jsonb_array_length(events) > 0 THEN
+  (SELECT jsonb_agg(item - 'planPreview' ORDER BY ord)
+   FROM jsonb_array_elements(events) WITH ORDINALITY AS history(item, ord))
+  ELSE events END`
 const schemaFile = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
 
 export function connect(schema = 'public') {
@@ -253,7 +258,7 @@ export async function openStore(schema = 'public') {
         blueprint = value.blueprint ?? null
         notes = value.notes
       } else notes = outcome.message
-      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=events || $3::jsonb, notes=$4, blueprint=$5, architecture=$6,
+      const result = await db.query<Job>(`UPDATE jobs SET status=$2, events=${terminalHistory} || $3::jsonb, notes=$4, blueprint=$5, architecture=$6,
         approval=CASE WHEN $2='complete' AND approval ? 'originalAI' THEN NULL ELSE approval END
         WHERE id=$1 AND status='running' RETURNING ` + jobs, [jobId, outcome.status, event(outcome.status), notes,
           blueprint && { ...blueprint, architecture: undefined }, blueprint?.architecture ?? null])
@@ -396,13 +401,16 @@ export async function openStore(schema = 'public') {
         [input.title, input.prompt, input.favorite, Date.now(), owner, id, input.revision])).rows[0]
       })
     },
-    async progress(jobId: string, stage: 'generating' | 'checking', phase?: Phase) {
+    async progress(jobId: string, stage: 'generating' | 'checking', phase?: Phase, preview?: PlanPreview) {
       const current = stage === 'generating' ? phase : undefined
+      const draft = current === 'design' && preview !== undefined ? planPreview.safeParse(preview).data : undefined
       const result = await pool.query(`UPDATE jobs SET events=CASE
         WHEN events->-1->>'stage' = 'checking' THEN events
         WHEN events->-1->>'stage' = $3 AND ($4::text IS NULL OR events->-1->>'phase' = $4) THEN events
+        WHEN kind='plan' AND $5::jsonb IS NOT NULL THEN events || $5::jsonb
         ELSE events || $2::jsonb END
-        WHERE id=$1 AND status='running'`, [jobId, event(stage, current), stage, current ?? null])
+        WHERE id=$1 AND status='running'`, [jobId, event(stage, current), stage, current ?? null,
+          draft ? event(stage, current, draft) : null])
       return result.rowCount === 1
     },
     async job(owner: string, id: string, jobId: string) {
@@ -416,7 +424,7 @@ export async function openStore(schema = 'public') {
     async recover(olderThan: number) {
       await pool.query(`UPDATE content_requests r SET status='timeout' WHERE status='running' AND ${expired}`)
       await pool.query(`DELETE FROM content_requests WHERE status <> 'running' AND created_at < ${nowMs} - 86400000`)
-      return (await pool.query(`UPDATE jobs SET status='failed', events=events || $1::jsonb,
+      return (await pool.query(`UPDATE jobs SET status='failed', events=${terminalHistory} || $1::jsonb,
         notes='任务已中断，请重新发送。' WHERE status='running' AND COALESCE(heartbeat_at,created_at) < $2`, [event('failed'), olderThan])).rowCount
     },
     async version(owner: string, id: string, versionId: string) {
