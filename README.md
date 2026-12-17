@@ -60,6 +60,8 @@ Run `./scripts/try-image.sh stop` to pause. To resume, run `./scripts/try-image.
 3. **Request a change.** Choose **Select element** (点选元素) in the preview toolbar, select the part you want to change and describe the result. You can also edit text, styles, HTML, CSS or JavaScript yourself.
 4. **Check the new version.** Open **Checks** (检查) to see which steps ran. Test any remaining business rules yourself. In **Version history** (版本历史), compare changes, restore earlier code or make a copy to try another approach.
 
+**While the plan is being checked**, you may see the proposed goal and a list of modules. Expand the list to check the scope. Wait for the full plan before you approve it. If the home page reports a lost connection, choose **Check again** (重新检查). Your draft stays in place and the check only reads service status.
+
 With a local Codex login, select **Use local logic only** (只用本地逻辑，不启用应用内 AI) when [reviewing the plan](docs/creator-walkthrough.en.md#build) to keep AI out of the finished app. Building still uses your Codex allowance. In apps with AI, you review and confirm the instructions and text before each request.
 
 [An earlier Codex home screen](docs/images/home.png) shows the planning and build controls. See [Try without AI](#try-image) for the current example picker.

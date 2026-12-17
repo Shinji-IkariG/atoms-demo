@@ -81,6 +81,10 @@ Only the title changed in version 2. Entries for the same date still follow inse
 3. Choose **Approve and build** (批准并构建). You can include feedback directly. To edit steps or checks, dismiss the dialog and use the chat card. Both share the checkbox. Remove obsolete questions if the scope changed and answer the rest. Merge extra feedback with 补充到计划 or clear it before **Confirm build** (确认构建).
 4. Toggle **Follow agent** (跟随智能体) to track progress. To request a “this week” filter later, click **Add to queue** (加入待发送). Edit, reorder or remove up to five pending items in this tab. Review the result, then send each manually.
 
+**While you wait.** If a plan enters review, expand 预计模块 to check the proposed modules. Wait for the full plan before approval. If you lose the connection after submitting, reconnect in the same tab and check the project list first. To retry the same request, keep the original mode and style. When tab storage is available the workspace can reuse the pending project and job IDs. Clearing site data or changing browsers removes that recovery path.
+
+If the site asks for verification again, leave the current tab open. Choose **Verify in a new tab** (在新标签页验证), sign in, then return to the original tab. It checks the existing job when it regains focus. Choose **Retry** (重试) if progress is still paused. Neither action resubmits the job. If the site says access is unavailable, check with its operator.
+
 After revising in the same tab, expand 查看本轮修改意见 in the dialog. If the tab retained your previous feedback, choose 沿用上轮反馈 to append it to the current text. This only copies text. Review your answers and checkbox setting before sending.
 
 **Build directly** (直接构建) skips the plan preview but may pause for questions. The checkbox overrides conflicting plan text, answers and feedback. **Resend** (重新发送) after a failed or stopped build retains the approved restriction. Revisions, builds and resends can still use your model allowance.

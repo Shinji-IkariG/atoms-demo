@@ -19,6 +19,8 @@
 
 `GET /api/projects/:id/jobs/:jobId/events` 以 SSE 发送包含已落库阶段的完整任务快照。事件号为阶段数。允许合并阶段和重连后重复快照，服务端不依赖 Last-Event-ID 做增量回放。终态后关闭事件源并重载工作区，中断可按任务 ID 单独查询。
 
+协议 7 的 `plan` 任务在 `generating/design` 阶段可附带只读 `planPreview`。字段仅包含 `goal`（最多 180 字符）和 `modules`（1 至 7 项，每项最多 140 字符）。缺失或格式不符时仍显示阶段。客户端只展示当前复核事件的摘要，完整审批仍使用终态方案。完成、停止、失败及超时回收时，服务端从历史事件移除摘要，保留事件顺序。参见[结构定义](../shared/intent.ts)和[传输测试](../tests/plan-preview-transport.test.ts)。
+
 HTTP 错误体为 `{ code, message }`。400 INVALID_REQUEST 表示请求格式或字段错误，401 SESSION_REQUIRED 表示需先建立工作区，403 BAD_ORIGIN 表示来源不允许，404 NOT_FOUND 覆盖非法路径 UUID 和不可见资源，409 CONFLICT 包括版本或修订冲突，413 TOO_LARGE 为请求体过大，422 INVALID_CODE 表示编辑的代码未过检查，503 UNAVAILABLE 包括服务不可用或生成关闭。
 
 ## 在首页临时试用
